@@ -48,7 +48,11 @@ try{
  await page.screenshot({path:"puls-review-gallery.png"});
  // Hash navigation schedules rendering asynchronously; test the actual completed transition.
  await video.evaluate(async v=>{window.__reviewExitVideo=v;await v.play()});
- await page.locator('#nav a[href="#/sos"]').click();
+ // Check actual mobile hit target after the gallery has loaded real media.
+ const sos=page.locator('#nav a[href="#/sos"]');
+ await page.waitForFunction(()=>{const a=document.querySelector('#nav a[href="#/sos"]'),r=a.getBoundingClientRect(),el=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return !!el&&a.contains(el)},{},{timeout:15000});
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1),"gallery must not widen the mobile viewport");
+ await sos.click();
  await page.waitForFunction(()=>location.hash==="#/sos"&&!document.querySelector(".review-card")&&!!document.querySelector("#sos-search"));
  assert.equal(await page.locator(".review-card video").count(),0);
  assert.equal(await page.evaluate(()=>window.__reviewExitVideo.paused),true,"exiting the gallery must pause the playing video");
