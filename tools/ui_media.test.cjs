@@ -148,14 +148,14 @@ test('screen awake only in visible emergency mode and respects preference',()=>{
  ctx.document.hidden=false;ctx.state.keepAwake=false;vm.runInContext("notifyEmergencyAwake()",ctx);assert.equal(sent.at(-1),"off");
 });
 
-test('large step media groups show one primary photo and collapse extra media',()=>{
+test('step media shows first photo and video directly and collapses only additional items',()=>{
  const ctx=vm.createContext({PAGES:[{id:"cpr",stepsRu:["RU"],stepsEn:["EN"]}],MED_LICENSE_URLS:new Set(["https://creativecommons.org/licenses/by-sa/4.0/"]),state:{lang:"en"},esc:String});
  vm.runInContext(js.slice(js.indexOf("const AID_MEDIA_LICENSES"),js.indexOf("const AID_REFERENCE")),ctx);
  const row={topic:"cpr",file:"fixture.mp4",sha256:"a".repeat(64),author:"Author",license:"CC BY-SA 4.0",license_url:"https://creativecommons.org/licenses/by-sa/4.0/",source:"https://commons.wikimedia.org/wiki/File:Fixture.webm",ru:"Фото",en:"Photo",clinical_approval:true,visual_review:"approved",rights_review:"approved",review_ref:"test",step_index:0,step_ru:"RU",step_en:"EN"};
  ctx.rows=[row,{...row,file:"first.jpg"},{...row,file:"second.jpg"}];
  const out=vm.runInContext("approvedAidMedia=validateAidMedia(rows);renderStepAidMedia(PAGES[0],0)",ctx);
  assert.ok(out.indexOf("first.jpg")<out.indexOf("step-extra-media"));
- assert.ok(out.indexOf("step-extra-media")<out.indexOf("fixture.mp4"));
+ assert.ok(out.indexOf("fixture.mp4")<out.indexOf("step-extra-media"));
  assert.match(out,/<details class="step-extra-media">/);
 });
 
@@ -210,7 +210,7 @@ test('all 162 bilingual guides and seven primary screens render complete steps a
  const result=JSON.parse(vm.runInContext(`JSON.stringify((()=>{
  const ids=new Set(PAGES.map(p=>p.id));let screens=0,steps=0,unknown=[];
  function scan(html){screens++;if(!html.includes("<h1>"))throw Error("no title");for(const m of html.matchAll(/href="#\\/topic\\/([^"]+)"/g))if(!ids.has(decodeURIComponent(m[1])))unknown.push(m[1]);}
- for(const lang of ["ru","en"]){state.lang=lang;for(const p of PAGES){const html=renderTopic(p);scan(html);const n=(html.match(/class="step"/g)||[]).length;if(n!==(lang==="ru"?p.stepsRu:p.stepsEn).length)throw Error("step mismatch "+p.id);steps+=n;if(p.level==="critical"&&!html.includes('href="tel:112"'))throw Error("missing SOS "+p.id)}
+ for(const lang of ["ru","en"]){state.lang=lang;for(const p of PAGES){const html=renderTopic(p);scan(html);const n=(html.match(/class="step"/g)||[]).length;if((html.match(/class="step-action"/g)||[]).length!==n)throw Error("missing prominent action "+p.id);if(!html.includes('id="topic-learning"'))throw Error("missing visual status "+p.id);if(n!==(lang==="ru"?p.stepsRu:p.stepsEn).length)throw Error("step mismatch "+p.id);steps+=n;if(p.level==="critical"&&!html.includes('href="tel:112"'))throw Error("missing SOS "+p.id)}
  for(const [hash,render] of [["#/home",renderHome],["#/sos",renderSos],["#/catalog",renderCatalog],["#/kits",renderKits],["#/kits/medicines",renderKits],["#/more",renderMore],["#/favorites",renderFavorites]]){location.hash=hash;scan(render())}}
  return {screens,steps,unknown};
  })())`,ctx));
@@ -296,4 +296,16 @@ test('quality filters and coverage panel never imply approval',()=>{
  assert.match(vm.runInContext('reviewCards(records)',ctx),/Несколько препаратов/);
  assert.match(vm.runInContext('reviewCoveragePanel()',ctx),/224\/501/);
  assert.match(vm.runInContext('reviewCoveragePanel()',ctx),/не подтверждённые/);
+});
+
+test('context photos bind to explicit topics, never clinical approval',()=>{
+ const ctx=vm.createContext({state:{lang:"ru"},esc:String,AID_MEDIA_LICENSES:new Set(["https://creativecommons.org/licenses/by-sa/3.0/"]),AID_REFERENCE:{},topicAidRows:()=>[]});
+ vm.runInContext(js.slice(js.indexOf("const CONTEXT_MEDIA_SPEC="),js.indexOf("function renderTopic(p){")),ctx);
+ ctx.row={id:"inhaler",file:"inhaler.jpg",role:"equipment-context",clinical_approval:false,rights_review:"pending",visual_review:"pending",license:"CC BY-SA 3.0",license_url:"https://creativecommons.org/licenses/by-sa/3.0/",source:"https://commons.wikimedia.org/wiki/File:Salbutamol2.JPG",author:"Example",sha256:"a".repeat(64),modifications:"resized"};
+ assert.equal(vm.runInContext("validateContextMedia([row,{...row,file:'../x.jpg'},{...row,id:'unknown'}]).length",ctx),1);
+ vm.runInContext("contextMedia=validateContextMedia([row])",ctx);
+ assert.match(vm.runInContext('renderContextMedia({id:"asthma"})',ctx),/media\/context\/inhaler.jpg/);
+ assert.equal(vm.runInContext('renderContextMedia({id:"cpr"})',ctx),"");
+ assert.match(vm.runInContext('renderTopicLearning({id:"cpr"})',ctx),/интернет/);
+ assert.match(vm.runInContext('renderTopicLearning({id:"cpr"})',ctx),/отсутствует/);
 });

@@ -1,28 +1,13 @@
-name: PULS integrated offline media APK
+name: PULS compact inline instructions APK
 on:
   workflow_dispatch:
   push:
-    branches: [qa/puls-mega-integrated-20261127]
+    branches: [qa/puls-inline-instructions-20261128]
 concurrency:
   group: puls-android-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  source-ready:
-    runs-on: ubuntu-latest
-    permissions:
-      actions: read
-      contents: read
-    steps:
-      - name: Require tested baseline and completed mega discovery
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          for id in 46009156801 46012140376; do
-            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id" --jq '.status+":"+(.conclusion // "pending")' | grep -qx completed:success
-          done
   android:
-    needs: source-ready
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     permissions:
@@ -30,28 +15,8 @@ jobs:
       actions: read
     steps:
       - uses: actions/checkout@v4
-      - name: Import full offline assets if uploaded
-        shell: bash
-        run: |
-          set -euo pipefail
-          parts=0
-          for i in 1 2 3; do
-            FILE="PULS_offline_assets_part_${i}.zip"
-            if [[ -s "$FILE" ]]; then parts=$((parts+1)); fi
-          done
-          if [[ "$parts" == 3 ]]; then
-            for i in 1 2 3; do unzip -q -o "PULS_offline_assets_part_${i}.zip" -d .; done
-            echo "Full offline assets restored."
-            python3 tools/check_offline_content.py
-          elif [[ "$parts" == 0 ]]; then
-            echo "::notice::Building compact offline installation-test edition (no uploaded media packs)"
-            test -s app/src/main/assets/index.html
-          else
-            echo "::error::Found only $parts/3 content packs; upload all three or none."
-            exit 1
-          fi
       - name: Acquire QA medicine photographs (compact UI branch only)
-        if: (github.ref_name == 'qa/puls-mega-integrated-20261127' || github.ref_name == 'qa/puls-mega-integrated-20261127')
+        if: (github.ref_name == 'qa/puls-inline-instructions-20261128' || github.ref_name == 'qa/puls-inline-instructions-20261128')
         run: |
           if ! command -v ffmpeg >/dev/null; then
             sudo apt-get update -qq
@@ -61,10 +26,11 @@ jobs:
           python3 -m py_compile tools/collect_ui_medicine_photos.py
           python3 -m unittest discover -s tools -p 'test_photo*.py'
           python3 tools/collect_ui_medicine_photos.py
+          python3 tools/collect_context_photos.py
           node --test tools/ui_media.test.cjs
           python3 tools/audit_media_rights.py --mode qa
       - name: Publish medicine photo QA report
-        if: always() && (github.ref_name == 'qa/puls-mega-integrated-20261127' || github.ref_name == 'qa/puls-mega-integrated-20261127')
+        if: always() && (github.ref_name == 'qa/puls-inline-instructions-20261128' || github.ref_name == 'qa/puls-inline-instructions-20261128')
         uses: actions/upload-artifact@v4
         with:
           name: PULS-Medicine-Photo-QA-Report
@@ -96,104 +62,23 @@ jobs:
           PY
           node --check webview_app_check.js
       - name: Test local video byte ranges on JVM
-        if: (github.ref_name == 'qa/puls-mega-integrated-20261127' || github.ref_name == 'qa/puls-mega-integrated-20261127')
+        if: (github.ref_name == 'qa/puls-inline-instructions-20261128' || github.ref_name == 'qa/puls-inline-instructions-20261128')
         run: |
           TMP="$(mktemp -d)"
           trap 'rm -rf "$TMP"' EXIT
           javac -d "$TMP" app/src/main/java/com/puls/firstaid/rebuild/MediaByteRange.java tools/MediaByteRangeTest.java
           java -cp "$TMP" com.puls.firstaid.rebuild.MediaByteRangeTest
-      - uses: actions/download-artifact@v4
-        with:
-          github-token: ${{ github.token }}
-          run-id: 45886700273
-          pattern: PULS-mass-review-*
-          path: review-input/original
-      - uses: actions/download-artifact@v4
-        with:
-          github-token: ${{ github.token }}
-          run-id: 45887753101
-          pattern: PULS-expansion-review-*
-          path: review-input/expansion
-      - uses: actions/download-artifact@v4
-        with:
-          github-token: ${{ github.token }}
-          run-id: 45900294710
-          pattern: PULS-mass-review-*
-          path: review-input/mass
-      - uses: actions/download-artifact@v4
-        with:
-          github-token: ${{ github.token }}
-          run-id: 45905163614
-          pattern: PULS-video-review-*
-          path: review-input/priority
-      - uses: actions/download-artifact@v4
-        with:
-          github-token: ${{ github.token }}
-          run-id: 45935061646
-          pattern: PULS-scale-review-*
-          path: review-input/scale
-      - uses: actions/download-artifact@v4
-        with:
-          github-token: ${{ github.token }}
-          run-id: 45993773040
-          pattern: PULS-coverage-review-*
-          path: review-input/coverage
-      - name: Require all 20 source reports
-        run: |
-          test "$(find review-input/coverage -name download-report.json | wc -l)" -eq 20
-      - uses: actions/download-artifact@v4
-        with:
-          github-token: ${{ github.token }}
-          run-id: 46006898933
-          pattern: PULS-step-review-*
-          path: review-input/step
-      - uses: actions/download-artifact@v4
-        with:
-          github-token: ${{ github.token }}
-          run-id: 46008354693
-          pattern: PULS-technique-review-*
-          path: review-input/technique
-      - uses: actions/download-artifact@v4
-        with:
-          github-token: ${{ github.token }}
-          run-id: 46009156801
-          pattern: PULS-gap-review-*
-          path: review-input/gap
-      - uses: actions/download-artifact@v4
-        with:
-          github-token: ${{ github.token }}
-          run-id: 46012140376
-          pattern: PULS-mega-review-*
-          path: review-input/mega
-      - name: Require complete new source reports
-        run: |
-          test "$(find review-input/step -name download-report.json | wc -l)" -eq 20
-          test "$(find review-input/technique -name download-report.json | wc -l)" -eq 4
-          test "$(find review-input/gap -name download-report.json | wc -l)" -eq 4
-          test "$(find review-input/mega -name download-report.json | wc -l)" -eq 16
-      - name: Validate and package isolated review media
-        run: |
-          python3 -m unittest discover -s tools -p 'test_review*.py'
-          python3 -m unittest discover -s tools -p 'test_compact_review_videos.py'
-          python3 tools/package_review_media.py
-          python3 -c 'import json;from pathlib import Path;p=Path("app/src/debug/assets/media/review/manifest.json");Path("puls-media-coverage.json").write_text(json.dumps(json.loads(p.read_text())["summary"],ensure_ascii=False,indent=2))'
-      - uses: actions/upload-artifact@v4
-        with:
-          name: PULS-8.24.0-Media-Coverage
-          path: puls-media-coverage.json
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v4
-        with:
-          name: PULS-8.24.0-Review-Quality
-          path: |
-            review-quality/
-            review-compaction.json
-          if-no-files-found: error
-      - name: Check review gallery UI and player
+      - name: Check instruction layout on a mobile browser
         run: |
           npm install --no-save --ignore-scripts playwright@1.56.1
-          npx playwright install --with-deps chromium chrome
-          node tools/browser_review_smoke.mjs
+          npx playwright install --with-deps chromium
+          node tools/browser_inline_smoke.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: PULS-Inline-Instruction-Screenshots
+          path: inline-screens/
+          if-no-files-found: warn
       - name: Compile real debug APK
         run: |
           set -euo pipefail
@@ -207,10 +92,11 @@ jobs:
       - name: Verify APK exists
         run: |
           test -s app/build/outputs/apk/debug/app-debug.apk
+          test "$(stat -c %s app/build/outputs/apk/debug/app-debug.apk)" -lt 104857600
           sha256sum app/build/outputs/apk/debug/app-debug.apk
       - name: Verify packaged media licenses and checksums
-        if: (github.ref_name == 'qa/puls-mega-integrated-20261127' || github.ref_name == 'qa/puls-mega-integrated-20261127')
-        run: python3 tools/audit_media_rights.py --mode qa --apk app/build/outputs/apk/debug/app-debug.apk --review-root app/src/debug/assets/media/review
+        if: (github.ref_name == 'qa/puls-inline-instructions-20261128' || github.ref_name == 'qa/puls-inline-instructions-20261128')
+        run: python3 tools/audit_media_rights.py --mode qa --apk app/build/outputs/apk/debug/app-debug.apk
       - name: Verify signed Android package
         run: |
           set -euo pipefail
@@ -229,7 +115,7 @@ jobs:
           if [ -e /dev/kvm ]; then sudo chmod a+rw /dev/kvm; else echo 'KVM unavailable; using explicit software fallback'; fi
       - name: Install and open in Android emulator
         id: emulator
-        if: github.event_name == 'workflow_dispatch' || (github.ref_name == 'qa/puls-mega-integrated-20261127' || github.ref_name == 'qa/puls-mega-integrated-20261127')
+        if: github.event_name == 'workflow_dispatch' || (github.ref_name == 'qa/puls-inline-instructions-20261128' || github.ref_name == 'qa/puls-inline-instructions-20261128')
         timeout-minutes: 25
         env:
           ANDROID_I_WANT_MY_TCG: 'yes'
@@ -264,7 +150,7 @@ jobs:
 
   modern-android:
     name: Android 15 installation and edge-to-edge smoke
-    if: github.event_name == 'workflow_dispatch' || github.ref_name == 'qa/puls-mega-integrated-20261127' || github.ref_name == 'qa/puls-mega-integrated-20261127'
+    if: github.event_name == 'workflow_dispatch' || github.ref_name == 'qa/puls-inline-instructions-20261128' || github.ref_name == 'qa/puls-inline-instructions-20261128'
     needs: android
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -306,7 +192,7 @@ jobs:
       - name: Publish API 30 and 35 installation-tested APK
         uses: actions/upload-artifact@v4
         with:
-          name: PULS-8.24.0-Expanded-Media-APK-Tested
+          name: PULS-8.25.0-Inline-Instructions-APK-Tested
           path: apk/
           if-no-files-found: error
       - name: Publish Android 15 diagnostics

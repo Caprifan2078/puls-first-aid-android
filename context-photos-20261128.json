@@ -1,0 +1,67 @@
+[
+  {
+    "id": "aed-device",
+    "file": "AED Open.jpg",
+    "license": "Public domain",
+    "topics": [
+      "aed",
+      "cpr"
+    ],
+    "ru": "Пример внешнего дефибриллятора (AED).",
+    "en": "Example of an external defibrillator (AED)."
+  },
+  {
+    "id": "autoinjector",
+    "file": "Epi-Pen (1).JPG",
+    "license": "CC BY 3.0",
+    "topics": [
+      "anaphylaxis"
+    ],
+    "ru": "Пример автоинъектора адреналина; модели отличаются.",
+    "en": "Example of an adrenaline autoinjector; models differ."
+  },
+  {
+    "id": "inhaler",
+    "file": "Salbutamol2.JPG",
+    "license": "CC BY-SA 3.0",
+    "topics": [
+      "asthma"
+    ],
+    "ru": "Пример дозированного ингалятора; это не рекомендация препарата.",
+    "en": "Example of a metered-dose inhaler; not a medicine recommendation."
+  },
+  {
+    "id": "thermometer",
+    "file": "Digitaltermometer.jpg",
+    "license": "CC BY-SA 3.0",
+    "topics": [
+      "fever",
+      "childfever"
+    ],
+    "ru": "Пример электронного термометра.",
+    "en": "Example of a digital thermometer."
+  },
+  {
+    "id": "glucose-meter",
+    "file": "Glucosemeters.jpg",
+    "license": "CC BY-SA 4.0",
+    "topics": [
+      "lowbloodsugar"
+    ],
+    "ru": "Примеры глюкометров; показания на снимке не являются нормой.",
+    "en": "Examples of glucose meters; pictured values are not reference values."
+  },
+  {
+    "id": "gauze",
+    "file": "Gauze dressing, non-woven tape.jpg",
+    "license": "CC BY-SA 4.0",
+    "topics": [
+      "wound",
+      "bleeding",
+      "wound-infection",
+      "diabetic-foot-wound"
+    ],
+    "ru": "Пример марлевой повязки и фиксирующей ленты.",
+    "en": "Example of gauze dressing and securing tape."
+  }
+]

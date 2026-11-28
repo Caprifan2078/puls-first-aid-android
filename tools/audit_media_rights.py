@@ -49,6 +49,9 @@ def validate_record(a,category,mode):
         require(a.get("rights_review")=="approved" and a.get("visual_review")=="approved" and nonempty(a.get("review_ref")),"independent rights/visual review missing")
     if a["license"]=="Public domain" and mode=="release":
         require(nonempty(a.get("public_domain_basis")) and nonempty(a.get("jurisdictions")),"public domain review missing")
+    if category=="context":
+        require(a.get("role")=="equipment-context" and a.get("clinical_approval") is False,"context must not claim clinical approval")
+        require(a.get("file")==a["id"]+".jpg","invalid context file")
     if category=="firstaid":
         require(a.get("clinical_approval") is True,"clinical approval missing")
         if "step_index" in a:
@@ -59,7 +62,7 @@ def validate_record(a,category,mode):
 def audit(root,mode):
     seen=set();rows=[]
     by_topic=None
-    for category in ("medicines","kits","firstaid"):
+    for category in ("medicines","kits","firstaid","context"):
         folder=root/"media"/category
         manifest=folder/"manifest.json"
         if not manifest.exists():continue
@@ -96,7 +99,7 @@ def audit(root,mode):
 def verify_apk(apk,root,rows,review_root=None):
     expected={"assets/"+a["asset"]:a["sha256"] for a in rows}
     metadata={"assets/index.html","assets/media/credits.json"}
-    for category in ("medicines","kits","firstaid"):
+    for category in ("medicines","kits","firstaid","context"):
         manifest=root/"media"/category/"manifest.json"
         if manifest.is_file():
             metadata.add("assets/"+manifest.relative_to(root).as_posix())
@@ -112,7 +115,7 @@ def verify_apk(apk,root,rows,review_root=None):
         require(len(names)==len(set(names)),"duplicate APK entries")
         found={n for n in names if n.startswith("assets/") and PurePosixPath(n).suffix.lower() in MEDIA_EXT}
         require(found==set(expected)-metadata,"APK contains unregistered media")
-        known_manifests={"assets/media/"+c+"/manifest.json" for c in ("medicines","kits","firstaid")}
+        known_manifests={"assets/media/"+c+"/manifest.json" for c in ("medicines","kits","firstaid","context")}
         require(set(names)&known_manifests==metadata&known_manifests,"APK media manifest inventory mismatch")
         for name,digest in expected.items():require(hashlib.sha256(z.read(name)).hexdigest()==digest,"APK digest mismatch "+name)
 def main():
