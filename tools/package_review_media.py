@@ -8,7 +8,7 @@ ROOT=Path(__file__).resolve().parents[1]
 DEST=ROOT/"app/src/debug/assets/media/review"
 INPUT=ROOT/"review-input"
 MAX_BYTES=1_600_000_000
-MAX_FILES=1200
+MAX_FILES=1700
 
 def sha(path):
     with path.open("rb") as f:

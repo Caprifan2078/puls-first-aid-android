@@ -1,0 +1,68 @@
+name: PULS fill remaining guide media gaps
+on:
+  push:
+    branches: [qa/puls-integrated-media-20261127]
+    paths:
+      - 'tools/collect_guide_gaps.py'
+      - 'tools/test_guide_gaps.py'
+      - '.github/workflows/guide-media-gaps.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  gaps:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46193308983
+          name: PULS-Guide-Media-Coverage
+          path: baseline
+      - name: Tests and prerequisites
+        run: |
+          python3 -m unittest discover -s tools -p 'test_guide*.py'
+          command -v ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ffmpeg)
+      - name: Search alternate terms for missing formats only
+        run: python3 tools/collect_guide_gaps.py --baseline baseline/guide-media-coverage.json --shard ${{ matrix.shard }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: PULS-guide-gap-${{ matrix.shard }}
+          path: guide-gap-review/
+          if-no-files-found: error
+  coverage:
+    needs: gaps
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46193308983
+          name: PULS-Guide-Media-Coverage
+          path: baseline
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: PULS-guide-gap-*
+          path: gap-input
+      - name: Combined coverage and explicit remaining gaps
+        run: python3 tools/collect_guide_gaps.py --baseline baseline/guide-media-coverage.json --merge gap-input
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PULS-Guide-Gap-Coverage
+          path: guide-media-gap-coverage.json
+          if-no-files-found: error
