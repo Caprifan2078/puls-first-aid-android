@@ -1,0 +1,58 @@
+name: PULS topic-first guide media candidates
+on:
+  push:
+    branches: [qa/puls-integrated-media-20261127]
+    paths:
+      - 'tools/collect_guide_media.py'
+      - 'tools/test_guide_media.py'
+      - '.github/workflows/guide-media-discovery.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: puls-guide-media-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  collect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test collector and validate inventory
+        run: |
+          python3 -m unittest discover -s tools -p test_guide_media.py
+          command -v ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ffmpeg)
+      - name: Collect per-topic quarantined media
+        run: python3 tools/collect_guide_media.py --shard ${{ matrix.shard }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: PULS-guide-review-${{ matrix.shard }}
+          path: guide-review/
+          if-no-files-found: error
+  coverage:
+    needs: collect
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: PULS-guide-review-*
+          path: guide-review-input
+      - name: Report actual downloaded coverage of all 162 guides
+        run: python3 tools/collect_guide_media.py --summarize guide-review-input
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PULS-Guide-Media-Coverage
+          path: guide-media-coverage.json
+          if-no-files-found: error
