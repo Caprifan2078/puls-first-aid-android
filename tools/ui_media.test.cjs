@@ -244,3 +244,25 @@ test('expanded gallery keeps a bounded twelve-card window across pages and suppo
  assert.match(html,/<strong>Тест 12<\/strong>/);assert.doesNotMatch(html,/<strong>Тест 0<\/strong>/);
  assert.equal(vm.runInContext('reviewRows("лекарство QA","photo","medicine").length',ctx),826);
 });
+
+test('guide photo is visible without opening a disclosure, missing media is explicitly distinguished',()=>{
+ const ctx=vm.createContext({PAGES:[{id:"cpr",stepsRu:["RU"],stepsEn:["EN"]}],MED_LICENSE_URLS:new Set(["https://creativecommons.org/licenses/by-sa/4.0/"]),state:{lang:"ru"},esc:String});
+ vm.runInContext(js.slice(js.indexOf("const AID_MEDIA_LICENSES"),js.indexOf("const AID_REFERENCE")),ctx);
+ const row={topic:"cpr",file:"sample.jpg",sha256:"a".repeat(64),author:"QA fixture",license:"CC BY-SA 4.0",license_url:"https://creativecommons.org/licenses/by-sa/4.0/",source:"https://commons.wikimedia.org/wiki/File:Fixture.jpg",ru:"Фото",en:"Photo",clinical_approval:true,visual_review:"approved",rights_review:"approved",review_ref:"synthetic test only"};
+ ctx.rows=[row,{...row,file:"extra.jpg"},{...row,file:"unreviewed.jpg",clinical_approval:false}];
+ assert.equal(vm.runInContext("renderTopicMedia(PAGES[0])",ctx),"");
+ assert.match(vm.runInContext('aidManifestState="missing";renderTopicMedia(PAGES[0])',ctx),/недоступен/);
+ assert.match(vm.runInContext('aidManifestState="ready";renderTopicMedia(PAGES[0])',ctx),/пока не добавлены/);
+ const html=vm.runInContext("approvedAidMedia=validateAidMedia(rows);renderTopicMedia(PAGES[0])",ctx);
+ assert.ok(html.indexOf("sample.jpg")>=0&&html.indexOf("sample.jpg")<html.indexOf('<details class="panel secondary aid-media"'));
+ assert.match(html,/extra\.jpg/);assert.doesNotMatch(html,/unreviewed\.jpg/);
+});
+test('QA review filters exact instruction ids without exposing candidates in guide',()=>{
+ const a=js.indexOf("let reviewMedia=null"),b=js.indexOf("function notifyEmergencyAwake(",a);
+ const ctx=vm.createContext({state:{lang:"ru"},esc:String,PAGES:[{id:"cpr",ru:"СЛР"},{id:"child-cpr",ru:"СЛР ребёнка"},{id:"stroke",ru:"Инсульт"}]});
+ vm.runInContext(js.slice(a,b),ctx);
+ ctx.rows=[{file:"a.jpg",labels:[{id:"guide:cpr",group:"guide"}]},{file:"b.jpg",labels:[{id:"guide:child-cpr",group:"guide"}]}];
+ assert.equal(vm.runInContext('reviewMedia=rows;reviewRows("","","guide","guide:cpr").length',ctx),1);
+ assert.equal(vm.runInContext('reviewRows("","","guide","guide:stroke").length',ctx),0);
+ assert.match(vm.runInContext("reviewTopicOptions()",ctx),/Инсульт · нет кандидатов/);
+});
