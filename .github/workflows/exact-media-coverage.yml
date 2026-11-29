@@ -1,0 +1,38 @@
+name: PULS exact media coverage audit
+on:
+  pull_request:
+    branches: [qa/puls-media-resilience-20261130]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m unittest discover -s tools -p 'test_exact_media_coverage.py'
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46213704024
+          name: PULS-8.21.0-Expanded-Media-APK-Tested
+          path: baseline-apk
+      - name: Audit exact coverage in previously tested APK
+        run: |
+          APK="$(find baseline-apk -type f -name '*.apk' -print -quit)"
+          test -n "$APK"
+          python3 tools/exact_media_coverage.py --apk "$APK" --out exact-media-coverage.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PULS-exact-media-coverage-baseline
+          path: exact-media-coverage.json
+          if-no-files-found: error
+      - name: Enforce full coverage before declaring complete
+        run: |
+          python3 - <<'PY'
+          import json
+          r=json.load(open("exact-media-coverage.json"))
+          if not r["complete"]: raise SystemExit("Coverage incomplete; this baseline must not be called complete")
+          PY
