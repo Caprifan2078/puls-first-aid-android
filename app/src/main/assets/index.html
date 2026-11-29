@@ -651,7 +651,7 @@ function liveSearch(){const q=$("#search");if(!q)return;state.q=q.value;let here
 function showLocalMediaFailure(media){
  const host=media.closest(".aid-figure,.review-card");if(!host||media.hidden)return;
  if(media.tagName==="VIDEO")media.pause();media.hidden=true;
- const action=host.querySelector("[data-aid-zoom]");if(action){action.hidden=true;action.setAttribute("aria-pressed","false");action.textContent=state.lang==="ru"?"Увеличить фото":"Enlarge photo";const viewport=host.querySelector(".aid-photo-viewport");if(viewport)viewport.dataset.zoom="false"}
+ const action=host.querySelector("[data-aid-zoom],[data-review-original]");if(action){action.hidden=true;if(action.matches("[data-aid-zoom]")){action.setAttribute("aria-pressed","false");action.textContent=state.lang==="ru"?"Увеличить фото":"Enlarge photo";const viewport=host.querySelector(".aid-photo-viewport");if(viewport)viewport.dataset.zoom="false"}}
  const old=host.querySelector(".media-recovery");if(old)old.remove();
  const panel=document.createElement("div");panel.className="media-recovery";panel.setAttribute("role","status");
  const p=document.createElement("p");p.textContent=state.lang==="ru"?"Локальный файл не открылся. Текст и источник доступны ниже. Не откладывай помощь ради просмотра.":"Local file could not be opened. Text and source remain below. Do not delay aid to watch media.";
