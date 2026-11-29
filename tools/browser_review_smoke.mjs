@@ -72,6 +72,24 @@ try{
  await page.locator('[data-elapsed-action="reset"]').click();
  assert.equal(await page.locator("#guide-elapsed").textContent(),"00:00");
  await page.screenshot({path:"puls-guide-tools.png"});
+ await page.goto(url+"/index.html#/kits");
+ await page.locator(".personal-supplies summary").click();
+ await page.locator('#supply-form [name="name"]').fill("QA bandage");
+ await page.locator('#supply-form [name="qty"]').fill("2");
+ await page.locator('#supply-form [name="expiry"]').fill("2027-12-01");
+ await page.locator('#supply-form button').click();
+ assert.equal(await page.locator(".supply-row").count(),1);
+ await page.reload();
+ await page.locator(".personal-supplies summary").click();
+ assert.match(await page.locator(".supply-row").textContent(),/QA bandage/);
+ assert.equal(await page.locator("[data-supply-qty]").inputValue(),"2");
+ await page.locator("[data-supply-qty]").fill("3");
+ await page.locator("[data-supply-qty]").press("Tab");
+ await page.reload();await page.locator(".personal-supplies summary").click();
+ assert.equal(await page.locator("[data-supply-qty]").inputValue(),"3");
+ page.once("dialog",d=>d.accept());
+ await page.locator("[data-supply-remove]").click();
+ assert.equal(await page.locator(".supply-row").count(),0);
  assert.deepEqual(external,[]);assert.deepEqual(errors,[]);
  console.log("PASS: packaged review photos, video playback/seek, navigation and no external requests");
 }finally{await browser?.close();await new Promise(r=>server.close(r))}
