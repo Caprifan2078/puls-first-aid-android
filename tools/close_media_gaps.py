@@ -12,12 +12,22 @@ SHARDS=12
 MAX_BYTES=90_000_000
 def norm(value):
     return " ".join(re.findall(r"\w+",unicodedata.normalize("NFKC",str(value)).casefold()))
-def medicine_match(page,name):
+# Metadata only prefilters candidates. Human visual and rights review is still required.
+PHOTO_NEGATIVE = re.compile(r"\b(?:ball and stick|ball model|spacefill|space filling|conformer|molecul\w*|structural formula\w*|chemical structure\w*|synthesis|synthetic route|enantiomer\w*|hydrolysis|pharmacokinetic\w*|reaction|diagram|chart|graph|infographic|3d|veterinary|x ray|radiograph)\b")
+PHOTO_POSITIVE = re.compile(r"\b(?:packaging|package|pack|box|bottle|blister|ampoule|ampule|vial|tablet\w*|capsule\w*|syringe|injection pen|prefilled pen|carton|drug label|medication label|pill bottle)\b")
+# Search synonyms are not proof of product identity.
+BRANDS={"gliclazide":["Diamicron","Diabeton"],"acetazolamide":["Diamox"],"bosentan":["Tracleer"],"cilostazol":["Pletal"],"ethambutol":["Myambutol"],"liothyronine":["Cytomel"],"prazosin":["Minipress"],"tolterodine":["Detrol","Detrusitol"],"ambrisentan":["Letairis","Volibris"],"betaxolol":["Betoptic","Kerlone"],"cenobamate":["Xcopri","Ontozry"],"cyclosporine":["Neoral","Sandimmune"],"desipramine":["Norpramin"],"doxylamine":["Unisom SleepTabs","Donormyl"],"flecainide":["Tambocor"],"griseofulvin":["Gris Peg"],"lubiprostone":["Amitiza"],"minoxidil":["Rogaine","Regaine"],"olmesartan":["Benicar","Olmetec"],"posaconazole":["Noxafil"],"raltegravir":["Isentress"],"saxagliptin":["Onglyza"],"tofacitinib":["Xeljanz"],"chloramphenicol":["Chloromycetin"],"solifenacin":["Vesicare"],"alfuzosin":["Uroxatral","Xatral"],"ethosuximide":["Zarontin"],"probenecid":["Benemid"],"ursodiol":["Ursofalk","Actigall","ursodeoxycholic acid"],"aminophylline":["Euphyllin"],"bicalutamide":["Casodex"],"chlorambucil":["Leukeran"],"cyproheptadine":["Periactin"],"desmopressin":["DDAVP","Minirin"],"dronedarone":["Multaq"],"everolimus":["Afinitor","Zortress"],"flurbiprofen":["Ansaid"],"guaifenesin":["Mucinex"],"labetalol":["Trandate"],"macitentan":["Opsumit"],"moxidectin":[],"ondansetron":["Zofran"],"prasugrel":["Effient","Efient"],"ribavirin":["Copegus","Rebetol"],"selegiline":["Eldepryl","Jumex","Emsam"],"torsemide":["Demadex","torasemide"],"zileuton":["Zyflo"]}
+def medicine_match(page,name,ident=""):
     meta=page.get("imageinfo",[{}])[0].get("extmetadata",{})
-    title=page.get("title","")
-    desc=" ".join(base.plain(meta.get(k,{}).get("value","")) for k in ("ObjectName","ImageDescription","Categories"))
-    needle=norm(name)
-    return bool(needle) and (" "+needle+" ") in (" "+norm(title+" "+desc)+" ")
+    title=norm(page.get("title","")+" "+base.plain(meta.get("ObjectName",{}).get("value","")))
+    description=norm(base.plain(meta.get("ImageDescription",{}).get("value","")))
+    if PHOTO_NEGATIVE.search(title):return False
+    if re.search(r"\b(?:anipryl|animal use|veterinary use|for dogs|for cats)\b",title+" "+description):return False
+    names=[name]+BRANDS.get(ident,[])
+    identity=any(norm(n) and (" "+norm(n)+" ") in (" "+title+" "+description+" ") for n in names)
+    return bool(identity and (PHOTO_POSITIVE.search(title) or PHOTO_POSITIVE.search(description)))
+def medicine_queries(name,ru,ident):
+    return list(dict.fromkeys([name+" tablets packaging",name+" medicine box bottle",name+" blister pack",ru+" упаковка"]+[alias+" medication packaging" for alias in BRANDS.get(ident,[])]))
 def tasks(report,html):
     pages=array(html,"PAGES");meds=array(html,"MEDICINES")
     result=[]
@@ -34,7 +44,7 @@ def tasks(report,html):
         old=report["medicines"].get(m["id"],{})
         if not old.get("candidate_photos") and not old.get("local_photo"):
             n=m["en"]
-            result.append({"target":"medicine:"+m["id"],"kind":"photo","name":n,"queries":list(dict.fromkeys([n+" medication packaging",n+" medicine",n,m["ru"]+" лекарство"]))})
+            result.append({"target":"medicine:"+m["id"],"kind":"photo","name":n,"queries":medicine_queries(n,m["ru"],m["id"])})
     return result
 def acquire(todo,out):
     out.mkdir(parents=True,exist_ok=True);base.collector.OUT=out
@@ -49,7 +59,7 @@ def acquire(todo,out):
             except Exception as e:
                 status["errors"].append("search: "+str(e)[:180]);time.sleep(3);continue
             for page in pages:
-                if t["target"].startswith("medicine:") and not medicine_match(page,t["name"]):continue
+                if t["target"].startswith("medicine:") and not medicine_match(page,t["name"],t["target"].split(":",1)[1]):continue
                 try:
                     c=base.candidate(page,t["kind"]);sha=c["reviewed_original_sha1"]
                     if sha in seen:continue
