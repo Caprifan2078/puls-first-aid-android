@@ -7,6 +7,7 @@ import collect_guide_gaps as gap
 import collect_guide_media as base
 
 ROOT=base.ROOT
+PRIOR_ALTERNATIVES=gap.alternatives
 # Additional terms intentionally distinct from earlier searches. Still require visual review.
 TERMS={
 "infant-choking":["baby choking back blows mannequin","infant choking chest thrust mannequin","Säugling Fremdkörper Atemwege","étouffement nourrisson premiers secours"],
@@ -74,7 +75,7 @@ TERMS={
 "swallowed-object":["ingested foreign body","Fremdkörper verschluckt","ingestion corps étranger"]
 }
 def terms(row):
-    prior={base.search_terms(row),*gap.alternatives(row)}
+    prior={base.search_terms(row),*PRIOR_ALTERNATIVES(row)}
     return list(dict.fromkeys(t for t in TERMS.get(row["id"],[]) if t not in prior))
 def run(shard,out,previous):
     with patch.object(gap,"alternatives",side_effect=terms):
