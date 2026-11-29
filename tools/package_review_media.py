@@ -7,8 +7,8 @@ from audit_media_rights import validate_record, require
 ROOT=Path(__file__).resolve().parents[1]
 DEST=ROOT/"app/src/debug/assets/media/review"
 INPUT=ROOT/"review-input"
-MAX_BYTES=1_600_000_000
-MAX_FILES=1700
+MAX_BYTES=1_800_000_000
+MAX_FILES=1900
 
 def sha(path):
     with path.open("rb") as f:

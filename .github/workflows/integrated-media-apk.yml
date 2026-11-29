@@ -7,7 +7,13 @@ concurrency:
   group: puls-android-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  targeted-media:
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/guide-media-final.yml
   android:
+    needs: targeted-media
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
@@ -123,6 +129,16 @@ jobs:
           run-id: 46193308983
           pattern: PULS-guide-review-*
           path: review-input/guide-first
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46195915101
+          pattern: PULS-guide-gap-*
+          path: review-input/guide-second
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: PULS-guide-final-*
+          path: review-input/guide-third
       - name: Validate and package isolated review media
         run: |
           python3 -m unittest discover -s tools -p 'test_review_package.py'

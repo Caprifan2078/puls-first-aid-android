@@ -1,0 +1,57 @@
+name: PULS final targeted media search
+on:
+  workflow_call:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  targeted:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46195915101
+          name: PULS-Guide-Gap-Coverage
+          path: baseline
+      - name: Test targeted search
+        run: |
+          python3 -m unittest discover -s tools -p 'test_guide*.py'
+          command -v ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ffmpeg)
+      - name: Collect exact remaining gaps
+        run: python3 tools/collect_guide_final.py --baseline baseline/guide-media-gap-coverage.json --shard ${{ matrix.shard }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PULS-guide-final-${{ matrix.shard }}
+          path: guide-final-review/
+          if-no-files-found: error
+  coverage:
+    needs: targeted
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46195915101
+          name: PULS-Guide-Gap-Coverage
+          path: baseline
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: PULS-guide-final-*
+          path: final-input
+      - run: python3 tools/collect_guide_final.py --baseline baseline/guide-media-gap-coverage.json --merge final-input
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PULS-Guide-Final-Coverage
+          path: guide-media-final-coverage.json
+          if-no-files-found: error
