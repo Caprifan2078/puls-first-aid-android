@@ -2,7 +2,7 @@ name: PULS integrated offline media APK
 on:
   workflow_dispatch:
   push:
-    branches: [qa/puls-integrated-media-20261127, qa/puls-offline-full-previews-20261129]
+    branches: [qa/puls-integrated-media-20261127, qa/puls-ui-polish-20261130]
 concurrency:
   group: puls-android-${{ github.ref }}
   cancel-in-progress: true
@@ -36,7 +36,7 @@ jobs:
             exit 1
           fi
       - name: Acquire QA medicine photographs (compact UI branch only)
-        if: (github.ref_name == 'qa/puls-integrated-media-20261127' || github.ref_name == 'qa/puls-offline-full-previews-20261129')
+        if: (github.ref_name == 'qa/puls-integrated-media-20261127' || github.ref_name == 'qa/puls-ui-polish-20261130')
         run: |
           if ! command -v ffmpeg >/dev/null; then
             sudo apt-get update -qq
@@ -49,7 +49,7 @@ jobs:
           node --test tools/ui_media.test.cjs
           python3 tools/audit_media_rights.py --mode qa
       - name: Publish medicine photo QA report
-        if: always() && (github.ref_name == 'qa/puls-integrated-media-20261127' || github.ref_name == 'qa/puls-offline-full-previews-20261129')
+        if: always() && (github.ref_name == 'qa/puls-integrated-media-20261127' || github.ref_name == 'qa/puls-ui-polish-20261130')
         uses: actions/upload-artifact@v4
         with:
           name: PULS-Medicine-Photo-QA-Report
@@ -81,7 +81,7 @@ jobs:
           PY
           node --check webview_app_check.js
       - name: Test local video byte ranges on JVM
-        if: (github.ref_name == 'qa/puls-integrated-media-20261127' || github.ref_name == 'qa/puls-offline-full-previews-20261129')
+        if: (github.ref_name == 'qa/puls-integrated-media-20261127' || github.ref_name == 'qa/puls-ui-polish-20261130')
         run: |
           TMP="$(mktemp -d)"
           trap 'rm -rf "$TMP"' EXIT
@@ -142,7 +142,7 @@ jobs:
           python3 -c 'import json;from pathlib import Path;p=Path("app/src/debug/assets/media/review/manifest.json");Path("puls-media-coverage.json").write_text(json.dumps(json.loads(p.read_text())["summary"],ensure_ascii=False,indent=2))'
       - uses: actions/upload-artifact@v4
         with:
-          name: PULS-8.26.0-Media-Coverage
+          name: PULS-8.27.0-Media-Coverage
           path: puls-media-coverage.json
           if-no-files-found: error
       - name: Verify integrated medical edits and prepare real review dossier
@@ -172,6 +172,7 @@ jobs:
           npx playwright install --with-deps chromium chrome
           node tools/browser_review_smoke.mjs
           node tools/browser_study_supplies.mjs
+          node tools/browser_layout_polish.mjs
       - name: Compile real debug APK
         run: gradle --no-daemon :app:assembleDebug --stacktrace
       - name: Verify APK exists
@@ -179,7 +180,7 @@ jobs:
           test -s app/build/outputs/apk/debug/app-debug.apk
           sha256sum app/build/outputs/apk/debug/app-debug.apk
       - name: Verify packaged media licenses and checksums
-        if: (github.ref_name == 'qa/puls-integrated-media-20261127' || github.ref_name == 'qa/puls-offline-full-previews-20261129')
+        if: (github.ref_name == 'qa/puls-integrated-media-20261127' || github.ref_name == 'qa/puls-ui-polish-20261130')
         run: python3 tools/audit_media_rights.py --mode qa --apk app/build/outputs/apk/debug/app-debug.apk --review-root app/src/debug/assets/media/review
       - uses: actions/download-artifact@v4
         with:
@@ -202,7 +203,7 @@ jobs:
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: PULS-8.26.0-Originals-Preservation
+          name: PULS-8.27.0-Originals-Preservation
           path: puls-originals-preservation.json
           if-no-files-found: error
       - name: Verify signed Android package
@@ -223,7 +224,7 @@ jobs:
           if [ -e /dev/kvm ]; then sudo chmod a+rw /dev/kvm; else echo 'KVM unavailable; using explicit software fallback'; fi
       - name: Install and open in Android emulator
         id: emulator
-        if: github.event_name == 'workflow_dispatch' || (github.ref_name == 'qa/puls-integrated-media-20261127' || github.ref_name == 'qa/puls-offline-full-previews-20261129')
+        if: github.event_name == 'workflow_dispatch' || (github.ref_name == 'qa/puls-integrated-media-20261127' || github.ref_name == 'qa/puls-ui-polish-20261130')
         timeout-minutes: 25
         env:
           ANDROID_I_WANT_MY_TCG: 'yes'
@@ -254,11 +255,12 @@ jobs:
             puls-launch-log.txt
             puls-home.png
             puls-runtime-log.txt
+            puls-polish-*.png
           if-no-files-found: ignore
 
   modern-android:
     name: Android 15 installation and edge-to-edge smoke
-    if: github.event_name == 'workflow_dispatch' || github.ref_name == 'qa/puls-integrated-media-20261127' || github.ref_name == 'qa/puls-offline-full-previews-20261129'
+    if: github.event_name == 'workflow_dispatch' || github.ref_name == 'qa/puls-integrated-media-20261127' || github.ref_name == 'qa/puls-ui-polish-20261130'
     needs: android
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -300,7 +302,7 @@ jobs:
       - name: Publish API 30 and 35 installation-tested APK
         uses: actions/upload-artifact@v4
         with:
-          name: PULS-8.26.0-Expanded-Media-APK-Tested
+          name: PULS-8.27.0-Expanded-Media-APK-Tested
           path: apk/
           if-no-files-found: error
       - name: Publish Android 15 diagnostics

@@ -46,6 +46,17 @@ try{
   await page.locator("[data-review-original]").first().click();
   assert.equal(await firstPhoto.getAttribute("src"),preview);
  }
+ await page.locator("#review-kind").selectOption("photo");
+ await page.locator("#review-group").selectOption("guide");
+ await page.locator("#review-topic").selectOption("guide:cpr");
+ await page.locator("#langbtn").click();
+ assert.equal(await page.locator("#review-kind").inputValue(),"photo");
+ assert.equal(await page.locator("#review-group").inputValue(),"guide");
+ assert.equal(await page.locator("#review-topic").inputValue(),"guide:cpr");
+ await page.locator("#langbtn").click();
+ assert.equal(await page.locator("#review-topic").inputValue(),"guide:cpr");
+ await page.locator("#review-topic").selectOption("");
+ await page.locator("#review-group").selectOption("");
  await page.locator("#review-kind").selectOption("video");
  const video=page.locator(".review-card video").first();
  await video.scrollIntoViewIfNeeded();
