@@ -1,0 +1,23 @@
+name: PULS media recovery tests
+on:
+  push:
+    branches: [qa/puls-media-preservation-20261129, qa/puls-integrated-media-20261127]
+    paths:
+      - 'tools/restore_review_media.py'
+      - 'tools/test_restore_review_media.py'
+      - 'tools/verify_media_preservation.py'
+      - '.github/workflows/media-recovery-tests.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          python3 -m unittest discover -s tools -p 'test_media_preservation.py'
+          python3 -m unittest discover -s tools -p 'test_restore_review_media.py'

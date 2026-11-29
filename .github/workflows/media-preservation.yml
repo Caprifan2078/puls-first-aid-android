@@ -2,6 +2,9 @@ name: PULS exact media preservation
 on:
   push:
     branches: [qa/puls-media-preservation-20261129]
+    paths:
+      - 'tools/verify_media_preservation.py'
+      - 'tools/test_media_preservation.py'
   workflow_dispatch:
 permissions:
   contents: read
