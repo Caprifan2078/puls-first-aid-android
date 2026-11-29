@@ -292,3 +292,5 @@ test('gallery filter snapshot retains selected format, group, query and page',()
  const snapshot=vm.runInContext("reviewFilterSnapshot()",ctx);assert.equal(snapshot.offset,24);assert.equal(snapshot.topic,"guide:cpr");elements["#review-q"].value="";ctx.snapshot=snapshot;
  vm.runInContext("restoreReviewFilters(snapshot)",ctx);assert.equal(elements["#review-q"].value,"CPR");assert.equal(ctx.reviewOffset,24);
 });
+
+test('reading settings and source-compared guide explanations preserve original step arrays',()=>{const ctx=vm.createContext({state:{lang:"ru",readingScale:175,readingSpacing:true},esc:String});vm.runInContext(js.slice(js.indexOf("const GUIDE_EXPLANATIONS="),js.indexOf("function renderTopic(p){")),ctx);assert.match(vm.runInContext("renderReadingTools()",ctx),/175%/);assert.match(vm.runInContext('renderGuideExplanation({id:"stroke"})',ctx),/транзиторная/);assert.equal(vm.runInContext('renderGuideExplanation({id:"unknown"})',ctx),"");assert.equal(vm.runInContext('Object.values(GUIDE_EXPLANATIONS).every(r=>r.ru.length===r.en.length&&r.source.startsWith("https://"))',ctx),true)});
