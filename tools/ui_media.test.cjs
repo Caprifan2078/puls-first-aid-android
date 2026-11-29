@@ -284,3 +284,11 @@ test('supply backup rejects malformed or duplicate entries without silently drop
 test('study checklist accepts only known topics and cannot claim medical certification',()=>{const ctx=vm.createContext({store:{get:()=>[]}});vm.runInContext(js.slice(js.indexOf("const STUDY_IDS="),js.indexOf("function renderMore(){")),ctx);assert.equal(vm.runInContext('cleanStudyProgress(["cpr","cpr","unknown"]).length',ctx),1);const pages=vm.runInNewContext(js.slice(js.indexOf("const PAGES="),js.indexOf("const NAV="))+"PAGES");ctx.pages=pages;assert.equal(vm.runInContext('STUDY_IDS.every(id=>pages.some(p=>p.id===id))',ctx),true)});
 
 test('review photo uses local preview only when present and retains full image control',()=>{const ctx=vm.createContext({state:{lang:"ru"},reviewOffset:0,reviewPreviewFiles:new Set(["a".repeat(40)+".jpg"]),esc:String});vm.runInContext(js.slice(js.indexOf("function reviewCards(rows)"),js.indexOf("function updateReviewGallery(reset=true)")),ctx);ctx.rows=[{file:"a".repeat(40)+".jpg",title:"QA"}];const output=vm.runInContext("reviewCards(rows)",ctx);assert.match(output,/media\/review-previews\//);assert.match(output,/data-review-original=/);ctx.reviewPreviewFiles.clear();assert.match(vm.runInContext("reviewCards(rows)",ctx),/src="media\/review\//)});
+
+test('gallery filter snapshot retains selected format, group, query and page',()=>{
+ const elements={"#review-q":{value:"CPR"},"#review-kind":{value:"photo"},"#review-group":{value:"guide"},"#review-topic":{value:"guide:cpr"}};
+ const ctx=vm.createContext({$:id=>elements[id],reviewOffset:24,updateReviewGallery:()=>{}});
+ vm.runInContext(js.slice(js.indexOf("function reviewFilterSnapshot()"),js.indexOf("function updateReviewGallery(reset=true)")),ctx);
+ const snapshot=vm.runInContext("reviewFilterSnapshot()",ctx);assert.equal(snapshot.offset,24);assert.equal(snapshot.topic,"guide:cpr");elements["#review-q"].value="";ctx.snapshot=snapshot;
+ vm.runInContext("restoreReviewFilters(snapshot)",ctx);assert.equal(elements["#review-q"].value,"CPR");assert.equal(ctx.reviewOffset,24);
+});
