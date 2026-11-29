@@ -1,0 +1,20 @@
+name: PULS independent review import tests
+on:
+  push:
+    branches: [qa/puls-reviewed-media-import-20261129]
+    paths:
+      - 'tools/review_guide_media.py'
+      - 'tools/test_review_guide_media.py'
+      - '.github/workflows/review-guide-import.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s tools -p 'test_review_guide_media.py'

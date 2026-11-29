@@ -1,0 +1,37 @@
+import json,tempfile,unittest
+from pathlib import Path
+from unittest.mock import patch
+import review_guide_media as r
+class ReviewImportTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup)
+        self.root=Path(self.tmp.name);self.html=self.root/"index.html"
+        self.page={"id":"cpr","ru":"СЛР","en":"CPR","level":"critical","stepsRu":["RU"],"stepsEn":["EN"]}
+        self.html.write_text("const PAGES="+json.dumps([self.page])+";",encoding="utf-8")
+        self.name="a"*40+".jpg";self.row={"file":self.name,"sha256":"b"*64,"title":"test","author":"test","license":"CC0 1.0","license_url":"https://creativecommons.org/publicdomain/zero/1.0/","source":"https://commons.wikimedia.org/wiki/File:Test.jpg","modifications":"test","labels":[{"id":"guide:cpr","group":"guide"}]}
+        (self.root/self.name).write_bytes(b"fixture")
+        self.addCleanup(patch.stopall)
+        patch.object(r,"candidates",return_value={self.name:self.row}).start()
+        patch.object(r,"validate_record").start()
+        self.decisions=self.root/"review.json";r.dossier(self.root,self.html,self.decisions)
+    def approve(self):
+        data=r.read_json(self.decisions)
+        data["rows"][0].update(decision="approved",medical_review_ref="fixture clinical",rights_review_ref="fixture rights",visual_review_ref="fixture visual",caption_ru="Фото",caption_en="Photo",step_index=0)
+        return data
+    def test_pending_never_imported(self):
+        with self.assertRaisesRegex(ValueError,"no independently reviewed"):
+            r.stage(self.root,self.html,self.decisions,self.root/"stage")
+        self.assertFalse((self.root/"stage").exists())
+    def test_exact_step_and_no_live_overwrite(self):
+        r.write_json(self.decisions,self.approve())
+        out=self.root/"stage";self.assertEqual(r.stage(self.root,self.html,self.decisions,out),1)
+        rec=r.read_json(out/"manifest.json")[0]
+        self.assertEqual((rec["step_ru"],rec["step_en"]),("RU","EN"))
+        self.assertTrue(rec["clinical_approval"])
+        with self.assertRaisesRegex(ValueError,"destination"):r.stage(self.root,self.html,self.decisions,out)
+    def test_changed_guide_and_missing_review_fail(self):
+        data=self.approve();data["rows"][0]["medical_review_ref"]="";r.write_json(self.decisions,data)
+        with self.assertRaisesRegex(ValueError,"reviewer evidence"):r.stage(self.root,self.html,self.decisions,self.root/"stage")
+        r.write_json(self.decisions,self.approve())
+        self.page["stepsRu"]=["changed"];self.html.write_text("const PAGES="+json.dumps([self.page])+";")
+        with self.assertRaisesRegex(ValueError,"changed since review"):r.stage(self.root,self.html,self.decisions,self.root/"stage")
