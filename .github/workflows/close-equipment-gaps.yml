@@ -1,0 +1,34 @@
+name: PULS close equipment photo gaps
+on:
+  pull_request:
+    branches: [qa/puls-close-media-gaps-20261130]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  acquire:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46213704024
+          name: PULS-8.21.0-Expanded-Media-APK-Tested
+          path: baseline-apk
+      - run: |
+          python3 -m unittest discover -s tools -p 'test_close_equipment_gaps.py'
+          command -v ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ffmpeg)
+          APK="$(find baseline-apk -type f -name '*.apk' -print -quit)"
+          test -n "$APK"
+          python3 tools/close_equipment_gaps.py --apk "$APK" --out equipment-gap-review
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: PULS-equipment-gap-review
+          path: equipment-gap-review/
+          if-no-files-found: error
