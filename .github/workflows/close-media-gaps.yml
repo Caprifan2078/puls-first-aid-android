@@ -1,0 +1,61 @@
+name: PULS close missing media
+on:
+  pull_request:
+    branches: [qa/puls-exact-media-coverage-20261130]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: puls-gap-acquisition-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  acquire:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        shard: [0,1,2,3,4,5,6,7,8,9,10,11]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46323800666
+          name: PULS-exact-media-coverage-baseline
+          path: baseline
+      - run: |
+          python3 -m unittest discover -s tools -p 'test_close_media_gaps.py'
+          command -v ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ffmpeg)
+      - run: python3 tools/close_media_gaps.py --baseline baseline/exact-media-coverage.json --shard ${{ matrix.shard }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: PULS-missing-media-${{ matrix.shard }}
+          path: gap-acquisition/
+          if-no-files-found: error
+  report:
+    needs: acquire
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46323800666
+          name: PULS-exact-media-coverage-baseline
+          path: baseline
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: PULS-missing-media-*
+          path: acquired
+      - run: python3 tools/close_media_gaps.py --baseline baseline/exact-media-coverage.json --merge acquired
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PULS-gap-acquisition-summary
+          path: gap-acquisition-summary.json
+          if-no-files-found: error
