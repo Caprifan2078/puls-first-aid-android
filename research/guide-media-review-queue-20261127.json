@@ -1019,7 +1019,7 @@
       "ru": "Человек тонет",
       "en": "Drowning",
       "priority": "critical",
-      "step_count": 3,
+      "step_count": 4,
       "photo_candidates": 0,
       "video_candidates": 0,
       "photo_shortlist": [],
@@ -1103,7 +1103,7 @@
       "ru": "Младенец подавился (до года)",
       "en": "Infant choking (under 1 year)",
       "priority": "critical",
-      "step_count": 4,
+      "step_count": 5,
       "photo_candidates": 1,
       "video_candidates": 0,
       "photo_shortlist": [
@@ -2443,7 +2443,7 @@
       "ru": "Опасное кровотечение из руки или ноги: турникет",
       "en": "Life-threatening limb bleeding: tourniquet",
       "priority": "critical",
-      "step_count": 3,
+      "step_count": 4,
       "photo_candidates": 198,
       "video_candidates": 0,
       "photo_shortlist": [

@@ -1,0 +1,20 @@
+name: PULS study and supply regression
+on:
+  push:
+    branches: [qa/puls-study-supplies-20261129]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: node --test tools/ui_media.test.cjs
+      - run: |
+          npm install --no-save --ignore-scripts playwright@1.56.1
+          npx playwright install --with-deps chromium
+          node tools/browser_study_supplies.mjs

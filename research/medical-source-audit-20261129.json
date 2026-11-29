@@ -1,0 +1,274 @@
+{
+  "schema": 1,
+  "date": "2026-11-29",
+  "status": "AI source comparison, not independent clinical approval",
+  "reviewed": [
+    {
+      "id": "cpr",
+      "source": "https://www.resus.org.uk/professional-library/2025-resuscitation-guidelines/adult-basic-life-support-guidelines",
+      "status": "selected core actions compared; not full clinical validation"
+    },
+    {
+      "id": "stroke",
+      "source": "https://strokefoundation.org.au/About-Stroke/Learn/signs-of-stroke/What-to-do-while-you-wait-for-an-ambulance",
+      "status": "text revised after source comparison"
+    },
+    {
+      "id": "choking",
+      "source": "https://www.resus.org.uk/professional-library/2025-resuscitation-guidelines/first-aid-guidelines",
+      "status": "text revised after source comparison"
+    },
+    {
+      "id": "infant-choking",
+      "source": "https://www.resus.org.uk/professional-library/2025-resuscitation-guidelines/paediatric-basic-life-support-guidelines",
+      "status": "text revised after source comparison"
+    },
+    {
+      "id": "child-cpr",
+      "source": "https://www.resus.org.uk/professional-library/2025-resuscitation-guidelines/paediatric-basic-life-support-guidelines",
+      "status": "text revised after source comparison"
+    },
+    {
+      "id": "drowning",
+      "source": "https://www.resus.org.uk/professional-library/2025-resuscitation-guidelines/first-aid-guidelines",
+      "status": "text revised after source comparison"
+    },
+    {
+      "id": "bleeding",
+      "source": "https://www.resus.org.uk/professional-library/2025-resuscitation-guidelines/first-aid-guidelines",
+      "status": "text revised after source comparison"
+    },
+    {
+      "id": "tourniquet",
+      "source": "https://www.resus.org.uk/professional-library/2025-resuscitation-guidelines/first-aid-guidelines",
+      "status": "text revised after source comparison"
+    },
+    {
+      "id": "anaphylaxis",
+      "source": "https://www.resus.org.uk/professional-library/2025-resuscitation-guidelines/first-aid-guidelines",
+      "status": "selected core actions compared; not full clinical validation"
+    },
+    {
+      "id": "chest-wound",
+      "source": "https://www.resus.org.uk/professional-library/2025-resuscitation-guidelines/first-aid-guidelines",
+      "status": "selected core actions compared; not full clinical validation"
+    },
+    {
+      "id": "amputation",
+      "source": "https://www.resus.org.uk/professional-library/2025-resuscitation-guidelines/first-aid-guidelines",
+      "status": "selected core actions compared; not full clinical validation"
+    },
+    {
+      "id": "head-injury-anticoagulant",
+      "source": "https://www.nice.org.uk/guidance/ng232/chapter/Recommendations",
+      "status": "text revised after source comparison"
+    },
+    {
+      "id": "burn",
+      "source": "https://www.who.int/news-room/fact-sheets/detail/burns/",
+      "status": "text revised after source comparison"
+    },
+    {
+      "id": "seizure",
+      "source": "https://www.nhs.uk/symptoms/what-to-do-if-someone-has-a-seizure-fit/",
+      "status": "selected core actions compared; not full clinical validation"
+    },
+    {
+      "id": "chemical-eye",
+      "source": "https://www.nhs.uk/conditions/Eye-injuries/",
+      "status": "selected core actions compared; not full clinical validation"
+    },
+    {
+      "id": "child-green-vomit",
+      "source": "https://www.nhs.uk/symptoms/diarrhoea-and-vomiting/",
+      "status": "selected core actions compared; not full clinical validation"
+    },
+    {
+      "id": "battery-ear-nose",
+      "source": "https://www.nationwidechildrens.org/family-resources-education/health-wellness-and-safety-resources/helping-hands/button-battery-safety",
+      "status": "selected core actions compared; not full clinical validation"
+    },
+    {
+      "id": "battery-ingestion",
+      "source": "https://www.cuh.nhs.uk/patient-information/button-battery-ingestion-in-children-advice-for-parents-and-carers/",
+      "status": "selected core actions compared; not full clinical validation"
+    }
+  ],
+  "remaining_guides": [
+    "heart",
+    "poison",
+    "wound",
+    "fever",
+    "headache",
+    "asthma",
+    "heatstroke",
+    "lowbloodsugar",
+    "child",
+    "nosebleed",
+    "sprain",
+    "fracture",
+    "faint",
+    "unconscious",
+    "headinjury",
+    "spine",
+    "animalbite",
+    "insect",
+    "tick",
+    "dehydration",
+    "vomit",
+    "diarrhea",
+    "abdominal",
+    "eye",
+    "chemical",
+    "electric",
+    "cold",
+    "frostbite",
+    "panic",
+    "tooth",
+    "childfever",
+    "eyebleeding",
+    "dentalavulsion",
+    "co-poison",
+    "sepsis",
+    "meningitis",
+    "pulmonary-embolism",
+    "dka",
+    "ectopic",
+    "testicular-pain",
+    "shock",
+    "opioid-overdose",
+    "snakebite",
+    "febrile-seizure",
+    "croup",
+    "epiglottitis",
+    "gi-bleeding",
+    "alcohol-poisoning",
+    "rabies-exposure",
+    "thunderclap",
+    "vision-loss",
+    "retinal-warning",
+    "cauda-equina",
+    "pregnancy-warning",
+    "adrenal-crisis",
+    "severe-abdominal",
+    "severe-eye-pain",
+    "dvt",
+    "palpitations",
+    "dental-abscess",
+    "sudden-hearing",
+    "mastoiditis",
+    "wound-infection",
+    "toxic-shock",
+    "hip-fracture",
+    "shoulder-dislocation",
+    "compartment",
+    "rib-injury",
+    "broken-nose",
+    "hemoptysis",
+    "bronchiolitis",
+    "severe-dehydration",
+    "heat-exhaustion",
+    "sunburn",
+    "kidney-infection",
+    "acute-pancreatitis",
+    "acute-confusion",
+    "drug-rash",
+    "sickle-crisis",
+    "appendicitis",
+    "postpartum-bleeding",
+    "pregnancy-bleeding",
+    "newborn-jaundice",
+    "urinary-retention",
+    "embedded-object",
+    "wrist-fracture",
+    "ankle-fracture",
+    "intussusception",
+    "blood-urine",
+    "kidney-stone",
+    "hernia-emergency",
+    "swallowed-object",
+    "aed",
+    "tia",
+    "double-vision",
+    "angioedema",
+    "hives",
+    "septic-joint",
+    "rectal-bleeding",
+    "priapism",
+    "altitude-sickness",
+    "marine-sting",
+    "friction-blister",
+    "nose-ear-object",
+    "smoke-inhalation",
+    "motion-sickness",
+    "needlestick",
+    "dirty-puncture",
+    "human-bite",
+    "broken-tooth",
+    "eardrum-injury",
+    "contact-lens-eye",
+    "diabetic-foot-wound",
+    "imminent-birth",
+    "cord-prolapse",
+    "reduced-fetal-movement",
+    "kneecap-dislocation",
+    "finger-fracture",
+    "toe-fracture",
+    "achilles-rupture",
+    "paracetamol-overdose",
+    "bowel-obstruction",
+    "scene-safety",
+    "traffic-collision",
+    "aortic-aneurysm",
+    "hyperglycemia",
+    "whooping-cough",
+    "child-asthma",
+    "acute-glaucoma",
+    "chemo-fever",
+    "jaw-injury",
+    "mushroom-poisoning",
+    "severe-hypoglycaemia",
+    "neck-compression",
+    "nonblanching-rash",
+    "infant-dehydration",
+    "shingles-eye",
+    "uveitis-warning",
+    "hand-foot-mouth",
+    "chickenpox-risk",
+    "cellulitis",
+    "breast-abscess",
+    "pneumonia-warning",
+    "ear-infection-warning"
+  ],
+  "media": {
+    "status": "pending independent visual, clinical and rights review",
+    "clinical_approval_count": 0,
+    "missing_photos": [
+      "infant-choking",
+      "head-injury-anticoagulant",
+      "child-green-vomit"
+    ],
+    "external_reference_candidates": [
+      {
+        "topic": "infant-choking",
+        "source": "https://www.resus.org.uk/public-resource/how-do-cpr",
+        "purpose": "Current paediatric resuscitation educational resource; not downloaded or licensed for redistribution"
+      },
+      {
+        "topic": "infant-choking",
+        "source": "https://raisingchildren.net.au/babies/safety/choking-strangulation/choking-first-aid-pictures",
+        "purpose": "Picture reference; check date and 2025 technique; no permission to reproduce established"
+      },
+      {
+        "topic": "child-green-vomit",
+        "source": "https://med.stanford.edu/newborns/professional-education/photo-gallery/general",
+        "purpose": "Clinical photo reference; no permission to reproduce established"
+      },
+      {
+        "topic": "head-injury-anticoagulant",
+        "source": "https://www.nice.org.uk/guidance/ng232/chapter/Recommendations",
+        "purpose": "Medical reference only, no photo/video located"
+      }
+    ]
+  }
+}

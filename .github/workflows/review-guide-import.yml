@@ -1,0 +1,26 @@
+name: PULS independent review import tests
+on:
+  push:
+    branches: [qa/puls-reviewed-media-import-20261129]
+    paths:
+      - 'app/src/main/assets/index.html'
+      - 'tools/test_medical_source_audit.py'
+      - 'research/medical-source-audit-20261129.json'
+      - 'tools/review_guide_media.py'
+      - 'tools/test_review_guide_media.py'
+      - '.github/workflows/review-guide-import.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          python3 -m unittest discover -s tools -p 'test_review_guide_media.py'
+          python3 -m unittest discover -s tools -p 'test_medical_source_audit.py'
+          node --test tools/ui_media.test.cjs

@@ -6,8 +6,8 @@ android {
         applicationId 'com.puls.firstaid.rebuild.ui83'
         minSdk 26
         targetSdk 36
-        versionCode 34
-        versionName '8.19.9-qa-visual-coverage'
+        versionCode 41
+        versionName '8.26.0-qa-full-offline'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17

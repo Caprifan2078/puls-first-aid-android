@@ -1,0 +1,48 @@
+name: PULS exact media preservation
+on:
+  push:
+    branches: [qa/puls-media-preservation-20261129]
+    paths:
+      - 'tools/verify_media_preservation.py'
+      - 'tools/test_media_preservation.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test media preservation gate
+        run: python3 -m unittest discover -s tools -p 'test_media_preservation.py'
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46213704024
+          name: PULS-Android-Compiled-APK
+          path: baseline
+      - name: Download current exact compiled APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 15); do
+            if gh run download 46251964898 --name PULS-Android-Compiled-APK --dir current && test -s current/app-debug.apk; then break; fi
+            sleep 30
+          done
+          test -s current/app-debug.apk
+      - name: Verify file hashes and associations from both APKs
+        run: python3 tools/verify_media_preservation.py --baseline baseline/app-debug.apk --current current/app-debug.apk --out preservation-report.json --snapshot media-inventory-lock.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: PULS-Media-Preservation-Report
+          path: |
+            preservation-report.json
+            media-inventory-lock.json
+          retention-days: 90
+          if-no-files-found: warn

@@ -57,7 +57,7 @@ test('adult CPR calls immediately and recovery position excludes trauma',()=>{co
 
 test('original equipment artwork covers all checklist positions and missing filter works',()=>{const kits=vm.runInNewContext(js.slice(js.indexOf('const KITS='),js.indexOf('const I='))+'KITS');const ctx=vm.createContext({state:{check:{"home:0":true}}});vm.runInContext(js.slice(js.indexOf("const EQUIPMENT_DRAWINGS="),js.indexOf("const KIT_GROUPS=")),ctx);for(const k of kits){ctx.k=k;assert.equal(vm.runInContext("KIT_DRAWINGS[k.id].length",ctx),k.items.length);assert.ok(vm.runInContext("KIT_DRAWINGS[k.id].every(id=>EQUIPMENT_DRAWINGS[id])",ctx));}ctx.k=kits[0];assert.deepEqual(Array.from(vm.runInContext('missingOnly=true;kitVisibleIndices(k,[0,1])',ctx)),[1]);assert.ok(vm.runInContext('equipmentIcon("gauze")',ctx).includes("<svg"));});
 
-test('all expanded guides have unique ids, paired steps and source for new topics',()=>{const pages=vm.runInNewContext(js.slice(js.indexOf("const PAGES="),js.indexOf("const NAV="))+"PAGES");const refs=vm.runInNewContext(js.slice(js.indexOf("const AID_REFERENCE="),js.indexOf("function aidReference"))+"AID_REFERENCE");assert.equal(pages.length,162);assert.equal(new Set(pages.map(p=>p.id)).size,162);for(const p of pages){assert.equal(p.stepsRu.length,p.stepsEn.length,p.id);assert.ok(p.stepsRu.length&&p.avoidRu&&p.avoidEn,p.id);}for(const id of ["infant-choking","child-cpr","co-poison","battery-ingestion","sepsis","meningitis","pulmonary-embolism","dka","ectopic","testicular-pain"]){assert.ok(pages.some(p=>p.id===id&&p.level==="critical"));assert.match(refs[id],/^https:\/\/(www\.nhs\.uk|www\.resus\.org\.uk)\//);}assert.ok(pages.find(p=>p.id==="anaphylaxis").stepsRu.some(s=>s.includes("5 минут")));});
+test('all expanded guides have unique ids, paired steps and source for new topics',()=>{const pages=vm.runInNewContext(js.slice(js.indexOf("const PAGES="),js.indexOf("const NAV="))+"PAGES");const refs=vm.runInNewContext(js.slice(js.indexOf("const AID_REFERENCE="),js.indexOf("function aidReference"))+"AID_REFERENCE");assert.equal(pages.length,162);assert.equal(new Set(pages.map(p=>p.id)).size,162);for(const p of pages){assert.equal(p.stepsRu.length,p.stepsEn.length,p.id);assert.ok(p.stepsRu.length&&p.avoidRu&&p.avoidEn,p.id);}for(const id of ["infant-choking","child-cpr","co-poison","battery-ingestion","sepsis","meningitis","pulmonary-embolism","dka","ectopic","testicular-pain"]){assert.ok(pages.some(p=>p.id===id&&p.level==="critical"));const source=new URL(refs[id]);assert.equal(source.protocol,"https:");assert.ok(["www.nhs.uk","www.resus.org.uk","www.cuh.nhs.uk"].includes(source.hostname),id);assert.ok(!source.username&&!source.password,id);}assert.ok(pages.find(p=>p.id==="anaphylaxis").stepsRu.some(s=>s.includes("5 минут")));});
 
 test('new medicine index links and cautions are distinguished from individual sources',()=>{const ctx=vm.createContext({state:{lang:"ru"},esc:String,norm:v=>String(v||"").toLowerCase()});vm.runInContext(js.slice(js.indexOf("const MEDICINES="),js.indexOf("const KIT_GROUPS=")),ctx);assert.equal(vm.runInContext('Object.values(MED_DETAILS).filter(m=>m.sourceKind==="index").length',ctx),59);assert.equal(vm.runInContext('Object.values(MED_DETAILS).filter(m=>m.caution).length',ctx),71+referenceCount);assert.ok(vm.runInContext('renderMedDetails(MEDICINES.find(m=>m.id==="paracetamol"))',ctx).includes("med-caution"));assert.ok(vm.runInContext('renderMedDetails(MEDICINES.find(m=>m.id==="mometasone"))',ctx).includes("общий указатель"));});
 
@@ -142,7 +142,7 @@ test('real panic search phrases prioritize relevant guides without diagnosis or 
 test('screen awake only in visible emergency mode and respects preference',()=>{
  const ctx=vm.createContext({state:{keepAwake:true},document:{hidden:false,body:{classList:{contains:()=>true}}},window:{PulsDisplay:{postMessage:v=>sent.push(v)}}});
  const sent=[];
- vm.runInContext(js.slice(js.indexOf("function notifyEmergencyAwake("),js.indexOf("function renderMore(){")),ctx);
+ vm.runInContext(js.slice(js.indexOf("function notifyEmergencyAwake("),js.indexOf("function refreshLibraryStatus(")),ctx);
  vm.runInContext("notifyEmergencyAwake()",ctx);assert.equal(sent.at(-1),"on");
  ctx.document.hidden=true;vm.runInContext("notifyEmergencyAwake()",ctx);assert.equal(sent.at(-1),"off");
  ctx.document.hidden=false;ctx.state.keepAwake=false;vm.runInContext("notifyEmergencyAwake()",ctx);assert.equal(sent.at(-1),"off");
@@ -214,7 +214,73 @@ test('all 162 bilingual guides and seven primary screens render complete steps a
  for(const [hash,render] of [["#/home",renderHome],["#/sos",renderSos],["#/catalog",renderCatalog],["#/kits",renderKits],["#/kits/medicines",renderKits],["#/more",renderMore],["#/favorites",renderFavorites]]){location.hash=hash;scan(render())}}
  return {screens,steps,unknown};
  })())`,ctx));
- assert.deepEqual(result,{screens:338,steps:1002,unknown:[]});
+ assert.deepEqual(result,{screens:338,steps:1008,unknown:[]});
 });
 
 test('294 source-only medicine cards use unique MedlinePlus links and omit dosing',()=>{const ctx=vm.createContext({state:{lang:"ru"},esc:String,norm:v=>String(v||"").toLowerCase()});vm.runInContext(js.slice(js.indexOf("const MEDICINES="),js.indexOf("const KIT_GROUPS=")),ctx);const result=vm.runInContext('MEDICINES.filter(m=>m.group==="reference").map(m=>({id:m.id,source:MED_DETAILS[m.id].source,kind:MED_DETAILS[m.id].sourceKind,redflag:MED_DETAILS[m.id].redflag,interaction:MED_DETAILS[m.id].interaction}))',ctx);assert.equal(result.length,referenceCount);assert.equal(new Set(result.map(m=>m.source)).size,referenceCount);for(const m of result){assert.match(m.source,/^https:\/\/medlineplus\.gov\/druginfo\/meds\/a\d+\.html$/);assert.equal(m.kind,"external-reference");assert.equal(m.redflag,undefined);assert.equal(m.interaction,undefined)}assert.equal(vm.runInContext('medRows("дезлоратадин")[0].id',ctx),"desloratadine")});
+
+test('review gallery never auto-plays, filters and separates candidates from emergency guide',()=>{
+ const a=js.indexOf("let reviewMedia=null"),b=js.indexOf("function notifyEmergencyAwake(",a);
+ const ctx=vm.createContext({state:{lang:"ru"},esc:v=>String(v||"").replace(/"/g,"&quot;"),title:v=>"<h1>"+v+"</h1>",document:{addEventListener(){}},fetch:()=>Promise.resolve({ok:false})});
+ vm.runInContext(js.slice(a,b),ctx);
+ ctx.records=[{file:"a".repeat(40)+".jpg",title:"Test image",author:"QA",license:"CC0",labels:[{group:"medicine",ru:"Аптека",en:"Pharmacy"}]},{file:"b".repeat(40)+".mp4",title:"Test video",author:"QA",license:"CC0",labels:[{group:"guide",ru:"Проверка",en:"Review"}]}];
+ vm.runInContext("reviewMedia=records",ctx);
+ assert.equal(vm.runInContext('reviewRows("аптека","photo","medicine").length',ctx),1);
+ assert.equal(vm.runInContext('reviewRows("","video","medicine").length',ctx),0);
+ assert.match(vm.runInContext("renderReview()",ctx),/Не проверено врачом/);
+ assert.match(vm.runInContext("reviewCards(records)",ctx),/preload="none"/);
+ assert.doesNotMatch(vm.runInContext("reviewCards(records)",ctx),/autoplay/);
+ assert.doesNotMatch(js.slice(js.indexOf("function renderTopic("),js.indexOf("function drawNav(")),/reviewMedia|media\/review/);
+});
+
+test('expanded gallery keeps a bounded twelve-card window across pages and supports multiword searches',()=>{
+ const a=js.indexOf("let reviewMedia=null"),b=js.indexOf("function notifyEmergencyAwake(",a);
+ const ctx=vm.createContext({state:{lang:"ru"},esc:v=>String(v||""),document:{addEventListener(){}}});
+ vm.runInContext(js.slice(a,b),ctx);
+ ctx.records=Array.from({length:826},(_,i)=>({file:i.toString(16).padStart(40,"0")+".jpg",title:"Тест "+i,author:"QA",labels:[{group:"medicine",ru:"Лекарство",en:"Drug"}]}));
+ vm.runInContext("reviewMedia=records;reviewOffset=12",ctx);
+ const html=vm.runInContext("reviewCards(records)",ctx);
+ assert.equal((html.match(/class="panel secondary review-card"/g)||[]).length,12);
+ assert.match(html,/<strong>Тест 12<\/strong>/);assert.doesNotMatch(html,/<strong>Тест 0<\/strong>/);
+ assert.equal(vm.runInContext('reviewRows("лекарство QA","photo","medicine").length',ctx),826);
+});
+
+test('guide photo is visible without opening a disclosure, missing media is explicitly distinguished',()=>{
+ const ctx=vm.createContext({PAGES:[{id:"cpr",stepsRu:["RU"],stepsEn:["EN"]}],MED_LICENSE_URLS:new Set(["https://creativecommons.org/licenses/by-sa/4.0/"]),state:{lang:"ru"},esc:String});
+ vm.runInContext(js.slice(js.indexOf("const AID_MEDIA_LICENSES"),js.indexOf("const AID_REFERENCE")),ctx);
+ const row={topic:"cpr",file:"sample.jpg",sha256:"a".repeat(64),author:"QA fixture",license:"CC BY-SA 4.0",license_url:"https://creativecommons.org/licenses/by-sa/4.0/",source:"https://commons.wikimedia.org/wiki/File:Fixture.jpg",ru:"Фото",en:"Photo",clinical_approval:true,visual_review:"approved",rights_review:"approved",review_ref:"synthetic test only"};
+ ctx.rows=[row,{...row,file:"extra.jpg"},{...row,file:"unreviewed.jpg",clinical_approval:false}];
+ assert.equal(vm.runInContext("renderTopicMedia(PAGES[0])",ctx),"");
+ assert.match(vm.runInContext('aidManifestState="missing";renderTopicMedia(PAGES[0])',ctx),/недоступен/);
+ assert.match(vm.runInContext('aidManifestState="ready";renderTopicMedia(PAGES[0])',ctx),/пока не добавлены/);
+ const html=vm.runInContext("approvedAidMedia=validateAidMedia(rows);renderTopicMedia(PAGES[0])",ctx);
+ assert.ok(html.indexOf("sample.jpg")>=0&&html.indexOf("sample.jpg")<html.indexOf('<details class="panel secondary aid-media"'));
+ assert.match(html,/extra\.jpg/);assert.doesNotMatch(html,/unreviewed\.jpg/);
+});
+test('QA review filters exact instruction ids without exposing candidates in guide',()=>{
+ const a=js.indexOf("let reviewMedia=null"),b=js.indexOf("function notifyEmergencyAwake(",a);
+ const ctx=vm.createContext({state:{lang:"ru"},esc:String,PAGES:[{id:"cpr",ru:"СЛР"},{id:"child-cpr",ru:"СЛР ребёнка"},{id:"stroke",ru:"Инсульт"}]});
+ vm.runInContext(js.slice(a,b),ctx);
+ ctx.rows=[{file:"a.jpg",labels:[{id:"guide:cpr",group:"guide"}]},{file:"b.jpg",labels:[{id:"guide:child-cpr",group:"guide"}]}];
+ assert.equal(vm.runInContext('reviewMedia=rows;reviewRows("","","guide","guide:cpr").length',ctx),1);
+ assert.equal(vm.runInContext('reviewRows("","","guide","guide:stroke").length',ctx),0);
+ assert.match(vm.runInContext("reviewTopicOptions()",ctx),/Инсульт · нет кандидатов/);
+});
+
+ test('review results expose separate photo and video counts and a clear empty state',()=>{const ctx=vm.createContext({state:{lang:"ru"},reviewOffset:0,esc:String});vm.runInContext(js.slice(js.indexOf("function reviewCards(rows)"),js.indexOf("function updateReviewGallery(reset=true)")),ctx);assert.match(vm.runInContext('reviewResultCount([{file:"x.jpg"},{file:"y.mp4"}])',ctx),/1 фото · 1 видео/);assert.match(vm.runInContext('reviewCards([])',ctx),/кандидатов нет/);});
+
+test('elapsed timers use elapsed time, stop, reset and reject unsupported topics',()=>{
+ const ctx=vm.createContext({});vm.runInContext(js.slice(js.indexOf("const FOCUS_TOPICS="),js.indexOf("function renderTopic(p){")),ctx);
+ assert.equal(vm.runInContext('changeElapsed("burn","toggle",1000);elapsedLabel(elapsedMilliseconds(elapsedSessions.get("burn"),62500))',ctx),"01:01");
+ assert.equal(vm.runInContext('changeElapsed("burn","toggle",62500);elapsedLabel(elapsedMilliseconds(elapsedSessions.get("burn"),99000))',ctx),"01:01");
+ assert.equal(vm.runInContext('changeElapsed("burn","reset",99000);elapsedLabel(elapsedMilliseconds(elapsedSessions.get("burn"),100000))',ctx),"00:00");
+ assert.equal(vm.runInContext('changeElapsed("unknown","toggle",10);elapsedSessions.has("unknown")',ctx),false);
+});
+
+test('focused mode is available for critical and urgent guides including burns',()=>{const ctx=vm.createContext({});vm.runInContext(js.slice(js.indexOf("const FOCUS_TOPICS="),js.indexOf("function renderTopic(p){")),ctx);assert.equal(vm.runInContext('canFocusGuide({level:"urgent"})&&canFocusGuide({level:"critical"})&&!canFocusGuide({level:"routine"})',ctx),true)});
+test('local supply validation rejects invalid dates, duplicate ids and invalid quantities',()=>{const ctx=vm.createContext({store:{get:()=>[]}});vm.runInContext(js.slice(js.indexOf("function localDay("),js.indexOf("function renderKits(){")),ctx);assert.equal(vm.runInContext('validSupplyDate("2028-02-29")&&!validSupplyDate("2027-02-29")&&!validSupplyDate("2027-02-30")',ctx),true);assert.equal(vm.runInContext('cleanSupplies([{id:"x",name:"test",qty:1,expiry:""},{id:"x",name:"duplicate",qty:1,expiry:""},{id:"y",name:"invalid",qty:-1,expiry:""}]).length',ctx),1);assert.equal(vm.runInContext('supplyStatus("2026-11-29","2026-11-29")',ctx),"today");assert.equal(vm.runInContext('supplyStatus("2026-12-29","2026-11-29")',ctx),"soon");assert.equal(vm.runInContext('supplyStatus("2026-12-30","2026-11-29")',ctx),"later")});
+
+test('supply backup rejects malformed or duplicate entries without silently dropping items',()=>{const ctx=vm.createContext({store:{get:()=>[]}});vm.runInContext(js.slice(js.indexOf("function localDay("),js.indexOf("function renderKits(){")),ctx);assert.equal(vm.runInContext('parseSupplyBackup(supplyBackup([{id:"x",name:"Bandage",qty:2,expiry:"2027-01-01"}]))[0].qty',ctx),2);assert.throws(()=>vm.runInContext('parseSupplyBackup(JSON.stringify({format:"puls-supplies",schema:1,items:[{id:"x",name:"a",qty:1,expiry:""},{id:"x",name:"b",qty:1,expiry:""}]}))',ctx),/invalid entries/);assert.equal(vm.runInContext('supplySummary([{qty:0,expiry:"2026-11-29"},{qty:1,expiry:"2026-12-01"}],"2026-11-29").expired',ctx),1)});
+test('study checklist accepts only known topics and cannot claim medical certification',()=>{const ctx=vm.createContext({store:{get:()=>[]}});vm.runInContext(js.slice(js.indexOf("const STUDY_IDS="),js.indexOf("function renderMore(){")),ctx);assert.equal(vm.runInContext('cleanStudyProgress(["cpr","cpr","unknown"]).length',ctx),1);const pages=vm.runInNewContext(js.slice(js.indexOf("const PAGES="),js.indexOf("const NAV="))+"PAGES");ctx.pages=pages;assert.equal(vm.runInContext('STUDY_IDS.every(id=>pages.some(p=>p.id===id))',ctx),true)});
+
+test('review photo uses local preview only when present and retains full image control',()=>{const ctx=vm.createContext({state:{lang:"ru"},reviewOffset:0,reviewPreviewFiles:new Set(["a".repeat(40)+".jpg"]),esc:String});vm.runInContext(js.slice(js.indexOf("function reviewCards(rows)"),js.indexOf("function updateReviewGallery(reset=true)")),ctx);ctx.rows=[{file:"a".repeat(40)+".jpg",title:"QA"}];const output=vm.runInContext("reviewCards(rows)",ctx);assert.match(output,/media\/review-previews\//);assert.match(output,/data-review-original=/);ctx.reviewPreviewFiles.clear();assert.match(vm.runInContext("reviewCards(rows)",ctx),/src="media\/review\//)});
