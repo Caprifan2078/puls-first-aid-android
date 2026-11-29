@@ -104,8 +104,8 @@
         },
         {
           "index": 2,
-          "ru": "Если кровотечение из конечности угрожает жизни и доступен жгут, используй сертифицированный жгут по инструкции, выше раны, не поверх сустава.",
-          "en": "For life-threatening limb bleeding, if a purpose-made tourniquet is available, apply it as instructed above the wound, not over a joint."
+          "ru": "Если угрожающее жизни кровотечение из конечности не останавливается прямым давлением, наложи готовый турникет по инструкции на 5–7 см выше раны, не на сустав.",
+          "en": "If life-threatening limb bleeding persists despite direct pressure, apply a purpose-made tourniquet according to its instructions, 5–7 cm above the wound, not over a joint."
         },
         {
           "index": 3,
@@ -128,8 +128,8 @@
         },
         {
           "index": 1,
-          "ru": "Если взрослый или ребёнок старше года не может нормально дышать/говорить, вызови экстренную помощь и применяй чередование 5 ударов между лопатками и 5 толчков в живот.",
-          "en": "If an adult or child over one year cannot breathe or speak, call emergency services and alternate 5 back blows with 5 abdominal thrusts."
+          "ru": "Если взрослый или ребёнок старше года не может эффективно кашлять или дышать, вызови экстренную помощь. Сделай до 5 ударов между лопатками; если не помогло — до 5 толчков в живот. Чередуй, пока препятствие не устранено. Прекрати удары и толчки сразу при восстановлении эффективного кашля или дыхания.",
+          "en": "If an adult or child over one year cannot cough effectively or breathe, call emergency services. Give up to five back blows, then up to five abdominal thrusts if needed. Alternate if the obstruction persists; stop as soon as effective coughing or breathing returns."
         },
         {
           "index": 2,
@@ -244,8 +244,8 @@
       "steps": [
         {
           "index": 0,
-          "ru": "Прекрати воздействие тепла. Охлаждай ожог прохладной проточной водой 20 минут.",
-          "en": "Stop heat exposure. Cool the burn under cool running water for 20 minutes."
+          "ru": "Прекрати воздействие тепла. Охлаждай место ожога прохладной проточной водой около 20 минут, не допуская общего переохлаждения, особенно у детей и при больших ожогах.",
+          "en": "Stop heat exposure. Cool the burned area under cool running water for about 20 minutes while keeping the rest of the body warm, especially in children and extensive burns."
         },
         {
           "index": 1,
@@ -912,8 +912,8 @@
       "steps": [
         {
           "index": 0,
-          "ru": "Вызови экстренную помощь и не рискуй своей жизнью в воде.",
-          "en": "Call emergency services and do not endanger yourself in the water."
+          "ru": "Вызови экстренную помощь. Если не обучен спасению на воде, не заходи в воду: подай плавучий предмет с берега.",
+          "en": "Call emergency services. If not trained in water rescue, stay out of the water and offer a flotation aid from land."
         },
         {
           "index": 1,
@@ -922,8 +922,13 @@
         },
         {
           "index": 2,
-          "ru": "Проверь нормальное дыхание, следуй инструкциям диспетчера; при отсутствии дыхания начни СЛР, особенно важны спасательные вдохи, если обучен.",
-          "en": "Check breathing and follow dispatcher instructions; if not breathing, start CPR. Rescue breaths are especially important if trained."
+          "ru": "На суше проверь реакцию и дыхание. Если человек без сознания и не дышит нормально, сделай 5 начальных спасательных вдохов, если можешь, затем начни СЛР. Если вдохи невозможны, не откладывай надавливания. Следуй диспетчеру.",
+          "en": "On land, assess responsiveness and breathing. If unresponsive and not breathing normally, give five initial rescue breaths if able, then start CPR. If unable to give breaths, do not delay compressions. Follow the dispatcher."
+        },
+        {
+          "index": 3,
+          "ru": "Если доступен AED, быстро вытри грудь и следуй его командам. Защищай пострадавшего от охлаждения, не прерывая СЛР.",
+          "en": "If an AED is available, quickly dry the chest and follow its prompts. Protect the person from cooling without interrupting CPR."
         }
       ]
     },
@@ -1071,8 +1076,13 @@
         },
         {
           "index": 3,
-          "ru": "Чередуй эти действия до восстановления дыхания. При потере сознания переходи к детской СЛР, следуя диспетчеру.",
-          "en": "Alternate until breathing returns. If unresponsive, start paediatric CPR with dispatcher guidance."
+          "ru": "Чередуй до 5 ударов и до 5 толчков. Прекрати сразу, если младенец снова эффективно кашляет, громко дышит или плачет. При потере сознания начни детскую СЛР с 5 спасательных вдохов, если можешь, и следуй диспетчеру.",
+          "en": "Alternate up to five back blows and up to five chest thrusts. Stop immediately if effective coughing, audible breathing or crying returns. If unresponsive, start paediatric CPR with five rescue breaths if able and follow the dispatcher."
+        },
+        {
+          "index": 4,
+          "ru": "После устранения удушья с помощью толчков на грудную клетку организуй медицинский осмотр.",
+          "en": "Arrange medical assessment after choking has been relieved with chest thrusts."
         }
       ]
     },
@@ -1095,8 +1105,8 @@
         },
         {
           "index": 2,
-          "ru": "Начни надавливания на нижнюю половину грудины с частотой 100–120 в минуту, примерно на треть глубины грудной клетки. Следуй указаниям диспетчера.",
-          "en": "Start compressions on the lower half of the breastbone, 100–120 per minute, about one third of chest depth. Follow the dispatcher."
+          "ru": "Начни надавливания на нижнюю половину грудины: 100–120 в минуту, примерно на треть глубины грудной клетки. У младенца используй два больших пальца с обхватом грудной клетки; у ребёнка старше года — одну или две руки. Следуй диспетчеру.",
+          "en": "Begin compressions over the lower half of the breastbone at 100–120 per minute, about one third of chest depth. For infants, use two thumbs with hands encircling the chest; for children over one year, use one or two hands. Follow the dispatcher."
         },
         {
           "index": 3,
@@ -1743,8 +1753,8 @@
       "steps": [
         {
           "index": 0,
-          "ru": "После удара головой у человека, принимающего антикоагулянты, организуй срочную медицинскую оценку даже при внешне хорошем самочувствии.",
-          "en": "Arrange urgent medical assessment after head injury in a person taking anticoagulants, even if they appear well."
+          "ru": "После удара головой у человека, принимающего антикоагулянты, организуй срочную оценку в отделении экстренной помощи, даже если самочувствие хорошее.",
+          "en": "Arrange urgent emergency department assessment after head injury in a person taking anticoagulants, even if they appear well."
         },
         {
           "index": 1,
@@ -3219,6 +3229,11 @@
           "index": 2,
           "ru": "Затяни до остановки кровотечения, запиши время наложения и передай сведения медикам.",
           "en": "Tighten until bleeding stops, record the application time and tell responders."
+        },
+        {
+          "index": 3,
+          "ru": "Если кровотечение продолжается, следуй указаниям диспетчера; может понадобиться второй турникет выше первого.",
+          "en": "If bleeding continues, follow dispatcher instructions; a second tourniquet above the first may be needed."
         }
       ]
     },
