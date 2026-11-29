@@ -13,4 +13,11 @@ class Gaps(unittest.TestCase):
     def test_summary_rejects_incomplete_shard(self):
         with tempfile.TemporaryDirectory() as d:
             with self.assertRaises(ValueError):summarize([{"target":"guide:cpr","kind":"video"}],Path(d))
+    def test_molecular_and_unrelated_candidates_are_rejected(self):
+        for title in ["File:Gliclazide ball-and-stick.jpg","File:Gliclazide synthesis.jpg","File:Gliclazide 3D tablets diagram.jpg","File:Gliclazide structural formula.jpg","File:Gliclazide chart.jpg"]:
+            self.assertFalse(medicine_match({"title":title},"Gliclazide"))
+        self.assertFalse(medicine_match({"title":"File:Anipryl packaging.jpg","imageinfo":[{"extmetadata":{"ImageDescription":{"value":"Selegiline for dogs"}}}]},"Selegiline","selegiline"))
+        self.assertFalse(medicine_match({"title":"File:Crane scan.jpg","imageinfo":[{"extmetadata":{"ImageDescription":{"value":"patient treated with Ondansetron"}}}]},"Ondansetron","ondansetron"))
+        self.assertTrue(medicine_match({"title":"File:Diamicron tablets blister.jpg"},"Gliclazide","gliclazide"))
+        self.assertTrue(medicine_match({"title":"File:Paracetamol package.jpg"},"Paracetamol"))
 if __name__=="__main__":unittest.main()

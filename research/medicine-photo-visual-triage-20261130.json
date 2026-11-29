@@ -1,0 +1,298 @@
+{
+  "source_run": 46324671230,
+  "artifacts": [
+    15335179705,
+    15335068569
+  ],
+  "status": "assistant_visual_triage_not_clinical_or_rights_approval",
+  "entries": [
+    {
+      "target": "medicine:gliclazide",
+      "original_sha1": "fcd2d5a0e827ba572da0f46653c647eb5ee3e0e1",
+      "visual_triage": "not_accepted_as_product_photo",
+      "reason": "Not a useful identifiable product packaging photo; diagram, model, unrelated or unclear image"
+    },
+    {
+      "target": "medicine:semaglutide",
+      "original_sha1": "d5d4b9ee8dd1d5d69d9217ce186dbcaaa94b0ef4",
+      "visual_triage": "packaging_candidate_pending_review",
+      "reason": "Visible product/container; exact identity and rights still need independent review"
+    },
+    {
+      "target": "medicine:acetazolamide",
+      "original_sha1": "8339c3d39e7c0c71caba7d541925239a99982454",
+      "visual_triage": "not_accepted_as_product_photo",
+      "reason": "Not a useful identifiable product packaging photo; diagram, model, unrelated or unclear image"
+    },
+    {
+      "target": "medicine:bosentan",
+      "original_sha1": "4d0628a68840eddd1caecdf364887e4b3a6fcbb3",
+      "visual_triage": "not_accepted_as_product_photo",
+      "reason": "Not a useful identifiable product packaging photo; diagram, model, unrelated or unclear image"
+    },
+    {
+      "target": "medicine:cilostazol",
+      "original_sha1": "0cc3a70db5e8786e4da429afefbe76387328c893",
+      "visual_triage": "not_accepted_as_product_photo",
+      "reason": "Not a useful identifiable product packaging photo; diagram, model, unrelated or unclear image"
+    },
+    {
+      "target": "medicine:ethambutol",
+      "original_sha1": "e14e90961216dd632e3a820be5d50d64a12eed04",
+      "visual_triage": "not_accepted_as_product_photo",
+      "reason": "Not a useful identifiable product packaging photo; diagram, model, unrelated or unclear image"
+    },
+    {
+      "target": "medicine:liothyronine",
+      "original_sha1": "6e565823f804c41212d5224262cd6c1a9cd1ee4c",
+      "visual_triage": "not_accepted_as_product_photo",
+      "reason": "Not a useful identifiable product packaging photo; diagram, model, unrelated or unclear image"
+    },
+    {
+      "target": "medicine:prazosin",
+      "original_sha1": "81ab1ff98b88154ba5a9f8f1f085b2707eef0fcd",
+      "visual_triage": "not_accepted_as_product_photo",
+      "reason": "Not a useful identifiable product packaging photo; diagram, model, unrelated or unclear image"
+    },
+    {
+      "target": "medicine:tolterodine",
+      "original_sha1": "45a9e264c491749d3da8b1915362e30037218401",
+      "visual_triage": "not_accepted_as_product_photo",
+      "reason": "Not a useful identifiable product packaging photo; diagram, model, unrelated or unclear image"
+    },
+    {
+      "target": "medicine:betaxolol",
+      "original_sha1": "f4303eddda34c3677d959bdabac7fc17578793fa",
+      "visual_triage": "not_accepted_as_product_photo",
+      "reason": "Not a useful identifiable product packaging photo; diagram, model, unrelated or unclear image"
+    },
+    {
+      "target": "medicine:cyclosporine",
+      "original_sha1": "ae567871e3a5fa59af5823b094ed5d71f1e14770",
+      "visual_triage": "not_accepted_as_product_photo",
+      "reason": "Not a useful identifiable product packaging photo; diagram, model, unrelated or unclear image"
+    },
+    {
+      "target": "medicine:desipramine",
+      "original_sha1": "99bc2dd5f276d32327fd0d1df005e372bcc1e45e",
+      "visual_triage": "not_accepted_as_product_photo",
+      "reason": "Not a useful identifiable product packaging photo; diagram, model, unrelated or unclear image"
+    },
+    {
+      "target": "medicine:doxylamine",
+      "original_sha1": "a5b4be5699daa78a14fcf17811698de70ad44572",
+      "visual_triage": "not_accepted_as_product_photo",
+      "reason": "Not a useful identifiable product packaging photo; diagram, model, unrelated or unclear image"
+    },
+    {
+      "target": "medicine:etodolac",
+      "original_sha1": "8c23076dc279cafa05dcb6cbaf06677409514e7b",
+      "visual_triage": "packaging_candidate_pending_review",
+      "reason": "Visible product/container; exact identity and rights still need independent review"
+    },
+    {
+      "target": "medicine:flecainide",
+      "original_sha1": "0bd9a7524c6e43e391d162e56ad20aa40561c360",
+      "visual_triage": "not_accepted_as_product_photo",
+      "reason": "Not a useful identifiable product packaging photo; diagram, model, unrelated or unclear image"
+    },
+    {
+      "target": "medicine:griseofulvin",
+      "original_sha1": "26720f4c1f5699f4daf0adc812ddc3a8b4645835",
+      "visual_triage": "not_accepted_as_product_photo",
+      "reason": "Not a useful identifiable product packaging photo; diagram, model, unrelated or unclear image"
+    },
+    {
+      "target": "medicine:ketorolac",
+      "original_sha1": "cc0115e91d3eb051921006f04e5a28c11baadbd6",
+      "visual_triage": "packaging_candidate_pending_review",
+      "reason": "Visible product/container; exact identity and rights still need independent review"
+    },
+    {
+      "target": "medicine:lubiprostone",
+      "original_sha1": "dd54a2b4eda4153173417a1f9d6171bda37fad01",
+      "visual_triage": "not_accepted_as_product_photo",
+      "reason": "Not a useful identifiable product packaging photo; diagram, model, unrelated or unclear image"
+    },
+    {
+      "target": "medicine:minoxidil",
+      "original_sha1": "bcbf5ca4a0688e8dfe37ff647e5829df3d02ef19",
+      "visual_triage": "not_accepted_as_product_photo",
+      "reason": "Not a useful identifiable product packaging photo; diagram, model, unrelated or unclear image"
+    },
+    {
+      "target": "medicine:olmesartan",
+      "original_sha1": "b3b42d1eee2c80c192a84bb599742c23cda67311",
+      "visual_triage": "not_accepted_as_product_photo",
+      "reason": "Not a useful identifiable product packaging photo; diagram, model, unrelated or unclear image"
+    },
+    {
+      "target": "medicine:posaconazole",
+      "original_sha1": "e0816952a51518fe7e70cbf87ff20d9fcdf08874",
+      "visual_triage": "not_accepted_as_product_photo",
+      "reason": "Not a useful identifiable product packaging photo; diagram, model, unrelated or unclear image"
+    },
+    {
+      "target": "medicine:raltegravir",
+      "original_sha1": "c01f5e63dd24b7cdaeb5865f54e239b5ab96a89e",
+      "visual_triage": "not_accepted_as_product_photo",
+      "reason": "Not a useful identifiable product packaging photo; diagram, model, unrelated or unclear image"
+    },
+    {
+      "target": "medicine:saxagliptin",
+      "original_sha1": "a7b4047063f96a049da59ef198dabd149e71d6c6",
+      "visual_triage": "not_accepted_as_product_photo",
+      "reason": "Not a useful identifiable product packaging photo; diagram, model, unrelated or unclear image"
+    },
+    {
+      "target": "medicine:tofacitinib",
+      "original_sha1": "1693cbd3eeafa1a4bba3e3e31fb0590011938895",
+      "visual_triage": "not_accepted_as_product_photo",
+      "reason": "Not a useful identifiable product packaging photo; diagram, model, unrelated or unclear image"
+    },
+    {
+      "target": "medicine:zidovudine",
+      "original_sha1": "13d51e9c557ddea31a3573025822c567d5139d0c",
+      "visual_triage": "packaging_candidate_pending_review",
+      "reason": "Visible product/container; exact identity and rights still need independent review"
+    },
+    {
+      "target": "medicine:alfuzosin",
+      "original_sha1": "c491de33c6ee0c0017583589e1c65f2d3357fc92",
+      "visual_triage": "not_accepted_as_product_photo",
+      "reason": "Not a useful identifiable product packaging photo; diagram, model, unrelated or unclear image"
+    },
+    {
+      "target": "medicine:bupropion",
+      "original_sha1": "5724f19dc3a0ed129e9ee66f7309d5916031d2be",
+      "visual_triage": "packaging_candidate_pending_review",
+      "reason": "Visible product/container; exact identity and rights still need independent review"
+    },
+    {
+      "target": "medicine:clindamycin",
+      "original_sha1": "4069cc6d471d1d61a29b126ef77d899f3db3bd21",
+      "visual_triage": "packaging_candidate_pending_review",
+      "reason": "Visible product/container; exact identity and rights still need independent review"
+    },
+    {
+      "target": "medicine:ethosuximide",
+      "original_sha1": "88dad968e7b08b0c966119183981566bf87fb000",
+      "visual_triage": "not_accepted_as_product_photo",
+      "reason": "Not a useful identifiable product packaging photo; diagram, model, unrelated or unclear image"
+    },
+    {
+      "target": "medicine:lurasidone",
+      "original_sha1": "1ef6482d4c84719bc9dc2e9bd9dd9423cdb2284e",
+      "visual_triage": "packaging_candidate_pending_review",
+      "reason": "Visible product/container; exact identity and rights still need independent review"
+    },
+    {
+      "target": "medicine:probenecid",
+      "original_sha1": "b9e7e8c62582f81b752cfad80c4c897287bca32c",
+      "visual_triage": "not_accepted_as_product_photo",
+      "reason": "Not a useful identifiable product packaging photo; diagram, model, unrelated or unclear image"
+    },
+    {
+      "target": "medicine:aminophylline",
+      "original_sha1": "3cd0aa0683cc832287965536d8a41a099912bce3",
+      "visual_triage": "not_accepted_as_product_photo",
+      "reason": "Not a useful identifiable product packaging photo; diagram, model, unrelated or unclear image"
+    },
+    {
+      "target": "medicine:bicalutamide",
+      "original_sha1": "ec73e33798c66f1c65b79b35027553c5ef4c21e4",
+      "visual_triage": "not_accepted_as_product_photo",
+      "reason": "Not a useful identifiable product packaging photo; diagram, model, unrelated or unclear image"
+    },
+    {
+      "target": "medicine:chlorambucil",
+      "original_sha1": "823a589a710739b52c6f235b9d14aa6d30278d48",
+      "visual_triage": "not_accepted_as_product_photo",
+      "reason": "Not a useful identifiable product packaging photo; diagram, model, unrelated or unclear image"
+    },
+    {
+      "target": "medicine:cyproheptadine",
+      "original_sha1": "f866bcbbe5a558df99d2ccc822d3eccf54b5195f",
+      "visual_triage": "not_accepted_as_product_photo",
+      "reason": "Not a useful identifiable product packaging photo; diagram, model, unrelated or unclear image"
+    },
+    {
+      "target": "medicine:desmopressin",
+      "original_sha1": "50de971cd64778d4cd8d7f88d07266f5a28ab7b4",
+      "visual_triage": "not_accepted_as_product_photo",
+      "reason": "Not a useful identifiable product packaging photo; diagram, model, unrelated or unclear image"
+    },
+    {
+      "target": "medicine:dronedarone",
+      "original_sha1": "7913d965159c98f6090d63c8648188fa4618e08d",
+      "visual_triage": "not_accepted_as_product_photo",
+      "reason": "Not a useful identifiable product packaging photo; diagram, model, unrelated or unclear image"
+    },
+    {
+      "target": "medicine:everolimus",
+      "original_sha1": "993b50746204f9806af68f7b08d133ffd0c681fc",
+      "visual_triage": "not_accepted_as_product_photo",
+      "reason": "Loose pills without verifiable packaging"
+    },
+    {
+      "target": "medicine:flurbiprofen",
+      "original_sha1": "620311aa2631a38af4e9c7d223fce95356afee78",
+      "visual_triage": "not_accepted_as_product_photo",
+      "reason": "Not a useful identifiable product packaging photo; diagram, model, unrelated or unclear image"
+    },
+    {
+      "target": "medicine:guaifenesin",
+      "original_sha1": "6a405a70512edc33dbbfbd04d3dc19b6a1d3c0f0",
+      "visual_triage": "not_accepted_as_product_photo",
+      "reason": "Not a useful identifiable product packaging photo; diagram, model, unrelated or unclear image"
+    },
+    {
+      "target": "medicine:labetalol",
+      "original_sha1": "1b1ca36d9928ca06da0feaae83df33a71c8cf6d1",
+      "visual_triage": "not_accepted_as_product_photo",
+      "reason": "Not a useful identifiable product packaging photo; diagram, model, unrelated or unclear image"
+    },
+    {
+      "target": "medicine:macitentan",
+      "original_sha1": "1bc9fcd50daa656334ab91d266a312c996680745",
+      "visual_triage": "not_accepted_as_product_photo",
+      "reason": "Not a useful identifiable product packaging photo; diagram, model, unrelated or unclear image"
+    },
+    {
+      "target": "medicine:moxidectin",
+      "original_sha1": "95d41211e9f64ef1fb07b7335f3fc8e9997a5004",
+      "visual_triage": "not_accepted_as_product_photo",
+      "reason": "Not a useful identifiable product packaging photo; diagram, model, unrelated or unclear image"
+    },
+    {
+      "target": "medicine:ondansetron",
+      "original_sha1": "432473d7afb4982226cfe8e84133b34a60661bdd",
+      "visual_triage": "not_accepted_as_product_photo",
+      "reason": "Unrelated skull scan"
+    },
+    {
+      "target": "medicine:prasugrel",
+      "original_sha1": "f44c94a5d30350da3525bf904558539d8dbe9d77",
+      "visual_triage": "not_accepted_as_product_photo",
+      "reason": "Not a useful identifiable product packaging photo; diagram, model, unrelated or unclear image"
+    },
+    {
+      "target": "medicine:ribavirin",
+      "original_sha1": "99a7f73f5a6f1b76405579c6e7f9d6820c80dba2",
+      "visual_triage": "not_accepted_as_product_photo",
+      "reason": "Not a useful identifiable product packaging photo; diagram, model, unrelated or unclear image"
+    },
+    {
+      "target": "medicine:selegiline",
+      "original_sha1": "8975535cb617ab07d74ceb2620a4de5252ea9cdc",
+      "visual_triage": "not_accepted_as_product_photo",
+      "reason": "Veterinary Anipryl packaging, not human product reference"
+    },
+    {
+      "target": "medicine:zileuton",
+      "original_sha1": "4c21ee4602a8919c60e48f91dd7a1195769b0b00",
+      "visual_triage": "not_accepted_as_product_photo",
+      "reason": "Not a useful identifiable product packaging photo; diagram, model, unrelated or unclear image"
+    }
+  ]
+}
