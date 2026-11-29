@@ -107,6 +107,11 @@ def verify_apk(apk,root,rows,review_root=None):
         review=verify(review_root)
         expected.update(review)
         metadata.add('assets/media/review/manifest.json')
+        previews=review_root.parent/'review-previews'
+        if previews.exists():
+            from generate_review_previews import verify as verify_previews
+            expected.update(verify_previews(review_root,previews))
+            metadata.add('assets/media/review-previews/manifest.json')
     with zipfile.ZipFile(apk) as z:
         names=z.namelist()
         require(len(names)==len(set(names)),"duplicate APK entries")

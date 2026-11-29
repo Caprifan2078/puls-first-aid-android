@@ -10,7 +10,7 @@ assert.ok(rows.some(r=>r.file.endsWith(".jpg")));
 assert.ok(rows.some(r=>r.file.endsWith(".mp4")));
 const server=createServer(async(req,res)=>{
  try{
-  const pathname=decodeURIComponent(new URL(req.url,"http://localhost").pathname),root=pathname.startsWith("/media/review/")?debug:main;
+  const pathname=decodeURIComponent(new URL(req.url,"http://localhost").pathname),root=(pathname.startsWith("/media/review/")||pathname.startsWith("/media/review-previews/"))?debug:main;
   const path=resolve(root,"."+pathname);
   if(!path.startsWith(root+sep))throw Error("bad path");
   const size=(await stat(path)).size,mime={".html":"text/html; charset=utf-8",".json":"application/json",".jpg":"image/jpeg",".mp4":"video/mp4"}[extname(path)]||"application/octet-stream";
@@ -37,6 +37,15 @@ try{
  assert.equal(await page.locator(".review-card").count(),Math.min(12,rows.length));
  await page.locator("#review-kind").selectOption("photo");
  await page.waitForFunction(()=>document.querySelector(".review-card img")?.naturalWidth>0);
+ const firstPhoto=page.locator(".review-card img").first();
+ const preview=await firstPhoto.getAttribute("src");
+ if(preview.startsWith("media/review-previews/")){
+  assert.ok(await firstPhoto.evaluate(img=>img.naturalWidth<=640&&img.naturalHeight<=640));
+  await page.locator("[data-review-original]").first().click();
+  await page.waitForFunction(()=>document.querySelector(".review-card img")?.getAttribute("src")?.startsWith("media/review/")&&document.querySelector(".review-card img")?.complete);
+  await page.locator("[data-review-original]").first().click();
+  assert.equal(await firstPhoto.getAttribute("src"),preview);
+ }
  await page.locator("#review-kind").selectOption("video");
  const video=page.locator(".review-card video").first();
  await video.scrollIntoViewIfNeeded();
