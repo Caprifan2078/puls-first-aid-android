@@ -56,6 +56,22 @@ try{
  await page.waitForFunction(()=>location.hash==="#/sos"&&!document.querySelector(".review-card")&&!!document.querySelector("#sos-search"));
  assert.equal(await page.locator(".review-card video").count(),0);
  assert.equal(await page.evaluate(()=>window.__reviewExitVideo.paused),true,"exiting the gallery must pause the playing video");
+ await page.goto(url+"/index.html#/topic/burn");
+ await page.locator("[data-guide-focus]").click();
+ assert.equal(await page.locator("#app").evaluate(e=>e.classList.contains("focus-guide")),true);
+ assert.ok(await page.locator(".step-list").isVisible());assert.ok(await page.locator(".avoid").isVisible());
+ await page.locator("[data-guide-focus]").click();
+ assert.equal(await page.locator("#app").evaluate(e=>e.classList.contains("focus-guide")),false);
+ await page.locator(".guide-timer summary").click();
+ await page.locator('[data-elapsed-action="toggle"]').click();
+ await page.waitForFunction(()=>document.querySelector("#guide-elapsed").textContent!=="00:00");
+ await page.locator('[data-elapsed-action="toggle"]').click();
+ const stopped=await page.locator("#guide-elapsed").textContent();
+ await page.waitForTimeout(1100);
+ assert.equal(await page.locator("#guide-elapsed").textContent(),stopped);
+ await page.locator('[data-elapsed-action="reset"]').click();
+ assert.equal(await page.locator("#guide-elapsed").textContent(),"00:00");
+ await page.screenshot({path:"puls-guide-tools.png"});
  assert.deepEqual(external,[]);assert.deepEqual(errors,[]);
  console.log("PASS: packaged review photos, video playback/seek, navigation and no external requests");
 }finally{await browser?.close();await new Promise(r=>server.close(r))}

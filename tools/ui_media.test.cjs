@@ -268,3 +268,11 @@ test('QA review filters exact instruction ids without exposing candidates in gui
 });
 
  test('review results expose separate photo and video counts and a clear empty state',()=>{const ctx=vm.createContext({state:{lang:"ru"},reviewOffset:0,esc:String});vm.runInContext(js.slice(js.indexOf("function reviewCards(rows)"),js.indexOf("function updateReviewGallery(reset=true)")),ctx);assert.match(vm.runInContext('reviewResultCount([{file:"x.jpg"},{file:"y.mp4"}])',ctx),/1 фото · 1 видео/);assert.match(vm.runInContext('reviewCards([])',ctx),/кандидатов нет/);});
+
+test('elapsed timers use elapsed time, stop, reset and reject unsupported topics',()=>{
+ const ctx=vm.createContext({});vm.runInContext(js.slice(js.indexOf("const FOCUS_TOPICS="),js.indexOf("function renderTopic(p){")),ctx);
+ assert.equal(vm.runInContext('changeElapsed("burn","toggle",1000);elapsedLabel(elapsedMilliseconds(elapsedSessions.get("burn"),62500))',ctx),"01:01");
+ assert.equal(vm.runInContext('changeElapsed("burn","toggle",62500);elapsedLabel(elapsedMilliseconds(elapsedSessions.get("burn"),99000))',ctx),"01:01");
+ assert.equal(vm.runInContext('changeElapsed("burn","reset",99000);elapsedLabel(elapsedMilliseconds(elapsedSessions.get("burn"),100000))',ctx),"00:00");
+ assert.equal(vm.runInContext('changeElapsed("unknown","toggle",10);elapsedSessions.has("unknown")',ctx),false);
+});
