@@ -49,6 +49,16 @@ jobs:
           Path("compact-size.json").write_text(json.dumps(summary,indent=2))
           print(summary)
           PY
+      - name: Validate smoke script syntax
+        run: bash -n tools/compact_android_smoke.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PULS-8.25.0-Compact-QA-Compiled
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            compact-size.json
+            compact-badging.txt
+          if-no-files-found: error
       - name: Enable KVM
         run: if [ -e /dev/kvm ]; then sudo chmod a+rw /dev/kvm; fi
       - name: Install offline compact edition and record cold-start timings
@@ -62,24 +72,11 @@ jobs:
           profile: pixel_6
           emulator-options: -no-snapshot -no-window -no-audio -gpu swiftshader
           disable-animations: true
-          script: |
-            set -e
-            PKG=com.puls.firstaid.rebuild.ui83.compactqa
-            adb install -r app/build/outputs/apk/debug/app-debug.apk
-            adb shell svc wifi disable
-            adb shell svc data disable
-            for n in 1 2 3; do
-              adb shell am force-stop "$PKG"
-              adb logcat -c
-              adb shell am start -W -n "$PKG/com.puls.firstaid.rebuild.MainActivity" | tee -a compact-start.txt
-              for i in $(seq 1 30); do adb logcat -d -s PULS_QA:I -v brief > compact-ready.txt; grep -q 'UI_READY:true' compact-ready.txt && break; sleep 1; done
-              grep -q 'UI_READY:true' compact-ready.txt
-            done
-            adb shell dumpsys meminfo "$PKG" > compact-memory.txt
-            adb exec-out screencap -p > compact-home.png
+          script: bash tools/compact_android_smoke.sh
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
-          name: PULS-8.25.0-Compact-QA
+          name: PULS-8.25.0-Compact-QA-Diagnostics
           path: |
             app/build/outputs/apk/debug/app-debug.apk
             compact-size.json
