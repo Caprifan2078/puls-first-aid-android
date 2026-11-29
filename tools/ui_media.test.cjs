@@ -266,3 +266,5 @@ test('QA review filters exact instruction ids without exposing candidates in gui
  assert.equal(vm.runInContext('reviewRows("","","guide","guide:stroke").length',ctx),0);
  assert.match(vm.runInContext("reviewTopicOptions()",ctx),/Инсульт · нет кандидатов/);
 });
+
+ test('review results expose separate photo and video counts and a clear empty state',()=>{const ctx=vm.createContext({state:{lang:"ru"},reviewOffset:0,esc:String});vm.runInContext(js.slice(js.indexOf("function reviewCards(rows)"),js.indexOf("function updateReviewGallery(reset=true)")),ctx);assert.match(vm.runInContext('reviewResultCount([{file:"x.jpg"},{file:"y.mp4"}])',ctx),/1 фото · 1 видео/);assert.match(vm.runInContext('reviewCards([])',ctx),/кандидатов нет/);});
