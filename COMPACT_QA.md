@@ -1,0 +1,3 @@
+# Compact QA edition
+
+The full review edition retains all 1,202 candidate media files. Compact QA builds only the repository's core offline assets, with an intentionally different application ID, so installing it cannot overwrite the full-media application. It is not a public release, contains no downloaded review candidates, and makes no claim of clinical approval. The workflow records APK size, Android launch times (not a guarantee of real-device performance) and memory after launch. The full build is still the source for the complete review library; do not delete its artifacts or private backup. No dynamic media-pack installer is implemented by this change.

@@ -1,0 +1,91 @@
+name: PULS compact offline QA
+on:
+  push:
+    branches: [qa/puls-compact-offline-20261129]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compact:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: node --test tools/ui_media.test.cjs
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - run: sdkmanager 'platforms;android-36' 'build-tools;35.0.0' 'platform-tools'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+      - name: Build separate compact QA package without candidate downloads
+        run: |
+          test ! -d app/src/debug/assets/media/review
+          gradle --no-daemon -PpulsCompactQa=true :app:assembleDebug --stacktrace
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          test -s "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" > compact-badging.txt
+          grep -q "package: name='com.puls.firstaid.rebuild.ui83.compactqa'" compact-badging.txt
+          python3 - <<'PY'
+          import json,zipfile
+          from pathlib import Path
+          apk=Path("app/build/outputs/apk/debug/app-debug.apk")
+          with zipfile.ZipFile(apk) as z:
+              names=z.namelist()
+              assert not any(n.startswith("assets/media/review/") for n in names)
+              assert z.testzip() is None
+              html=z.read("assets/index.html").decode()
+              pages,_=json.JSONDecoder().raw_decode(html.split("const PAGES=",1)[1])
+              assert len(pages)==162 and sum(p["level"]=="critical" for p in pages)==73
+              summary={"apk_bytes":apk.stat().st_size,"guides":len(pages),"critical_guides":73,"review_media_in_compact_apk":0,"full_media_edition_unchanged":True,"clinical_approval":False}
+          Path("compact-size.json").write_text(json.dumps(summary,indent=2))
+          print(summary)
+          PY
+      - name: Enable KVM
+        run: if [ -e /dev/kvm ]; then sudo chmod a+rw /dev/kvm; fi
+      - name: Install offline compact edition and record cold-start timings
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          ANDROID_I_WANT_MY_TCG: 'yes'
+        with:
+          api-level: 30
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          emulator-options: -no-snapshot -no-window -no-audio -gpu swiftshader
+          disable-animations: true
+          script: |
+            set -e
+            PKG=com.puls.firstaid.rebuild.ui83.compactqa
+            adb install -r app/build/outputs/apk/debug/app-debug.apk
+            adb shell svc wifi disable
+            adb shell svc data disable
+            for n in 1 2 3; do
+              adb shell am force-stop "$PKG"
+              adb logcat -c
+              adb shell am start -W -n "$PKG/com.puls.firstaid.rebuild.MainActivity" | tee -a compact-start.txt
+              for i in $(seq 1 30); do adb logcat -d -s PULS_QA:I -v brief > compact-ready.txt; grep -q 'UI_READY:true' compact-ready.txt && break; sleep 1; done
+              grep -q 'UI_READY:true' compact-ready.txt
+            done
+            adb shell dumpsys meminfo "$PKG" > compact-memory.txt
+            adb exec-out screencap -p > compact-home.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PULS-8.25.0-Compact-QA
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            compact-size.json
+            compact-badging.txt
+            compact-start.txt
+            compact-memory.txt
+            compact-ready.txt
+            compact-home.png
+          if-no-files-found: error

@@ -1,13 +1,15 @@
 plugins { id 'com.android.application' }
+def compactQa = providers.gradleProperty('pulsCompactQa').orElse('false').get() == 'true'
 android {
     namespace 'com.puls.firstaid.rebuild'
     compileSdk 36
     defaultConfig {
-        applicationId 'com.puls.firstaid.rebuild.ui83'
+        applicationId (compactQa ? 'com.puls.firstaid.rebuild.ui83.compactqa' : 'com.puls.firstaid.rebuild.ui83')
+        manifestPlaceholders = [pulsLabel: compactQa ? 'ПУЛЬС · Компакт QA' : 'ПУЛЬС · Новая версия']
         minSdk 26
         targetSdk 36
         versionCode 40
-        versionName '8.25.0-qa-study'
+        versionName (compactQa ? '8.25.0-qa-compact' : '8.25.0-qa-study')
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
@@ -27,4 +29,11 @@ tasks.register('auditReleaseMediaRights', Exec) {
 }
 tasks.matching { it.name == 'preReleaseBuild' || it.name == 'mergeReleaseAssets' }.configureEach {
     dependsOn tasks.named('auditReleaseMediaRights')
+}
+
+// Compact QA is a separate installation, never a release or a replacement of full media QA.
+if (compactQa) {
+    tasks.matching { it.name == 'preReleaseBuild' }.configureEach {
+        doFirst { throw new GradleException('Compact QA is debug-only') }
+    }
 }
