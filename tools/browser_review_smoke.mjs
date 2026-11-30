@@ -77,6 +77,7 @@ try{
  assert.equal(await page.locator(".review-card video").count(),0);
  assert.equal(await page.evaluate(()=>window.__reviewExitVideo.paused),true,"exiting the gallery must pause the playing video");
  await page.goto(url+"/index.html#/topic/burn");
+ await page.locator(".guide-options > summary").click();
  await page.locator("[data-guide-focus]").click();
  assert.equal(await page.locator("#app").evaluate(e=>e.classList.contains("focus-guide")),true);
  assert.ok(await page.locator(".step-list").isVisible());assert.ok(await page.locator(".avoid").isVisible());
