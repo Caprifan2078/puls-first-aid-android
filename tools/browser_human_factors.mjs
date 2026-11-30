@@ -67,6 +67,10 @@ try{
  await page.locator("#memory-scope").selectOption("children");
  assert.ok(await page.evaluate(()=>memoryPick().category==="children"));
  await page.locator(".memory-topic-picker > summary").click();
+ await page.locator("#memory-topic-search").fill("зззнесуществующая");
+ assert.equal(await page.locator("#memory-start-topic").isDisabled(),true);
+ await page.locator("#memory-topic-search").fill("");
+ assert.equal(await page.locator("#memory-start-topic").isDisabled(),false);
  await page.locator("#memory-topic").selectOption("cpr");
  await page.locator("#memory-start-topic").click();
  assert.match(await card.locator(".memory-count").innerText(),/график не изменится/);
@@ -89,6 +93,16 @@ try{
  await card.locator("[data-memory=order-check]").click();
  assert.match(await card.locator(".memory-order-result").innerText(),new RegExp(n+"\\s*/\\s*"+n));
  assert.equal(await card.locator(".memory-answer li").count(),n);
+ assert.equal(await card.locator(".memory-order-match").count(),n);
+ await card.locator("[data-memory=order-retry]").click();
+ assert.equal(await card.locator(".memory-order-result").count(),0);
+ assert.equal(await options.count(),n);
+ for(const i of [1,0,...Array.from({length:n-2},(_,j)=>j+2)]) await card.locator('[data-memory=order-pick][data-index="'+i+'"]').click();
+ await card.locator("[data-memory=order-check]").click();
+ assert.equal(await card.locator(".memory-order-mismatch").count(),2);
+ assert.equal(await card.locator(".memory-order-match").count(),n-2);
+ assert.equal(await card.locator(".memory-answer li").count(),n);
+ await page.screenshot({path:"puls-human-order-feedback.png",fullPage:true,animations:"disabled"});
  await card.locator("[data-memory=finish]").click();
  assert.equal(await page.evaluate(()=>localStorage.getItem("puls3.memoryReviewV1")),snapshot);
  assert.equal(await card.locator(".memory-order-result").count(),0);

@@ -451,3 +451,21 @@ test('sequence exercise uses distinct exact guide steps and a nontrivial permuta
  assert.equal(vm.runInContext('memoryOrderResult([0,0,2],3)',ctx),null);
  assert.equal(vm.runInContext('memoryOrderResult([0,1],3)',ctx),null);
 });
+
+test('sequence feedback maps reference steps to chosen positions and rejects malformed answers',()=>{
+ const ctx=vm.createContext({PAGES:[],RECALL_IDS:[],store:{get:()=>({})}});
+ vm.runInContext(js.slice(js.indexOf("const MEMORY_DAY="),js.indexOf("function renderMemoryCard(){")),ctx);
+ assert.equal(vm.runInContext('JSON.stringify(memoryOrderFeedback([1,0,2],3))',ctx),'[{"expected":0,"chosen":1,"matches":false},{"expected":1,"chosen":0,"matches":false},{"expected":2,"chosen":2,"matches":true}]');
+ assert.equal(vm.runInContext('memoryOrderFeedback([0,1,2],3).every(x=>x.matches)',ctx),true);
+ assert.equal(vm.runInContext('memoryOrderFeedback([0,0,2],3)',ctx),null);
+ assert.equal(vm.runInContext('memoryOrderFeedback([0,1],3)',ctx),null);
+});
+test('memory topic lookup handles normalized titles and empty results',()=>{
+ const ctx=vm.createContext({PAGES:[{id:"a",ru:"Ожог",en:"Burn",stepsRu:["а"],stepsEn:["a"],avoidRu:"нет",avoidEn:"no"},{id:"b",ru:"Ребёнок",en:"Child",stepsRu:["б"],stepsEn:["b"],avoidRu:"нет",avoidEn:"no"}],RECALL_IDS:[],store:{get:()=>({})}});
+ vm.runInContext(js.slice(js.indexOf("const MEMORY_DAY="),js.indexOf("function renderMemoryCard(){")),ctx);
+ assert.equal(vm.runInContext('memoryFindTopics("ребенок","ru")[0].id',ctx),"b");
+ assert.equal(vm.runInContext('memoryFindTopics(" BURN ","en")[0].id',ctx),"a");
+ assert.equal(vm.runInContext('memoryFindTopics("burn","ru").length',ctx),0);
+ assert.equal(vm.runInContext('memoryFindTopics("","ru").length',ctx),2);
+ assert.equal(vm.runInContext('memoryFindTopics("missing","en").length',ctx),0);
+});
