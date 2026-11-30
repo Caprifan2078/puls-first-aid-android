@@ -36,6 +36,20 @@ try{
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
  await page.locator("#topic-media").scrollIntoViewIfNeeded();
  await page.screenshot({path:"puls-recovery-guide-inline.png",animations:"disabled"});
+ assert.equal(await page.locator(".guide-options").evaluate(e=>e.open),false);
+ assert.equal(await page.locator(".step-cue,.guide-visual").count(),0);
+ assert.equal(await page.locator(".step").first().evaluate(e=>getComputedStyle(e).borderRadius),"0px");
+ await page.screenshot({path:"puls-recovery-clean.png",fullPage:true,animations:"disabled"});
+ await page.goto(base+"/index.html#/topic/bleeding");
+ await page.locator(".bleeding-recognition").waitFor({state:"visible"});
+ assert.match(await page.locator(".bleeding-danger").innerText(),/ОПАСНО/);
+ assert.equal(await page.locator(".bleeding-danger strong").evaluate(e=>getComputedStyle(e).color),"rgb(255, 129, 137)");
+ assert.equal(await page.locator(".guide-options").evaluate(e=>e.open),false);
+ await page.screenshot({path:"puls-bleeding-clean.png",fullPage:true,animations:"disabled"});
+ await page.goto(base+"/index.html#/topic/burn");
+ assert.equal(await page.locator(".bleeding-recognition").count(),0);
+ assert.equal(await page.locator(".step-cue,.guide-visual").count(),0);
+ await page.screenshot({path:"puls-burn-clean.png",fullPage:true,animations:"disabled"});
  assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
  console.log("PASS actual recovery-guide photograph decoded offline below steps; unrelated video excluded; online video labelled.");
 }finally{await browser?.close();await new Promise(r=>server.close(r))}
