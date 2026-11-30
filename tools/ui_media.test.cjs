@@ -436,3 +436,18 @@ test('memory categories partition progress and free practice does not change the
  assert.equal(vm.runInContext('memoryRows.a=memoryNext(PAGES[0],"remembered",1000);memoryStats(1001).waiting',ctx),1);
  assert.equal(vm.runInContext('memoryStats(86401000).due',ctx),1);
 });
+
+test('sequence exercise uses distinct exact guide steps and a nontrivial permutation',()=>{
+ const ctx=vm.createContext({PAGES:[],RECALL_IDS:[],store:{get:()=>({})}});
+ vm.runInContext(js.slice(js.indexOf("const MEMORY_DAY="),js.indexOf("function renderMemoryCard(){")),ctx);
+ ctx.p={id:"test",stepsRu:["один","два","три"],stepsEn:["one","two","three"]};
+ assert.equal(vm.runInContext('memoryOrderEligible(p)',ctx),true);
+ assert.equal(vm.runInContext('memoryOrderEligible({stepsRu:["a","a"],stepsEn:["a","b"]})',ctx),false);
+ assert.equal(vm.runInContext('memoryOrderEligible({stepsRu:["a","b"],stepsEn:["a"]})',ctx),false);
+ assert.equal(vm.runInContext('memoryShuffle(3,()=>0.999).join(",")',ctx),"1,2,0");
+ assert.equal(vm.runInContext('memoryShuffle(5,()=>0).slice().sort((a,b)=>a-b).join(",")',ctx),"0,1,2,3,4");
+ assert.equal(vm.runInContext('memoryOrderResult([0,2,1],3)',ctx),1);
+ assert.equal(vm.runInContext('memoryOrderResult([0,1,2],3)',ctx),3);
+ assert.equal(vm.runInContext('memoryOrderResult([0,0,2],3)',ctx),null);
+ assert.equal(vm.runInContext('memoryOrderResult([0,1],3)',ctx),null);
+});

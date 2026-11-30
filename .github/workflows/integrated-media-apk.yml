@@ -212,7 +212,24 @@ jobs:
             puls-human-*.png
           if-no-files-found: warn
       - name: Compile real debug APK
-        run: gradle --no-daemon :app:assembleDebug --stacktrace
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            log="$(mktemp)"
+            if gradle --no-daemon :app:assembleDebug --stacktrace 2>&1 | tee "$log"; then
+              rm -f "$log"
+              exit 0
+            fi
+            if [[ "$attempt" -eq 3 ]] || ! grep -Eq 'Received status code 429|Too Many Requests' "$log"; then
+              rm -f "$log"
+              exit 1
+            fi
+            rm -f "$log"
+            echo "::warning::Dependency server rate limited the build; bounded retry $attempt"
+            sleep "$((attempt * 25))"
+          done
+          exit 1
       - name: Audit per-guide, per-step and medicine coverage in newly built APK
         run: |
           python3 -m unittest discover -s tools -p 'test_exact_media_coverage.py'
@@ -352,7 +369,7 @@ jobs:
       - name: Publish API 30 and 35 installation-tested APK
         uses: actions/upload-artifact@v4
         with:
-          name: PULS-8.36.0-Expanded-Media-APK-Tested
+          name: PULS-8.39.0-Expanded-Media-APK-Tested
           path: apk/
           if-no-files-found: error
       - name: Publish Android 15 diagnostics
