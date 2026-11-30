@@ -1,7 +1,7 @@
 name: PULS verify visual media triage
 on:
   pull_request:
-    branches: [qa/puls-visual-media-gate-20261130]
+    branches: [qa/puls-integrate-filtered-media-20261130]
   workflow_dispatch:
 permissions:
   contents: read
@@ -19,7 +19,7 @@ jobs:
         with:
           github-token: ${{ github.token }}
           run-id: 46324671230
-          pattern: PULS-missing-media-[0-9]
+          pattern: PULS-missing-media-*
           path: inspected
       - uses: actions/download-artifact@v4
         with:
@@ -33,6 +33,7 @@ jobs:
           run-id: 46325928841
           name: PULS-medicine-photo-retry-0
           path: inspected/retry
+      - run: node --test tools/ui_media.test.cjs
       - run: python3 tools/visual_media_gate.py --root inspected --out visual-triage-report.json
       - uses: actions/upload-artifact@v4
         with:

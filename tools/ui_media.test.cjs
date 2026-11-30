@@ -297,3 +297,17 @@ test('reading settings and source-compared guide explanations preserve original 
 
 
 test('reading depth covers twelve existing guides, with bilingual explanations and 200 percent control',()=>{const ctx=vm.createContext({state:{lang:"ru",readingScale:200,readingSpacing:true},esc:String});vm.runInContext(js.slice(js.indexOf("const GUIDE_EXPLANATIONS="),js.indexOf("function renderTopic(p){")),ctx);assert.match(vm.runInContext("renderReadingTools()",ctx),/200%/);assert.equal(vm.runInContext("Object.keys(GUIDE_EXPLANATIONS).length",ctx),12);for(const id of ["choking","seizure","poison","asthma","lowbloodsugar","drowning","opioid-overdose"]){ctx.id=id;assert.match(vm.runInContext("renderGuideExplanation({id})",ctx),/guide-explanation/);assert.equal(vm.runInContext("GUIDE_EXPLANATIONS[id].ru.length===GUIDE_EXPLANATIONS[id].en.length",ctx),true)}});
+
+test('media review descriptions link only known text guides and remain clearly provisional',()=>{
+ const ctx=vm.createContext({state:{lang:"ru"},reviewOffset:0,reviewPreviewFiles:new Set(),PAGES:[{id:"cpr"}],esc:v=>String(v).replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;")});
+ vm.runInContext(js.slice(js.indexOf("function reviewCards(rows)"),js.indexOf("function updateReviewGallery(reset=true)")),ctx);
+ ctx.rows=[{file:"a".repeat(40)+".jpg",title:"QA",labels:[{id:"guide:cpr",ru:"СЛР",en:"CPR"},{id:"guide:unknown",ru:"Неизвестно",en:"Unknown"},{id:"medicine:test",ru:"Препарат",en:"Drug"}]}];
+ const ru=vm.runInContext("reviewCards(rows)",ctx);assert.match(ru,/Кандидат на проверку/);assert.match(ru,/href="#\/topic\/cpr"/);assert.doesNotMatch(ru,/href="#\/topic\/unknown"/);assert.match(ru,/предварительная/);
+ const en=vm.runInContext('state.lang="en";reviewCards(rows)',ctx);assert.match(en,/Review candidate/);assert.match(en,/read guide text/);
+});
+test('approved image caption can show exact bound step text without changing instructions',()=>{
+ const ctx=vm.createContext({state:{lang:"ru"},esc:String});
+ vm.runInContext(js.slice(js.indexOf("function renderAidFigure(a)"),js.indexOf("let indexedAidMedia")),ctx);
+ ctx.a={file:"a.jpg",ru:"Подпись",en:"Caption",step_index:2,step_ru:"Проверенный текст шага",step_en:"Reviewed step text",author:"QA",license:"QA",source:"https://example.invalid",license_url:"https://example.invalid"};
+ assert.match(vm.runInContext("renderAidFigure(a)",ctx),/Текст шага 3/);assert.match(vm.runInContext('state.lang="en";renderAidFigure(a)',ctx),/Reviewed step text/);assert.doesNotMatch(vm.runInContext("delete a.step_index;renderAidFigure(a)",ctx),/media-step-context/);
+});

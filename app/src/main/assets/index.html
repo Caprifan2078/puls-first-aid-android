@@ -477,7 +477,17 @@ function reviewCards(rows){
  const path="media/review/"+r.file;
  const media=r.file.endsWith(".mp4")?'<video controls playsinline preload="none" style="width:100%;max-height:280px" src="'+path+'"></video>':'<img loading="lazy" decoding="async" style="width:100%;max-height:280px;object-fit:contain" src="'+(reviewPreviewFiles.has(r.file)?"media/review-previews/"+r.file:path)+'" data-review-photo="'+esc(r.file)+'" alt="'+esc(r.title)+'"><button type="button" class="mini" data-review-original="'+esc(r.file)+'" aria-pressed="false">'+(ru?"Открыть оригинал":"Open original")+'</button>';
  const labels=(r.labels||[]).map(x=>ru?x.ru:x.en).join(" · ");
- return '<article class="panel secondary review-card"><strong>'+esc(r.title)+'</strong><p class="minor">'+esc(labels)+'</p>'+media+'<p class="minor">'+esc(r.author)+' · '+esc(r.license)+'</p><p class="minor">'+(ru?"Изменения: ":"Changes: ")+esc(r.modifications)+'</p><details><summary>'+(ru?"Источник и права":"Source and rights")+'</summary><p>'+esc(r.credit_line)+' '+esc(r.copyright_notice)+' '+esc(r.restrictions_notice)+'</p><p>'+esc(r.license_url)+'</p><a class="link" href="'+esc(r.source)+'">'+(ru?"Оригинал (интернет)":"Original (online)")+'</a></details></article>'
+ const context=(r.labels||[]).filter(x=>x&&typeof x.id==="string").map(x=>{
+ const id=x.id.startsWith("guide:")?x.id.slice(6):"";
+ const guide=id&&/^[a-z0-9-]+$/.test(id)&&typeof PAGES!=="undefined"?PAGES.find(p=>p.id===id):null;
+ const name=esc((ru?x.ru:x.en)||x.id);
+ if(guide)return '<li><a class="link" href="#/topic/'+esc(guide.id)+'">'+name+' — '+(ru?"читать текст инструкции":"read guide text")+'</a></li>';
+ return '<li>'+name+'</li>'
+ }).join("");
+ const kind=r.file.endsWith(".mp4")?(ru?"Видео":"Video"):(ru?"Изображение":"Image");
+ const description='<div class="media-context"><p class="minor"><b>'+kind+' · '+(ru?"Кандидат на проверку":"Review candidate")+'</b></p><p class="minor">'+(ru?"Название предоставлено источником. Привязка к теме предварительная: изображение может не соответствовать инструкции или препарату.":"Source-supplied title. Topic association is provisional: the media may not match the guide or medication.")+'</p>'+(context?'<details><summary>'+(ru?"Темы и текстовые инструкции":"Topics and written guides")+'</summary><ul>'+context+'</ul></details>':"")+'</div>';
+
+ return '<article class="panel secondary review-card"><strong>'+esc(r.title)+'</strong><p class="minor">'+esc(labels)+'</p>'+media+description+'<p class="minor">'+esc(r.author)+' · '+esc(r.license)+'</p><p class="minor">'+(ru?"Изменения: ":"Changes: ")+esc(r.modifications)+'</p><details><summary>'+(ru?"Источник и права":"Source and rights")+'</summary><p>'+esc(r.credit_line)+' '+esc(r.copyright_notice)+' '+esc(r.restrictions_notice)+'</p><p>'+esc(r.license_url)+'</p><a class="link" href="'+esc(r.source)+'">'+(ru?"Оригинал (интернет)":"Original (online)")+'</a></details></article>'
  }).join("")
 }
 function reviewResultCount(rows){const ru=state.lang==="ru",photos=rows.filter(r=>r.file.endsWith(".jpg")).length,videos=rows.filter(r=>r.file.endsWith(".mp4")).length;return (ru?"Найдено: ":"Found: ")+rows.length+" · "+photos+(ru?" фото · ":" photos · ")+videos+(ru?" видео":" videos")+(rows.length?" · "+(reviewOffset+1)+"–"+Math.min(reviewOffset+12,rows.length):"")}
@@ -553,7 +563,9 @@ function validateAidMedia(rows){
 }
 function renderAidFigure(a){
  const ru=state.lang==="ru";
- return '<figure class="aid-figure">'+(a.file.endsWith(".mp4")?'<video controls playsinline preload="none" src="media/firstaid/'+esc(a.file)+'" aria-label="'+esc(a[state.lang])+'"></video>':'<div class="aid-photo-viewport" data-zoom="false"><img loading="lazy" decoding="async" src="media/firstaid/'+esc(a.file)+'" alt="'+esc(a[state.lang])+'"></div><div class="aid-photo-actions"><button type="button" class="mini" data-aid-zoom aria-pressed="false">'+(ru?"Увеличить фото":"Enlarge photo")+'</button></div>')+'<figcaption>'+esc(a[state.lang])+'<details class="aid-credit"><summary>'+(ru?"Источник и лицензия":"Source and license")+'</summary><small>'+esc(a.author+" · "+a.license)+'</small><a class="link" href="'+esc(a.source)+'">'+(ru?"Источник":"Source")+'</a> <a class="link" href="'+esc(a.license_url)+'">'+(ru?"Лицензия":"License")+'</a></details></figcaption></figure>';
+ const step=Number.isInteger(a.step_index)&&a.step_index>=0?(ru?a.step_ru:a.step_en):"";
+ const context=typeof step==="string"&&step.trim()?'<details class="aid-credit media-step-context"><summary>'+(ru?"Текст шага ":"Step text ")+(a.step_index+1)+'</summary><p>'+esc(step)+'</p></details>':"";
+ return '<figure class="aid-figure">'+(a.file.endsWith(".mp4")?'<video controls playsinline preload="none" src="media/firstaid/'+esc(a.file)+'" aria-label="'+esc(a[state.lang])+'"></video>':'<div class="aid-photo-viewport" data-zoom="false"><img loading="lazy" decoding="async" src="media/firstaid/'+esc(a.file)+'" alt="'+esc(a[state.lang])+'"></div><div class="aid-photo-actions"><button type="button" class="mini" data-aid-zoom aria-pressed="false">'+(ru?"Увеличить фото":"Enlarge photo")+'</button></div>')+'<figcaption>'+esc(a[state.lang])+context+'<details class="aid-credit"><summary>'+(ru?"Источник и лицензия":"Source and license")+'</summary><small>'+esc(a.author+" · "+a.license)+'</small><a class="link" href="'+esc(a.source)+'">'+(ru?"Источник":"Source")+'</a> <a class="link" href="'+esc(a.license_url)+'">'+(ru?"Лицензия":"License")+'</a></details></figcaption></figure>';
 }
 let indexedAidMedia=null,aidMediaByTopic=new Map();
 function topicAidRows(p){if(indexedAidMedia!==approvedAidMedia){aidMediaByTopic=new Map();for(const a of approvedAidMedia){let rows=aidMediaByTopic.get(a.topic);if(!rows){rows=[];aidMediaByTopic.set(a.topic,rows)}rows.push(a)}indexedAidMedia=approvedAidMedia}return aidMediaByTopic.get(p.id)||[]}

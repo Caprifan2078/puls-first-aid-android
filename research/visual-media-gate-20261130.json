@@ -110,6 +110,22 @@
         "medicine:simeticone",
         "medicine:nintedanib"
       ]
+    },
+    {
+      "report_sha256": "4cc45ac23a14673decb82de39ed9c96f52c0791670445975d5e632f46c067f2c",
+      "unique_files": 25,
+      "retain_for_review": [
+        "medicine:paliperidone",
+        "medicine:benazepril",
+        "medicine:ivermectin"
+      ]
+    },
+    {
+      "report_sha256": "801871ac46ce3eb1cf423a8f8168d629f9301ab0c951172993987535afa00582",
+      "unique_files": 22,
+      "retain_for_review": [
+        "medicine:ketoprofen"
+      ]
     }
   ]
 }
