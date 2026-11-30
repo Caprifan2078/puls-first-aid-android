@@ -11,7 +11,7 @@ try{
  const url="http://127.0.0.1:"+server.address().port;const errors=[];page.on("pageerror",e=>errors.push(e.message));
  await page.goto(url+"/index.html#/topic/cpr");
  const original=await page.locator(".step-text").first().evaluate(e=>parseFloat(getComputedStyle(e).fontSize));
- await page.locator(".reading-tools summary").click();await page.locator('[data-reading-scale="200"]').click();await page.locator("[data-reading-spacing]").check();
+ await page.locator(".guide-secondary-tools>summary").click();await page.locator(".reading-tools summary").click();await page.locator('[data-reading-scale="200"]').click();await page.locator("[data-reading-spacing]").check();
  const larger=await page.locator(".step-text").first().evaluate(e=>parseFloat(getComputedStyle(e).fontSize));assert.ok(larger>original*1.95);
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
  await page.reload();assert.match(await page.locator(".reading-tools summary").textContent(),/200%/);
