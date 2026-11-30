@@ -587,42 +587,6 @@ function cleanStudyProgress(rows){return Array.isArray(rows)?[...new Set(rows.fi
 let studyProgress=cleanStudyProgress(store.get("studyProgress",[]));
 const RECALL_IDS=["scene-safety","cpr","unconscious","aed","child-cpr","choking","infant-choking","bleeding","tourniquet","stroke","anaphylaxis","burn","seizure","poison","chemical-eye","drowning"];
 
-/* Guided active recall; never rendered in emergency routes. Exact guide content only. */
-const MEMORY_DAY=86400000, MEMORY_INTERVALS=[1,3,7,14,30];
-const MEMORY_PAGES=PAGES.filter(p=>Array.isArray(p.stepsRu)&&p.stepsRu.length&&Array.isArray(p.stepsEn)&&p.stepsEn.length&&typeof p.avoidRu==="string"&&typeof p.avoidEn==="string");
-function memoryRevision(p){const text=JSON.stringify([p.stepsRu,p.stepsEn,p.avoidRu,p.avoidEn]);let h=2166136261;for(let i=0;i<text.length;i++)h=Math.imul(h^text.charCodeAt(i),16777619);return (h>>>0).toString(36)}
-function cleanMemory(raw,now=Date.now()){const rows=Object.create(null);for(const p of MEMORY_PAGES){const r=raw&&typeof raw==="object"&&Object.hasOwn(raw,p.id)?raw[p.id]:null;if(!r||r.revision!==memoryRevision(p)||!Number.isInteger(r.stage)||r.stage<0||r.stage>MEMORY_INTERVALS.length||!Number.isSafeInteger(r.due)||r.due<0||r.due>now+31*MEMORY_DAY)continue;rows[p.id]={revision:r.revision,stage:r.stage,due:r.due}}return rows}
-let memoryRows=cleanMemory(store.get("memoryReviewV1",{})), memoryId="", memoryRevealed=false, memorySkipped=new Set();
-function memoryQueue(now=Date.now()){const priority=p=>{const i=RECALL_IDS.indexOf(p.id);return i<0?RECALL_IDS.length:i};return MEMORY_PAGES.filter(p=>!memoryRows[p.id]||memoryRows[p.id].due<=now).sort((a,b)=>Number(!memoryRows[a.id])-Number(!memoryRows[b.id])||(memoryRows[a.id]?.due??0)-(memoryRows[b.id]?.due??0)||priority(a)-priority(b)||Number(b.level==="critical")-Number(a.level==="critical"))}
-function memoryNext(p,grade,now=Date.now()){const old=memoryRows[p.id],stage=grade==="remembered"?Math.min((old?.stage||0)+1,MEMORY_INTERVALS.length):0,delay=grade==="again"?10*60000:grade==="partial"?MEMORY_DAY:MEMORY_INTERVALS[stage-1]*MEMORY_DAY;return {revision:memoryRevision(p),stage,due:now+delay}}
-function memoryPick(){const available=memoryQueue().filter(p=>!memorySkipped.has(p.id));return available.find(p=>p.id===memoryId)||available[0]||null}
-function renderMemoryCard(){
- const ru=state.lang==="ru",due=memoryQueue(),p=memoryPick();
- const header='<p class="memory-count">'+(ru?"К повторению сейчас: ":"Due now: ")+due.length+' / '+MEMORY_PAGES.length+'</p>';
- if(!p){memoryId="";memoryRevealed=false;return header+'<p>'+(due.length?(ru?"Оставшиеся карточки пропущены в этом сеансе.":"Remaining cards were skipped this session."):(ru?"На сегодня всё. Вернись, когда наступит срок повторения.":"Nothing due now. Return when the next review is due."))+'</p><button type="button" class="mini" data-memory="restart">'+(ru?"Проверить очередь":"Check queue")+'</button>'}
- if(memoryId!==p.id){memoryId=p.id;memoryRevealed=false}
- const question='<h3 tabindex="-1" id="memory-question">'+esc(caption(p))+'</h3><p>'+(ru?"Назови действия по порядку и вспомни, чего нельзя делать.":"Recall the actions in order and what must be avoided.")+'</p>';
- if(!memoryRevealed)return header+question+'<div class="memory-buttons"><button type="button" class="mini memory-primary" data-memory="reveal">'+(ru?"Показать ответ":"Reveal answer")+'</button><button type="button" class="mini" data-memory="skip">'+(ru?"Пропустить":"Skip")+'</button></div>';
- const steps=ru?p.stepsRu:p.stepsEn;
- const media=topicAidRows(p).filter(a=>a.step_index===undefined);
- return header+question+'<section class="memory-answer" aria-label="'+(ru?"Ответ из справочника":"Guide answer")+'"><h4 tabindex="-1" id="memory-answer-title">'+(ru?"Сверь с инструкцией":"Compare with the guide")+'</h4><ol>'+steps.map((x,i)=>'<li>'+renderActionText(p,i,x)+'<div class="memory-step-media">'+renderStepAidMedia(p,i)+'</div></li>').join("")+'</ol><p><strong>'+esc(t("doNot"))+':</strong> '+esc(ru?p.avoidRu:p.avoidEn)+'</p><div class="memory-topic-media">'+renderVisibleAidRows(media)+'</div>'+(!topicAidRows(p).length?'<p class="minor">'+(ru?"Проверенное медиа пока недоступно.":"Reviewed media is not available yet.")+'</p>':"")+'<a class="link" href="#/topic/'+esc(p.id)+'">'+(ru?"Полная инструкция":"Full guide")+'</a></section><p class="minor">'+(ru?"Оцени себя по полному ответу, включая порядок и запреты. Это не оценка практических навыков.":"Self-rate against the full answer, including order and cautions. This does not assess practical skills.")+'</p><div class="memory-buttons memory-grades"><button type="button" class="mini" data-memory="again">'+(ru?"Не вспомнил · 10 мин":"Missed · 10 min")+'</button><button type="button" class="mini" data-memory="partial">'+(ru?"Частично · 1 день":"Partial · 1 day")+'</button><button type="button" class="mini memory-primary" data-memory="remembered">'+(ru?"Всё вспомнил":"Recalled all")+'</button></div>'
-}
-function renderMemoryTrainer(){const ru=state.lang==="ru";return '<section class="memory-trainer"><h2>'+(ru?"Тренажёр памяти":"Memory trainer")+'</h2><p class="minor">'+(ru?"Одна тема за раз. Вспомни ответ, сверь его, оцени себя. Прогресс хранится на устройстве.":"One topic at a time. Recall, compare and self-rate. Progress stays on this device.")+'</p><div id="memory-card">'+renderMemoryCard()+'</div><p class="minor" role="status" id="memory-status"></p></section>'}
-function refreshMemoryCard(focus){const slot=$("#memory-card");if(!slot)return;pauseAidVideos(slot);slot.innerHTML=renderMemoryCard();if(focus)slot.querySelector(focus)?.focus({preventScroll:true})}
-document.addEventListener("click",e=>{
- const b=e.target.closest("[data-memory]"),slot=$("#memory-card");if(!b||!slot?.contains(b)||!location.hash.startsWith("#/more"))return;
- const action=b.dataset.memory,ru=state.lang==="ru",status=$("#memory-status"),p=memoryPick();
- if(action==="restart"){memorySkipped.clear();memoryId="";memoryRevealed=false;refreshMemoryCard("#memory-question");status.textContent="";return}
- if(!p||p.id!==memoryId)return;
- if(action==="reveal"){memoryRevealed=true;refreshMemoryCard("#memory-answer-title");status.textContent="";return}
- if(action==="skip"){memorySkipped.add(p.id);memoryId="";memoryRevealed=false;refreshMemoryCard("#memory-question");status.textContent="";return}
- if(!memoryRevealed||!["again","partial","remembered"].includes(action))return;
- const next={...memoryRows,[p.id]:memoryNext(p,action)};
- if(!store.set("memoryReviewV1",next)){status.textContent=ru?"Не удалось сохранить. Повтори попытку.":"Could not save. Try again.";return}
- memoryRows=cleanMemory(next);memoryId="";memoryRevealed=false;refreshMemoryCard("#memory-question");status.textContent=ru?"Ответ сохранён.":"Review saved.";
-});
-window.addEventListener("hashchange",()=>{if(!location.hash.startsWith("#/more")){memoryId="";memoryRevealed=false;memorySkipped.clear()}});
-
 function renderRecall(){
  const ru=state.lang==="ru";
  return '<section class="recall-section"><h2>'+(ru?"Вспомни без подсказки":"Recall without prompts")+'</h2><p class="minor">'+(ru?"Только для обучения в спокойной обстановке. Сначала назови действия своими словами, затем сравни с полным текстом. Это не экзамен и не подтверждение навыков.":"For practice outside emergencies only. Recall the actions in your own words, then compare with the full text. This is not a competency assessment.")+'</p>'+RECALL_IDS.map(id=>PAGES.find(p=>p.id===id)).filter(Boolean).map(p=>'<details class="recall-item"><summary>'+esc(caption(p))+'</summary><p class="recall-prompt">'+(ru?"Что сделаешь сначала? Что дальше? Чего делать нельзя?":"What would you do first, then next? What must you avoid?")+'</p><details class="recall-answer"><summary>'+(ru?"Сверить ответ":"Compare with the guide")+'</summary><ol>'+(ru?p.stepsRu:p.stepsEn).map((step,i)=>'<li>'+renderActionText(p,i,step)+'</li>').join("")+'</ol><p><strong>'+esc(t("doNot"))+':</strong> '+esc(ru?p.avoidRu:p.avoidEn)+'</p><a class="link" href="#/topic/'+p.id+'">'+(ru?"Открыть инструкцию":"Open guide")+'</a></details></details>').join("")+'</section>';
@@ -924,5 +888,42 @@ document.addEventListener("click",e=>{const button=e.target.closest("[data-suppl
 document.addEventListener("click",e=>{const button=e.target.closest("[data-review-original]");if(!button)return;const file=button.dataset.reviewOriginal;if(!/^[a-f0-9]{40}\.jpg$/.test(file)||!reviewMedia?.some(r=>r.file===file))return;const img=button.closest(".review-card")?.querySelector("img[data-review-photo]");if(!img)return;const open=button.getAttribute("aria-pressed")!=="true";img.src=(open||!reviewPreviewFiles.has(file)?"media/review/":"media/review-previews/")+file;img.style.maxHeight=open?"none":"280px";button.setAttribute("aria-pressed",String(open));button.textContent=state.lang==="ru"?(open?"Свернуть фото":"Открыть оригинал"):(open?"Collapse photo":"Open original")});
 document.addEventListener("click",e=>{const b=e.target.closest("[data-reading-scale]");if(!b)return;const scale=Number(b.dataset.readingScale);if(!READING_SCALES.includes(scale))return;state.readingScale=scale;store.set("readingScale",scale);applyReadingStyle();document.querySelectorAll("[data-reading-scale]").forEach(x=>x.setAttribute("aria-pressed",String(Number(x.dataset.readingScale)===scale)));document.querySelectorAll("[data-reading-value]").forEach(x=>x.textContent=scale+"%")});
 document.addEventListener("change",e=>{if(!e.target.matches?.("[data-reading-spacing]"))return;state.readingSpacing=e.target.checked;store.set("readingSpacing",state.readingSpacing);applyReadingStyle()});
+/* Guided active recall; never rendered in emergency routes. Exact guide content only. */
+const MEMORY_DAY=86400000, MEMORY_INTERVALS=[1,3,7,14,30];
+const MEMORY_PAGES=PAGES.filter(p=>Array.isArray(p.stepsRu)&&p.stepsRu.length&&Array.isArray(p.stepsEn)&&p.stepsEn.length&&typeof p.avoidRu==="string"&&typeof p.avoidEn==="string");
+function memoryRevision(p){const text=JSON.stringify([p.stepsRu,p.stepsEn,p.avoidRu,p.avoidEn]);let h=2166136261;for(let i=0;i<text.length;i++)h=Math.imul(h^text.charCodeAt(i),16777619);return (h>>>0).toString(36)}
+function cleanMemory(raw,now=Date.now()){const rows=Object.create(null);for(const p of MEMORY_PAGES){const r=raw&&typeof raw==="object"&&Object.prototype.hasOwnProperty.call(raw,p.id)?raw[p.id]:null;if(!r||r.revision!==memoryRevision(p)||!Number.isInteger(r.stage)||r.stage<0||r.stage>MEMORY_INTERVALS.length||!Number.isSafeInteger(r.due)||r.due<0||r.due>now+31*MEMORY_DAY)continue;rows[p.id]={revision:r.revision,stage:r.stage,due:r.due}}return rows}
+let memoryRows=cleanMemory(store.get("memoryReviewV1",{})), memoryId="", memoryRevealed=false, memorySkipped=new Set();
+function memoryQueue(now=Date.now()){const priority=p=>{const i=RECALL_IDS.indexOf(p.id);return i<0?RECALL_IDS.length:i};return MEMORY_PAGES.filter(p=>!memoryRows[p.id]||memoryRows[p.id].due<=now).sort((a,b)=>Number(!memoryRows[a.id])-Number(!memoryRows[b.id])||(memoryRows[a.id]?.due??0)-(memoryRows[b.id]?.due??0)||priority(a)-priority(b)||Number(b.level==="critical")-Number(a.level==="critical"))}
+function memoryNext(p,grade,now=Date.now()){const old=memoryRows[p.id],stage=grade==="remembered"?Math.min((old?.stage||0)+1,MEMORY_INTERVALS.length):0,delay=grade==="again"?10*60000:grade==="partial"?MEMORY_DAY:MEMORY_INTERVALS[stage-1]*MEMORY_DAY;return {revision:memoryRevision(p),stage,due:now+delay}}
+function memoryPick(){const available=memoryQueue().filter(p=>!memorySkipped.has(p.id));return available.find(p=>p.id===memoryId)||available[0]||null}
+function renderMemoryCard(){
+ const ru=state.lang==="ru",due=memoryQueue(),p=memoryPick();
+ const header='<p class="memory-count">'+(ru?"К повторению сейчас: ":"Due now: ")+due.length+' / '+MEMORY_PAGES.length+'</p>';
+ if(!p){memoryId="";memoryRevealed=false;return header+'<p>'+(due.length?(ru?"Оставшиеся карточки пропущены в этом сеансе.":"Remaining cards were skipped this session."):(ru?"На сегодня всё. Вернись, когда наступит срок повторения.":"Nothing due now. Return when the next review is due."))+'</p><button type="button" class="mini" data-memory="restart">'+(ru?"Проверить очередь":"Check queue")+'</button>'}
+ if(memoryId!==p.id){memoryId=p.id;memoryRevealed=false}
+ const question='<h3 tabindex="-1" id="memory-question">'+esc(caption(p))+'</h3><p>'+(ru?"Назови действия по порядку и вспомни, чего нельзя делать.":"Recall the actions in order and what must be avoided.")+'</p>';
+ if(!memoryRevealed)return header+question+'<div class="memory-buttons"><button type="button" class="mini memory-primary" data-memory="reveal">'+(ru?"Показать ответ":"Reveal answer")+'</button><button type="button" class="mini" data-memory="skip">'+(ru?"Пропустить":"Skip")+'</button></div>';
+ const steps=ru?p.stepsRu:p.stepsEn;
+ const media=topicAidRows(p).filter(a=>a.step_index===undefined);
+ return header+question+'<section class="memory-answer" aria-label="'+(ru?"Ответ из справочника":"Guide answer")+'"><h4 tabindex="-1" id="memory-answer-title">'+(ru?"Сверь с инструкцией":"Compare with the guide")+'</h4><ol>'+steps.map((x,i)=>'<li>'+renderActionText(p,i,x)+'<div class="memory-step-media">'+renderStepAidMedia(p,i)+'</div></li>').join("")+'</ol><p><strong>'+esc(t("doNot"))+':</strong> '+esc(ru?p.avoidRu:p.avoidEn)+'</p><div class="memory-topic-media">'+renderVisibleAidRows(media)+'</div>'+(!topicAidRows(p).length?'<p class="minor">'+(ru?"Проверенное медиа пока недоступно.":"Reviewed media is not available yet.")+'</p>':"")+'<a class="link" href="#/topic/'+esc(p.id)+'">'+(ru?"Полная инструкция":"Full guide")+'</a></section><p class="minor">'+(ru?"Оцени себя по полному ответу, включая порядок и запреты. Это не оценка практических навыков.":"Self-rate against the full answer, including order and cautions. This does not assess practical skills.")+'</p><div class="memory-buttons memory-grades"><button type="button" class="mini" data-memory="again">'+(ru?"Не вспомнил · 10 мин":"Missed · 10 min")+'</button><button type="button" class="mini" data-memory="partial">'+(ru?"Частично · 1 день":"Partial · 1 day")+'</button><button type="button" class="mini memory-primary" data-memory="remembered">'+(ru?"Всё вспомнил":"Recalled all")+'</button></div>'
+}
+function renderMemoryTrainer(){const ru=state.lang==="ru";return '<section class="memory-trainer"><h2>'+(ru?"Тренажёр памяти":"Memory trainer")+'</h2><p class="minor">'+(ru?"Одна тема за раз. Вспомни ответ, сверь его, оцени себя. Прогресс хранится на устройстве.":"One topic at a time. Recall, compare and self-rate. Progress stays on this device.")+'</p><div id="memory-card">'+renderMemoryCard()+'</div><p class="minor" role="status" id="memory-status"></p></section>'}
+function refreshMemoryCard(focus){const slot=$("#memory-card");if(!slot)return;pauseAidVideos(slot);slot.innerHTML=renderMemoryCard();if(focus)slot.querySelector(focus)?.focus({preventScroll:true})}
+document.addEventListener("click",e=>{
+ const b=e.target.closest("[data-memory]"),slot=$("#memory-card");if(!b||!slot?.contains(b)||!location.hash.startsWith("#/more"))return;
+ const action=b.dataset.memory,ru=state.lang==="ru",status=$("#memory-status"),p=memoryPick();
+ if(action==="restart"){memorySkipped.clear();memoryId="";memoryRevealed=false;refreshMemoryCard("#memory-question");status.textContent="";return}
+ if(!p||p.id!==memoryId)return;
+ if(action==="reveal"){memoryRevealed=true;refreshMemoryCard("#memory-answer-title");status.textContent="";return}
+ if(action==="skip"){memorySkipped.add(p.id);memoryId="";memoryRevealed=false;refreshMemoryCard("#memory-question");status.textContent="";return}
+ if(!memoryRevealed||!["again","partial","remembered"].includes(action))return;
+ const next={...memoryRows,[p.id]:memoryNext(p,action)};
+ if(!store.set("memoryReviewV1",next)){status.textContent=ru?"Не удалось сохранить. Повтори попытку.":"Could not save. Try again.";return}
+ memoryRows=cleanMemory(next);memoryId="";memoryRevealed=false;refreshMemoryCard("#memory-question");status.textContent=ru?"Ответ сохранён.":"Review saved.";
+});
+window.addEventListener("hashchange",()=>{if(!location.hash.startsWith("#/more")){memoryId="";memoryRevealed=false;memorySkipped.clear()}});
+
+
 window.addEventListener("hashchange",()=>route());if(!location.hash)history.replaceState(null,"","#/home");route();loadMedicineMedia();loadKitMedia();loadAidMedia();loadMediaCredits();
 </script><div id="puls-toast" class="puls-toast" role="status" aria-live="polite" hidden></div></body></html>

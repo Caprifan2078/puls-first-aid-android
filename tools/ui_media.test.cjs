@@ -406,3 +406,19 @@ test('recall practice remains separate from emergency pages with complete answer
  }
  assert.deepEqual(Array.from(vm.runInContext("SOS_ORDER.slice(0,2)",ctx)),["cpr","unconscious"]);
 });
+
+test('adaptive memory scheduling uses exact guide revisions, validates local rows and prioritizes due reviews',()=>{
+ const ctx=vm.createContext({PAGES:[{id:"a",stepsRu:["а"],stepsEn:["a"],avoidRu:"нет",avoidEn:"no",level:"critical"},{id:"b",stepsRu:["б"],stepsEn:["b"],avoidRu:"нет",avoidEn:"no"}],RECALL_IDS:["a","b"],store:{get:()=>({})}});
+ vm.runInContext(js.slice(js.indexOf("const MEMORY_DAY="),js.indexOf("function renderMemoryCard(){")),ctx);
+ assert.equal(vm.runInContext('memoryQueue(1000)[0].id',ctx),"a");
+ assert.equal(vm.runInContext('memoryNext(PAGES[0],"again",1000).due',ctx),601000);
+ assert.equal(vm.runInContext('memoryNext(PAGES[0],"partial",1000).due',ctx),86401000);
+ assert.equal(vm.runInContext('memoryNext(PAGES[0],"remembered",1000).stage',ctx),1);
+ assert.equal(vm.runInContext('memoryRows.a=memoryNext(PAGES[0],"remembered",1000);memoryQueue(1001)[0].id',ctx),"b");
+ assert.equal(vm.runInContext('memoryNext(PAGES[0],"remembered",1000).due',ctx),259201000);
+ assert.equal(vm.runInContext('memoryQueue(86401000)[0].id',ctx),"a");
+ assert.equal(vm.runInContext('Object.keys(cleanMemory({a:{revision:"wrong",stage:1,due:123}},1000)).length',ctx),0);
+ assert.equal(vm.runInContext('Object.keys(cleanMemory({a:{revision:memoryRevision(PAGES[0]),stage:99,due:123}},1000)).length',ctx),0);
+ assert.equal(vm.runInContext('Object.keys(cleanMemory({a:{revision:memoryRevision(PAGES[0]),stage:1,due:1000+32*MEMORY_DAY}},1000)).length',ctx),0);
+ assert.equal(vm.runInContext('PAGES[0].stepsRu=["changed"];Object.keys(cleanMemory(memoryRows,1000)).length',ctx),0);
+});
