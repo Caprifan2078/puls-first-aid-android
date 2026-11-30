@@ -148,15 +148,15 @@ test('screen awake only in visible emergency mode and respects preference',()=>{
  ctx.document.hidden=false;ctx.state.keepAwake=false;vm.runInContext("notifyEmergencyAwake()",ctx);assert.equal(sent.at(-1),"off");
 });
 
-test('large step media groups show one primary photo and collapse extra media',()=>{
+test('large step media groups show first photo and video without expanding and collapse only extras',()=>{
  const ctx=vm.createContext({PAGES:[{id:"cpr",stepsRu:["RU"],stepsEn:["EN"]}],MED_LICENSE_URLS:new Set(["https://creativecommons.org/licenses/by-sa/4.0/"]),state:{lang:"en"},esc:String});
  vm.runInContext(js.slice(js.indexOf("const AID_MEDIA_LICENSES"),js.indexOf("const AID_REFERENCE")),ctx);
  const row={topic:"cpr",file:"fixture.mp4",sha256:"a".repeat(64),author:"Author",license:"CC BY-SA 4.0",license_url:"https://creativecommons.org/licenses/by-sa/4.0/",source:"https://commons.wikimedia.org/wiki/File:Fixture.webm",ru:"Фото",en:"Photo",clinical_approval:true,visual_review:"approved",rights_review:"approved",review_ref:"test",step_index:0,step_ru:"RU",step_en:"EN"};
  ctx.rows=[row,{...row,file:"first.jpg"},{...row,file:"second.jpg"}];
  const out=vm.runInContext("approvedAidMedia=validateAidMedia(rows);renderStepAidMedia(PAGES[0],0)",ctx);
- assert.ok(out.indexOf("first.jpg")<out.indexOf("step-extra-media"));
- assert.ok(out.indexOf("step-extra-media")<out.indexOf("fixture.mp4"));
- assert.match(out,/<details class="step-extra-media">/);
+ assert.ok(out.indexOf("first.jpg")<out.indexOf("fixture.mp4"));
+ assert.ok(out.indexOf("fixture.mp4")<out.indexOf('<details class="panel secondary aid-media"'));
+ assert.ok(out.indexOf("second.jpg")>out.indexOf('<details class="panel secondary aid-media"'));
 });
 
 test('expanded library includes 12 sourced guide drafts and 40 clearly labeled medicine records',()=>{const pages=vm.runInNewContext(js.slice(js.indexOf("const PAGES="),js.indexOf("const NAV="))+"PAGES");const refs=vm.runInNewContext(js.slice(js.indexOf("const AID_REFERENCE="),js.indexOf("function aidReference"))+"AID_REFERENCE");for(const id of ["severe-hypoglycaemia","neck-compression","nonblanching-rash","infant-dehydration","shingles-eye","uveitis-warning","hand-foot-mouth","chickenpox-risk","cellulitis","breast-abscess","pneumonia-warning","ear-infection-warning"])assert.ok(pages.some(p=>p.id===id)&&refs[id]);const ctx=vm.createContext({state:{lang:"ru"},esc:String,norm:v=>String(v||"").toLowerCase()});vm.runInContext(js.slice(js.indexOf("const MEDICINES="),js.indexOf("const KIT_GROUPS=")),ctx);for(const id of ["acarbose","glucagon","pregabalin","venlafaxine","trazodone","vortioxetine","moclobemide","lacosamide","brivaracetam","zonisamide","pramipexole","rasagiline","entacapone","rivastigmine","galantamine","sildenafil","tadalafil","sodium-alginate","miconazole","itraconazole","valaciclovir","oseltamivir","rifampicin","isoniazid","co-trimoxazole","salmeterol","formoterol","ipratropium","umeclidinium","brimonidine","dorzolamide","travoprost","bisoprolol-hydrochlorothiazide","hydrochlorothiazide","dabigatran","enoxaparin","fondaparinux","ticagrelor","sacubitril-valsartan","febuxostat"]){ctx.id=id;assert.equal(vm.runInContext("MED_DETAILS[id].sourceKind",ctx),"index");assert.ok(vm.runInContext("MED_DETAILS[id].caution.length===2",ctx));}});
@@ -341,4 +341,24 @@ test('bulk guide supplements cover 24 existing topics with bilingual text and NH
  assert.equal(vm.runInContext('ids.every(id=>GUIDE_EXPLANATIONS[id].ru.length===2&&GUIDE_EXPLANATIONS[id].en.length===2&&GUIDE_EXPLANATIONS[id].source.startsWith("https://www.nhs.uk/"))',ctx),true);
  assert.equal(vm.runInContext('ids.every(id=>renderGuideExplanation({id}).includes("независимая медицинская экспертиза ещё не проведена"))',ctx),true);
  ctx.state.lang="en";assert.equal(vm.runInContext('ids.every(id=>renderGuideExplanation({id}).includes("not independently clinically reviewed"))',ctx),true);
+});
+
+test('recovery guide uses only exact pinned local training photograph; unrelated video is never promoted',()=>{
+ const ctx=vm.createContext({PAGES:[{id:"unconscious"}],MED_LICENSE_URLS:new Set(),state:{lang:"ru"},esc:String,reviewMedia:[]});
+ vm.runInContext(js.slice(js.indexOf("const AID_MEDIA_LICENSES"),js.indexOf("const AID_REFERENCE")),ctx);
+ const empty=vm.runInContext('renderTopicMedia(PAGES[0])',ctx);
+ assert.doesNotMatch(empty,/<img/);assert.match(empty,/Офлайн-видео не добавлено/);
+ vm.runInContext('reviewMedia=[{...PINNED_RECOVERY_PHOTO,clinical_approval:false,labels:[{id:"guide:unconscious"}]},{file:"82689bebfa6a3c2fa9d6c7efbf78a5c542d60cb2.mp4",labels:[{id:"guide:unconscious"}]}]',ctx);
+ const out=vm.runInContext('renderTopicMedia(PAGES[0])',ctx);
+ assert.match(out,/<img loading="eager"/);assert.match(out,/55c4924b3c7800d4c241b8ac6035185f9310991f.jpg/);assert.doesNotMatch(out,/82689beb/);assert.match(out,/Независимая медицинская проверка не завершена/);
+ vm.runInContext('reviewMedia[0].sha256="wrong"',ctx);assert.doesNotMatch(vm.runInContext('renderTopicMedia(PAGES[0])',ctx),/<img/);
+});
+test('guide media is after the complete step list and first video is not in collapsed extras',()=>{
+ const body=js.slice(js.indexOf("function renderTopic(p)"),js.indexOf("function drawNav("));
+ assert.ok(body.indexOf('class="step-list"')<body.indexOf('id="topic-media"'));
+ const ctx=vm.createContext({PAGES:[{id:"unconscious"}],MED_LICENSE_URLS:new Set(["https://creativecommons.org/licenses/by-sa/4.0/"]),state:{lang:"ru"},esc:String});
+ vm.runInContext(js.slice(js.indexOf("const AID_MEDIA_LICENSES"),js.indexOf("const AID_REFERENCE")),ctx);
+ ctx.rows=[{file:"photo.jpg"},{file:"video.mp4"},{file:"extra.jpg"}];
+ const out=vm.runInContext('renderVisibleAidRows(rows.map(r=>({...r,author:"QA",license:"QA",ru:"QA",en:"QA",source:"https://example.invalid",license_url:"https://example.invalid"})))',ctx);
+ assert.ok(out.indexOf("photo.jpg")<out.indexOf("video.mp4")&&out.indexOf("video.mp4")<out.indexOf('<details class="panel secondary aid-media"'));
 });
