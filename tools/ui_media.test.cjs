@@ -422,3 +422,17 @@ test('adaptive memory scheduling uses exact guide revisions, validates local row
  assert.equal(vm.runInContext('Object.keys(cleanMemory({a:{revision:memoryRevision(PAGES[0]),stage:1,due:1000+32*MEMORY_DAY}},1000)).length',ctx),0);
  assert.equal(vm.runInContext('PAGES[0].stepsRu=["changed"];Object.keys(cleanMemory(memoryRows,1000)).length',ctx),0);
 });
+
+test('memory categories partition progress and free practice does not change the scheduled queue',()=>{
+ const ctx=vm.createContext({PAGES:[{id:"a",category:"children",level:"critical",stepsRu:["а"],stepsEn:["a"],avoidRu:"нет",avoidEn:"no"},{id:"b",category:"injuries",level:"urgent",stepsRu:["б"],stepsEn:["b"],avoidRu:"нет",avoidEn:"no"}],RECALL_IDS:["a","b"],store:{get:()=>({})}});
+ vm.runInContext(js.slice(js.indexOf("const MEMORY_DAY="),js.indexOf("function renderMemoryCard(){")),ctx);
+ assert.equal(vm.runInContext('memoryStats(1000).fresh',ctx),2);
+ assert.equal(vm.runInContext('memorySetScope("children");memoryQueue(1000).length',ctx),1);
+ assert.equal(vm.runInContext('memoryPracticeTopic("b");memoryPick().id',ctx),"b");
+ assert.equal(vm.runInContext('memoryQueue(1000)[0].id',ctx),"a");
+ assert.equal(vm.runInContext('Object.keys(memoryRows).length',ctx),0);
+ assert.equal(vm.runInContext('memorySetScope("invalid")',ctx),false);
+ assert.equal(vm.runInContext('memorySetScope("all");memoryPractice',ctx),"");
+ assert.equal(vm.runInContext('memoryRows.a=memoryNext(PAGES[0],"remembered",1000);memoryStats(1001).waiting',ctx),1);
+ assert.equal(vm.runInContext('memoryStats(86401000).due',ctx),1);
+});
