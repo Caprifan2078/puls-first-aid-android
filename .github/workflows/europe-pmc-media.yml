@@ -1,0 +1,37 @@
+name: PULS Europe PMC bulk medical media
+on:
+  pull_request:
+    branches: [qa/puls-multisource-media-20261130]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  acquire:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        shard: [0,1,2,3,4,5,6,7]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46324671230
+          name: PULS-gap-acquisition-summary
+          path: baseline
+      - run: |
+          python3 -m unittest discover -s tools -p 'test_collect_europe_pmc_media.py'
+          command -v ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ffmpeg)
+      - run: python3 tools/collect_europe_pmc_media.py --baseline baseline/gap-acquisition-summary.json --shard ${{ matrix.shard }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: PULS-europepmc-review-${{ matrix.shard }}
+          path: epmc-external-review/
+          if-no-files-found: error
