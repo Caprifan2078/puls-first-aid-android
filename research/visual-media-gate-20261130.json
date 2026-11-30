@@ -72,6 +72,44 @@
       "report_sha256": "401995017452341d69f389002aba1a9565113ad02ca0eb85ba2e1f7434c653fd",
       "unique_files": 1,
       "retain_for_review": []
+    },
+    {
+      "report_sha256": "b89b20600d8805efef18451af2d02680ffed84d7687e9655ca86d383e1a94cd5",
+      "unique_files": 24,
+      "retain_for_review": [
+        "medicine:timolol",
+        "medicine:haloperidol",
+        "medicine:naltrexone",
+        "medicine:fenofibrate",
+        "medicine:imipramine",
+        "medicine:rimantadine"
+      ]
+    },
+    {
+      "report_sha256": "ba654b8efb6de39e2044d7863ea23902a67c4bd3e0d62e1901bec8f2ec6d39cb",
+      "unique_files": 24,
+      "retain_for_review": [
+        "medicine:nebivolol",
+        "medicine:indinavir"
+      ]
+    },
+    {
+      "report_sha256": "9e61121db4ed17d332836ddbc4c29de457483a7d8250773c8afb5e5c6d16ba71",
+      "unique_files": 25,
+      "retain_for_review": [
+        "medicine:atomoxetine",
+        "medicine:indomethacin",
+        "medicine:adapalene",
+        "medicine:baricitinib"
+      ]
+    },
+    {
+      "report_sha256": "14667bb227ef71ebea5978a00991cd707a74fc0435cfb047d1db063d00715ffd",
+      "unique_files": 25,
+      "retain_for_review": [
+        "medicine:simeticone",
+        "medicine:nintedanib"
+      ]
     }
   ]
 }
