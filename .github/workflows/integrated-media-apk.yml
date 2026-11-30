@@ -2,7 +2,7 @@ name: PULS integrated offline media APK
 on:
   workflow_dispatch:
   push:
-    branches: [qa/puls-integrated-media-20261127, qa/puls-integrate-filtered-media-20261130]
+    branches: [qa/puls-integrated-media-20261127, qa/puls-media-descriptions-20261130]
 concurrency:
   group: puls-android-${{ github.ref }}
   cancel-in-progress: true
@@ -36,7 +36,7 @@ jobs:
             exit 1
           fi
       - name: Acquire QA medicine photographs (compact UI branch only)
-        if: (github.ref_name == 'qa/puls-integrated-media-20261127' || github.ref_name == 'qa/puls-integrate-filtered-media-20261130')
+        if: (github.ref_name == 'qa/puls-integrated-media-20261127' || github.ref_name == 'qa/puls-media-descriptions-20261130')
         run: |
           if ! command -v ffmpeg >/dev/null; then
             sudo apt-get update -qq
@@ -49,7 +49,7 @@ jobs:
           node --test tools/ui_media.test.cjs
           python3 tools/audit_media_rights.py --mode qa
       - name: Publish medicine photo QA report
-        if: always() && (github.ref_name == 'qa/puls-integrated-media-20261127' || github.ref_name == 'qa/puls-integrate-filtered-media-20261130')
+        if: always() && (github.ref_name == 'qa/puls-integrated-media-20261127' || github.ref_name == 'qa/puls-media-descriptions-20261130')
         uses: actions/upload-artifact@v4
         with:
           name: PULS-Medicine-Photo-QA-Report
@@ -81,7 +81,7 @@ jobs:
           PY
           node --check webview_app_check.js
       - name: Test local video byte ranges on JVM
-        if: (github.ref_name == 'qa/puls-integrated-media-20261127' || github.ref_name == 'qa/puls-integrate-filtered-media-20261130')
+        if: (github.ref_name == 'qa/puls-integrated-media-20261127' || github.ref_name == 'qa/puls-media-descriptions-20261130')
         run: |
           TMP="$(mktemp -d)"
           trap 'rm -rf "$TMP"' EXIT
@@ -139,7 +139,7 @@ jobs:
         with:
           github-token: ${{ github.token }}
           run-id: 46324671230
-          pattern: PULS-missing-media-[0-9]
+          pattern: PULS-missing-media-*
           path: inspected
       - uses: actions/download-artifact@v4
         with:
@@ -214,7 +214,7 @@ jobs:
           test -s app/build/outputs/apk/debug/app-debug.apk
           sha256sum app/build/outputs/apk/debug/app-debug.apk
       - name: Verify packaged media licenses and checksums
-        if: (github.ref_name == 'qa/puls-integrated-media-20261127' || github.ref_name == 'qa/puls-integrate-filtered-media-20261130')
+        if: (github.ref_name == 'qa/puls-integrated-media-20261127' || github.ref_name == 'qa/puls-media-descriptions-20261130')
         run: python3 tools/audit_media_rights.py --mode qa --apk app/build/outputs/apk/debug/app-debug.apk --review-root app/src/debug/assets/media/review
       - uses: actions/download-artifact@v4
         with:
@@ -258,7 +258,7 @@ jobs:
           if [ -e /dev/kvm ]; then sudo chmod a+rw /dev/kvm; else echo 'KVM unavailable; using explicit software fallback'; fi
       - name: Install and open in Android emulator
         id: emulator
-        if: github.event_name == 'workflow_dispatch' || (github.ref_name == 'qa/puls-integrated-media-20261127' || github.ref_name == 'qa/puls-integrate-filtered-media-20261130')
+        if: github.event_name == 'workflow_dispatch' || (github.ref_name == 'qa/puls-integrated-media-20261127' || github.ref_name == 'qa/puls-media-descriptions-20261130')
         timeout-minutes: 25
         env:
           ANDROID_I_WANT_MY_TCG: 'yes'
@@ -297,7 +297,7 @@ jobs:
 
   modern-android:
     name: Android 15 installation and edge-to-edge smoke
-    if: github.event_name == 'workflow_dispatch' || github.ref_name == 'qa/puls-integrated-media-20261127' || github.ref_name == 'qa/puls-integrate-filtered-media-20261130'
+    if: github.event_name == 'workflow_dispatch' || github.ref_name == 'qa/puls-integrated-media-20261127' || github.ref_name == 'qa/puls-media-descriptions-20261130'
     needs: android
     runs-on: ubuntu-24.04
     timeout-minutes: 30
