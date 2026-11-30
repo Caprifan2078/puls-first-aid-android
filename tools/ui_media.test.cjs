@@ -296,7 +296,7 @@ test('gallery filter snapshot retains selected format, group, query and page',()
 test('reading settings and source-compared guide explanations preserve original step arrays',()=>{const ctx=vm.createContext({state:{lang:"ru",readingScale:175,readingSpacing:true},esc:String});vm.runInContext(js.slice(js.indexOf("const GUIDE_EXPLANATIONS="),js.indexOf("function renderTopic(p){")),ctx);assert.match(vm.runInContext("renderReadingTools()",ctx),/175%/);assert.match(vm.runInContext('renderGuideExplanation({id:"stroke"})',ctx),/транзиторная/);assert.equal(vm.runInContext('renderGuideExplanation({id:"unknown"})',ctx),"");assert.equal(vm.runInContext('Object.values(GUIDE_EXPLANATIONS).every(r=>r.ru.length===r.en.length&&r.source.startsWith("https://"))',ctx),true)});
 
 
-test('reading depth covers twelve existing guides, with bilingual explanations and 200 percent control',()=>{const ctx=vm.createContext({state:{lang:"ru",readingScale:200,readingSpacing:true},esc:String});vm.runInContext(js.slice(js.indexOf("const GUIDE_EXPLANATIONS="),js.indexOf("function renderTopic(p){")),ctx);assert.match(vm.runInContext("renderReadingTools()",ctx),/200%/);assert.equal(vm.runInContext("Object.keys(GUIDE_EXPLANATIONS).length",ctx),12);for(const id of ["choking","seizure","poison","asthma","lowbloodsugar","drowning","opioid-overdose"]){ctx.id=id;assert.match(vm.runInContext("renderGuideExplanation({id})",ctx),/guide-explanation/);assert.equal(vm.runInContext("GUIDE_EXPLANATIONS[id].ru.length===GUIDE_EXPLANATIONS[id].en.length",ctx),true)}});
+test('reading depth covers twelve existing guides, with bilingual explanations and 200 percent control',()=>{const ctx=vm.createContext({state:{lang:"ru",readingScale:200,readingSpacing:true},esc:String});vm.runInContext(js.slice(js.indexOf("const GUIDE_EXPLANATIONS="),js.indexOf("function renderTopic(p){")),ctx);assert.match(vm.runInContext("renderReadingTools()",ctx),/200%/);assert.equal(vm.runInContext("Object.keys(GUIDE_EXPLANATIONS).length",ctx),18);for(const id of ["choking","seizure","poison","asthma","lowbloodsugar","drowning","opioid-overdose"]){ctx.id=id;assert.match(vm.runInContext("renderGuideExplanation({id})",ctx),/guide-explanation/);assert.equal(vm.runInContext("GUIDE_EXPLANATIONS[id].ru.length===GUIDE_EXPLANATIONS[id].en.length",ctx),true)}});
 
 test('media review descriptions link only known text guides and remain clearly provisional',()=>{
  const ctx=vm.createContext({state:{lang:"ru"},reviewOffset:0,reviewPreviewFiles:new Set(),PAGES:[{id:"cpr"}],esc:v=>String(v).replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;")});
@@ -310,4 +310,14 @@ test('approved image caption can show exact bound step text without changing ins
  vm.runInContext(js.slice(js.indexOf("function renderAidFigure(a)"),js.indexOf("let indexedAidMedia")),ctx);
  ctx.a={file:"a.jpg",ru:"Подпись",en:"Caption",step_index:2,step_ru:"Проверенный текст шага",step_en:"Reviewed step text",author:"QA",license:"QA",source:"https://example.invalid",license_url:"https://example.invalid"};
  assert.match(vm.runInContext("renderAidFigure(a)",ctx),/Текст шага 3/);assert.match(vm.runInContext('state.lang="en";renderAidFigure(a)',ctx),/Reviewed step text/);assert.doesNotMatch(vm.runInContext("delete a.step_index;renderAidFigure(a)",ctx),/media-step-context/);
+});
+
+test('six new guide supplements are bilingual, tied to existing topics and source-compared',()=>{
+ const ctx=vm.createContext({state:{lang:"ru"},esc:String});
+ vm.runInContext(js.slice(js.indexOf("const GUIDE_EXPLANATIONS="),js.indexOf("function renderTopic(p){")),ctx);
+ for(const id of ["nosebleed","faint","heat-exhaustion","heatstroke","cold","tick"]){
+  ctx.id=id;assert.equal(vm.runInContext("GUIDE_EXPLANATIONS[id].ru.length===GUIDE_EXPLANATIONS[id].en.length",ctx),true);
+  assert.match(vm.runInContext("renderGuideExplanation({id})",ctx),/независимая медицинская экспертиза ещё не проведена/);
+  assert.match(vm.runInContext("GUIDE_EXPLANATIONS[id].source",ctx),/^https:\/\/(www\.nhs\.uk|www\.cdc\.gov)\//);
+ }
 });
