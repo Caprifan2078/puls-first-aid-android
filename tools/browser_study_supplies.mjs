@@ -19,6 +19,6 @@ try{
  const backup=await page.locator("#supply-backup-text").inputValue();assert.equal(JSON.parse(backup).items[0].expiry,"2027-02-01");
  await page.locator("#supply-backup-text").fill("invalid");await page.locator('[data-supply-backup=import]').click();assert.equal(await page.locator(".supply-row").count(),1);
  await page.locator("#supply-backup-text").fill(backup);page.once("dialog",d=>d.accept());await page.locator('[data-supply-backup=import]').click();assert.equal(await page.locator(".supply-row").count(),1);
- await page.goto(url+"/index.html#/more");await page.locator(".study-section summary").click();await page.locator('[data-study-read=cpr]').check();await page.reload();await page.locator(".study-section summary").click();assert.equal(await page.locator('[data-study-read=cpr]').isChecked(),true);assert.equal(await page.locator(".study-row").count(),12);
+ await page.goto(url+"/index.html#/more");await page.locator(".study-section > summary").click();await page.locator(".study-checklist > summary").click();await page.locator('[data-study-read=cpr]').check();await page.reload();await page.locator(".study-section summary").click();assert.equal(await page.locator('[data-study-read=cpr]').isChecked(),true);assert.equal(await page.locator(".study-row").count(),12);
  assert.deepEqual(errors,[]);assert.deepEqual(external,[]);console.log("PASS: supply date edit, backup validation and restore, study persistence");
 }finally{await browser?.close();await new Promise(r=>server.close(r))}
