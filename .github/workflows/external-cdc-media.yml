@@ -1,0 +1,25 @@
+name: PULS external CDC media acquisition
+on:
+  pull_request:
+    branches: [qa/puls-bulk-guide-expansion-20261130]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  collect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          python3 -m unittest discover -s tools -p 'test_collect_external_cdc.py'
+          command -v ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ffmpeg)
+      - run: python3 tools/collect_external_cdc.py --out cdc-external-review
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: PULS-external-CDC-review
+          path: cdc-external-review/
+          if-no-files-found: error

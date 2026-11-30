@@ -1,0 +1,172 @@
+{
+  "policy": "Discovery queue only. PHIL public-domain statement must be checked live; no clinical approval. Video pages are downloadable educational references with item-specific rights pending; not procedure demonstrations.",
+  "photos": [
+    {
+      "id": 31570,
+      "target": "guide:tick",
+      "ru": "Захват клеща пинцетом",
+      "en": "Grasping a tick with tweezers",
+      "source": "https://wwwn.cdc.gov/phil/Details.aspx?pid=31570"
+    },
+    {
+      "id": 31571,
+      "target": "guide:tick",
+      "ru": "Извлечение клеща",
+      "en": "Removing a tick",
+      "source": "https://wwwn.cdc.gov/phil/Details.aspx?pid=31571"
+    },
+    {
+      "id": 28393,
+      "target": "guide:tick",
+      "ru": "Извлечение клеща с локтя",
+      "en": "Tick removal from elbow",
+      "source": "https://wwwn.cdc.gov/phil/Details.aspx?pid=28393"
+    },
+    {
+      "id": 28384,
+      "target": "guide:tick",
+      "ru": "Извлечение клеща за ухом",
+      "en": "Tick removal behind ear",
+      "source": "https://wwwn.cdc.gov/phil/Details.aspx?pid=28384"
+    },
+    {
+      "id": 31556,
+      "target": "guide:tick",
+      "ru": "Осмотр кожи",
+      "en": "Tick check",
+      "source": "https://wwwn.cdc.gov/phil/Details.aspx?pid=31556"
+    },
+    {
+      "id": 31557,
+      "target": "guide:tick",
+      "ru": "Осмотр кожи ноги",
+      "en": "Tick check on leg",
+      "source": "https://wwwn.cdc.gov/phil/Details.aspx?pid=31557"
+    },
+    {
+      "id": 26362,
+      "target": "guide:hand-foot-mouth",
+      "ru": "Изменение ногтя при заболевании",
+      "en": "Nail lesion in HFMD",
+      "source": "https://wwwn.cdc.gov/phil/Details.aspx?pid=26362"
+    },
+    {
+      "id": 13290,
+      "target": "guide:hand-foot-mouth",
+      "ru": "Клинический пример",
+      "en": "Clinical example",
+      "source": "https://wwwn.cdc.gov/phil/Details.aspx?pid=13290"
+    },
+    {
+      "id": 13291,
+      "target": "guide:hand-foot-mouth",
+      "ru": "Клинический пример",
+      "en": "Clinical example",
+      "source": "https://wwwn.cdc.gov/phil/Details.aspx?pid=13291"
+    },
+    {
+      "id": 4647,
+      "target": "guide:cellulitis",
+      "ru": "Пример воспаления кожи",
+      "en": "Clinical skin inflammation example",
+      "source": "https://wwwn.cdc.gov/phil/Details.aspx?pid=4647"
+    },
+    {
+      "id": 13704,
+      "target": "guide:diabetic-foot-wound",
+      "ru": "Осмотр стопы специалистом",
+      "en": "Clinical foot examination",
+      "source": "https://wwwn.cdc.gov/phil/Details.aspx?pid=13704"
+    },
+    {
+      "id": 13702,
+      "target": "guide:diabetic-foot-wound",
+      "ru": "Осмотр стопы",
+      "en": "Foot examination",
+      "source": "https://wwwn.cdc.gov/phil/Details.aspx?pid=13702"
+    },
+    {
+      "id": 13700,
+      "target": "guide:diabetic-foot-wound",
+      "ru": "Осмотр стопы",
+      "en": "Foot examination",
+      "source": "https://wwwn.cdc.gov/phil/Details.aspx?pid=13700"
+    },
+    {
+      "id": 13703,
+      "target": "guide:lowbloodsugar",
+      "ru": "Упаковка таблеток глюкозы",
+      "en": "Glucose tablet container",
+      "source": "https://wwwn.cdc.gov/phil/Details.aspx?pid=13703"
+    },
+    {
+      "id": 24408,
+      "target": "guide:shingles-eye",
+      "ru": "Высыпания на лбу, не диагностика глаза",
+      "en": "Forehead rash, not eye diagnosis",
+      "source": "https://wwwn.cdc.gov/phil/Details.aspx?pid=24408"
+    }
+  ],
+  "videos": [
+    {
+      "id": "naloxone-can-reverse-opioid-overdose",
+      "target": "guide:opioid-overdose",
+      "ru": "Информационный ролик о налоксоне",
+      "source": "https://www.cdc.gov/overdose-resources/files/naloxone-can-reverse-opioid-overdose.html"
+    },
+    {
+      "id": "naloxone-animated-ad",
+      "target": "guide:opioid-overdose",
+      "ru": "Анимация о налоксоне",
+      "source": "https://www.cdc.gov/overdose-resources/files/naloxone-animated-ad.html"
+    },
+    {
+      "id": "naloxone-video-psa-60-seconds",
+      "target": "guide:opioid-overdose",
+      "ru": "Информационный ролик CDC",
+      "source": "https://www.cdc.gov/overdose-resources/files/naloxone-video-psa-60-seconds.html"
+    }
+  ],
+  "sources": [
+    {
+      "name": "CDC PHIL",
+      "url": "https://wwwn.cdc.gov/phil/",
+      "policy": "item public domain only"
+    },
+    {
+      "name": "CDC B-roll",
+      "url": "https://www.cdc.gov/media/b-roll/",
+      "policy": "check individual item and third party restrictions"
+    },
+    {
+      "name": "NLM Open-i",
+      "url": "https://openi.nlm.nih.gov/",
+      "policy": "item license, consent and source verification"
+    },
+    {
+      "name": "DVIDS",
+      "url": "https://www.dvidshub.net/about/copyright",
+      "policy": "item public domain and download terms; no credential bypass"
+    },
+    {
+      "name": "OpenWHO",
+      "url": "https://openwho.org/faq",
+      "policy": "link only until redistribution license checked"
+    },
+    {
+      "name": "OpenStax",
+      "url": "https://openstax.org/books/anatomy-and-physiology/pages/preface",
+      "policy": "edition and figure specific license"
+    },
+    {
+      "name": "British Red Cross",
+      "url": "https://www.redcross.org.uk/first-aid/learn-first-aid/videos",
+      "policy": "link only until redistribution permission"
+    },
+    {
+      "name": "Global Health Media",
+      "url": "https://globalhealthmedia.org/",
+      "policy": "obtain redistribution permission"
+    }
+  ]
+}
