@@ -38,7 +38,8 @@ try{
  assert.equal(await page.locator(".action-emphasis").count(),1);
  await page.goto(base+"/index.html#/home");
  await page.locator(".home-study-link").click();
- await page.waitForSelector(".recall-section");
+ await page.waitForSelector(".memory-trainer");
+ assert.equal(await page.locator(".memory-manual").evaluate(e=>e.open),false);
  assert.equal(await page.locator(".study-section").evaluate(e=>e.open),true);
  assert.equal(await page.locator(".recall-item").count(),16);
  const card=page.locator("#memory-card");
