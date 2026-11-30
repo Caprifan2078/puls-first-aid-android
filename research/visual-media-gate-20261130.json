@@ -1,0 +1,77 @@
+{
+  "status": "visual_triage_only_no_independent_approval",
+  "reports": [
+    {
+      "report_sha256": "61a156efd423a2b1ec069ce40d0fc2069fc0da1672b273977d4b86cc3ca80c41",
+      "unique_files": 25,
+      "retain_for_review": [
+        "medicine:semaglutide",
+        "medicine:etodolac",
+        "medicine:ketorolac",
+        "medicine:zidovudine"
+      ]
+    },
+    {
+      "report_sha256": "d9b0ff3ccba8b7f59a90128f30669cf57a2f932aaf26a9afb323f27de234687a",
+      "unique_files": 23,
+      "retain_for_review": [
+        "medicine:bupropion",
+        "medicine:clindamycin",
+        "medicine:lurasidone"
+      ]
+    },
+    {
+      "report_sha256": "386bbab8eac1bb5600e71fd658f917d2174fe6ae7d60b6c6a730f96168e5887a",
+      "unique_files": 21,
+      "retain_for_review": [
+        "medicine:meloxicam",
+        "medicine:chloroquine",
+        "medicine:hydroxyzine"
+      ]
+    },
+    {
+      "report_sha256": "c067412841e1a913c8c4d0edf1fd2fa7984b160daf29c52ee1edeb14f2682f4c",
+      "unique_files": 23,
+      "retain_for_review": [
+        "medicine:daclatasvir",
+        "medicine:triamcinolone"
+      ]
+    },
+    {
+      "report_sha256": "af2b03d352f2b6862b2245ee71149d905dac86f0a85273e1334451e8a98151e4",
+      "unique_files": 25,
+      "retain_for_review": [
+        "medicine:amiodarone",
+        "medicine:moxifloxacin",
+        "medicine:chlorpromazine"
+      ]
+    },
+    {
+      "report_sha256": "ed4ac3b38ef3b9f814ad2d1616fa4970a1d94baf5895e52e6ce54245acec3f81",
+      "unique_files": 24,
+      "retain_for_review": [
+        "medicine:co-trimoxazole",
+        "medicine:ziprasidone",
+        "medicine:dantrolene"
+      ]
+    },
+    {
+      "report_sha256": "80ffcb038042b4328201db391cf1337122c5b92fcb7382725b301611ca0f9252",
+      "unique_files": 8,
+      "retain_for_review": [
+        "equipment:home:0",
+        "equipment:home:1",
+        "equipment:home:11",
+        "equipment:travel:13",
+        "equipment:outdoor:14",
+        "equipment:travel:3",
+        "equipment:outdoor:2"
+      ]
+    },
+    {
+      "report_sha256": "401995017452341d69f389002aba1a9565113ad02ca0eb85ba2e1f7434c653fd",
+      "unique_files": 1,
+      "retain_for_review": []
+    }
+  ]
+}
