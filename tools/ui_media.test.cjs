@@ -375,3 +375,34 @@ test('clean guide keeps only numbered steps and safety alerts ahead of media; op
  const blood=vm.runInContext('renderBleedingRecognition({id:"bleeding"})',ctx);
  assert.match(blood,/Артериальное/);assert.match(blood,/Венозное/);assert.match(blood,/ОПАСНО/);assert.match(blood,/Не трать время на определение сосуда по цвету крови/);
 });
+
+test('human factors emphasis preserves exact original phrases in both languages',()=>{
+ const pages=vm.runInNewContext(js.slice(js.indexOf("const PAGES="),js.indexOf("const NAV="))+"PAGES");
+ const ctx=vm.createContext({state:{lang:"ru"},esc:String});
+ vm.runInContext(js.slice(js.indexOf("const GUIDE_ACTION_EMPHASIS="),js.indexOf("function renderBleedingRecognition(")),ctx);
+ const entries=vm.runInContext("GUIDE_ACTION_EMPHASIS",ctx);
+ assert.equal(Object.keys(entries).length,16);
+ for(const [id,rows] of Object.entries(entries)){
+  const p=pages.find(x=>x.id===id);ctx.p=p;
+  for(const [i,r,e] of rows){ctx.i=i;
+   for(const [lang,part,step] of [["ru",r,p.stepsRu[i]],["en",e,p.stepsEn[i]]]){
+    ctx.state.lang=lang;ctx.step=step;
+    const out=vm.runInContext("renderActionText(p,i,step)",ctx);
+    assert.ok(out.includes(part));assert.equal(out.replace(/<[^>]*>/g,""),step);assert.equal((out.match(/<strong/g)||[]).length,1);
+   }
+  }
+ }
+ ctx.p={id:"unknown"};ctx.step="Routine text";ctx.i=0;assert.equal(vm.runInContext("renderActionText(p,i,step)",ctx),"Routine text");
+});
+test('recall practice remains separate from emergency pages with complete answers for 16 guides',()=>{
+ const cut=js.indexOf('window.addEventListener("hashchange",()=>route());');
+ const ctx=vm.createContext({localStorage:{getItem:()=>null,setItem:()=>{}},location:{hash:"#/more/study"},history:{state:null,replaceState(){}},window:{addEventListener(){}},document:{addEventListener(){},querySelector(){return null},querySelectorAll(){return []},body:{classList:{contains:()=>false}}}});
+ vm.runInContext(js.slice(0,cut),ctx);
+ for(const lang of ["ru","en"]){
+  ctx.lang=lang;vm.runInContext("state.lang=lang",ctx);
+  const html=vm.runInContext("renderRecall()",ctx);assert.equal((html.match(/class="recall-item"/g)||[]).length,16);assert.equal((html.match(/class="recall-answer"/g)||[]).length,16);assert.doesNotMatch(html,/<details class="recall-answer" open/);
+  const result=vm.runInContext('RECALL_IDS.every(id=>{const p=PAGES.find(x=>x.id===id);return !!p&&(state.lang==="ru"?p.stepsRu:p.stepsEn).every((step,i)=>renderRecall().includes(renderActionText(p,i,step)))})',ctx);assert.equal(result,true);
+  assert.doesNotMatch(vm.runInContext('renderTopic(PAGES.find(p=>p.id==="cpr"))',ctx),/recall-item/);
+ }
+ assert.deepEqual(Array.from(vm.runInContext("SOS_ORDER.slice(0,2)",ctx)),["cpr","unconscious"]);
+});
