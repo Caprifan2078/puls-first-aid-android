@@ -1,7 +1,7 @@
 name: PULS verify visual media triage
 on:
   pull_request:
-    branches: [qa/puls-integrate-filtered-media-20261130]
+    branches: [qa/puls-media-descriptions-20261130]
   workflow_dispatch:
 permissions:
   contents: read
