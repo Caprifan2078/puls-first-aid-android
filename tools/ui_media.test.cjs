@@ -362,3 +362,16 @@ test('guide media is after the complete step list and first video is not in coll
  const out=vm.runInContext('renderVisibleAidRows(rows.map(r=>({...r,author:"QA",license:"QA",ru:"QA",en:"QA",source:"https://example.invalid",license_url:"https://example.invalid"})))',ctx);
  assert.ok(out.indexOf("photo.jpg")<out.indexOf("video.mp4")&&out.indexOf("video.mp4")<out.indexOf('<details class="panel secondary aid-media"'));
 });
+
+test('clean guide keeps only numbered steps and safety alerts ahead of media; optional controls follow',()=>{
+ const body=js.slice(js.indexOf("function renderTopic(p){"),js.indexOf("function drawNav("));
+ assert.doesNotMatch(body,/renderStepCue\(|renderGuideVisual\(|loadReviewMedia\(/);
+ assert.ok(body.indexOf('class="step-list"')<body.indexOf('id="topic-media"'));
+ assert.ok(body.indexOf('id="topic-media"')<body.indexOf('class="guide-options"'));
+ assert.ok(body.indexOf('class="avoid"')<body.indexOf('id="topic-media"'));
+ const ctx=vm.createContext({state:{lang:"ru"}});
+ vm.runInContext(js.slice(js.indexOf("function renderBleedingRecognition("),js.indexOf("function renderTopic(p){")),ctx);
+ assert.equal(vm.runInContext('renderBleedingRecognition({id:"burn"})',ctx),"");
+ const blood=vm.runInContext('renderBleedingRecognition({id:"bleeding"})',ctx);
+ assert.match(blood,/Артериальное/);assert.match(blood,/Венозное/);assert.match(blood,/ОПАСНО/);assert.match(blood,/Не трать время на определение сосуда по цвету крови/);
+});
