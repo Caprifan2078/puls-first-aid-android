@@ -119,6 +119,24 @@ try{
  await recall.locator(".recall-answer > summary").click();
  assert.equal(await recall.locator(".recall-answer li").count(),3);
  await page.screenshot({path:"puls-human-study.png",fullPage:true,animations:"disabled"});
+ await page.goto(base+"/index.html#/topic/cpr");
+ assert.equal(await page.locator(".guide-options").evaluate(e=>e.open),false);
+ await page.locator(".guide-options > summary").click();
+ await page.locator(".guide-study-link").click();
+ await page.waitForSelector("#memory-card");
+ assert.equal(await page.locator(".study-section").evaluate(e=>e.open),true);
+ assert.equal(await page.evaluate(()=>memoryPractice),"cpr");
+ assert.equal(await card.locator(".memory-answer").count(),0);
+ await card.locator("[data-memory=reveal]").click();
+ await page.waitForFunction(()=>aidManifestState==="missing");
+ assert.match(await card.locator("#memory-media-status").innerText(),/недоступен/);
+ await page.evaluate(()=>{window.savedMemoryAnswer=document.querySelector(".memory-answer");refreshMemoryMedia()});
+ assert.ok(await page.evaluate(()=>window.savedMemoryAnswer===document.querySelector(".memory-answer")));
+ assert.equal(await page.evaluate(()=>localStorage.getItem("puls3.memoryReviewV1")),snapshot);
+ await page.goto(base+"/index.html#/more/study/unknown");
+ assert.equal(await page.locator(".study-section").evaluate(e=>e.open),false);
+ await page.goto(base+"/index.html#/sos");
+ assert.equal(await page.locator(".memory-trainer,.guide-study-link").count(),0);
  for(const width of [320,360,412]){
   await page.setViewportSize({width,height:740});
   for(const lang of ["ru","en"])for(const light of [false,true]){

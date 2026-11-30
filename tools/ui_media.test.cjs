@@ -469,3 +469,23 @@ test('memory topic lookup handles normalized titles and empty results',()=>{
  assert.equal(vm.runInContext('memoryFindTopics("","ru").length',ctx),2);
  assert.equal(vm.runInContext('memoryFindTopics("missing","en").length',ctx),0);
 });
+
+test('direct study link accepts only exact known topic ids',()=>{
+ const ctx=vm.createContext({PAGES:[{id:"cpr",stepsRu:["а"],stepsEn:["a"],avoidRu:"нет",avoidEn:"no"}],RECALL_IDS:["cpr"],store:{get:()=>({})}});
+ vm.runInContext(js.slice(js.indexOf("const MEMORY_DAY="),js.indexOf("function renderMemoryCard(){")),ctx);
+ assert.equal(vm.runInContext('memoryRouteTopic("#/more/study/cpr")',ctx),"cpr");
+ assert.equal(vm.runInContext('memoryRouteTopic("#/more/study/%63pr")',ctx),"cpr");
+ for(const bad of ["#/more/study/unknown","#/more/study/cpr/extra","#/more/study/%","#/topic/cpr","#/more/study"]){ctx.bad=bad;assert.equal(vm.runInContext("memoryRouteTopic(bad)",ctx),"")}
+ assert.equal(vm.runInContext('memoryIsStudyRoute("#/more/study")',ctx),true);
+ assert.equal(vm.runInContext('memoryIsStudyRoute("#/more/study/cpr")',ctx),true);
+ assert.equal(vm.runInContext('memoryIsStudyRoute("#/more/study/unknown")',ctx),false);
+});
+test('study media status distinguishes loading, absent manifest and no reviewed assets',()=>{
+ const ctx=vm.createContext({PAGES:[],RECALL_IDS:[],store:{get:()=>({})},state:{lang:"ru"}});
+ vm.runInContext(js.slice(js.indexOf("const MEMORY_DAY="),js.indexOf("function renderMemoryCard(){")),ctx);
+ assert.match(vm.runInContext('memoryMediaSummary([],"loading")',ctx),/Загрузка/);
+ assert.match(vm.runInContext('memoryMediaSummary([],"missing")',ctx),/недоступен/);
+ assert.match(vm.runInContext('memoryMediaSummary([],"ready")',ctx),/не добавлены/);
+ assert.match(vm.runInContext('memoryMediaSummary([{file:"a.jpg"},{file:"b.mp4"},{file:"c.jpg"}],"ready")',ctx),/Фото: 2.*Видео: 1/);
+ ctx.state.lang="en";assert.match(vm.runInContext('memoryMediaSummary([{file:"b.mp4"}],"ready")',ctx),/Photos: 0.*Videos: 1/);
+});
