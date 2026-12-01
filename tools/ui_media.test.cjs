@@ -521,3 +521,12 @@ test('study backup round trip, conservative merge, stale revisions and corrupt i
  assert.throws(()=>vm.runInContext('parseMemoryBackup(JSON.stringify({format:"puls-study",schema:1,rows:{a:{revision:memoryRevision(PAGES[0]),stage:6,due:1000}}}),1000)',ctx));
  assert.throws(()=>vm.runInContext('parseMemoryBackup(JSON.stringify({format:"puls-study",schema:1,rows:{a:{revision:memoryRevision(PAGES[0]),stage:0,due:1000+32*MEMORY_DAY}}}),1000)',ctx));
 });
+
+test('catalog media filter preserves default results, order, and exact media types',()=>{
+ const ctx=vm.createContext({topicAidRows:p=>p.media||[],aidManifestState:"ready"});
+ vm.runInContext(js.slice(js.indexOf("const CATALOG_MEDIA_FILTERS="),js.indexOf("function catalogMediaCard(")),ctx);
+ ctx.rows=[{id:"a",media:[{file:"a.jpg"}]},{id:"b",media:[{file:"b.mp4"}]},{id:"c",media:[{file:"c.jpg"},{file:"c.mp4"}]},{id:"d",media:[]}];
+ for(const [filter,expected] of [["all","abcd"],["photo","ac"],["video","bc"],["both","c"],["unknown","abcd"]]){ctx.filter=filter;assert.equal(vm.runInContext('catalogMediaRows(rows,filter).map(p=>p.id).join("")',ctx),expected)}
+ ctx.aidManifestState="missing";assert.equal(vm.runInContext('catalogMediaRows(rows,"both").length',ctx),4);
+ ctx.aidManifestState="loading";assert.equal(vm.runInContext('catalogMediaRows(rows,"photo").length',ctx),4);
+});
