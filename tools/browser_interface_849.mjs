@@ -1,0 +1,42 @@
+import {chromium} from "playwright";
+import assert from "node:assert/strict";
+import {createServer} from "node:http";
+import {readFile} from "node:fs/promises";
+const html=await readFile("app/src/main/assets/index.html");
+const server=createServer((req,res)=>{if(req.url.split("?")[0]==="/index.html"){res.writeHead(200,{"Content-Type":"text/html; charset=utf-8"});res.end(html)}else{res.writeHead(404);res.end()}});
+await new Promise(r=>server.listen(0,"127.0.0.1",r));let browser;
+try{
+ browser=await chromium.launch({headless:true,args:["--no-sandbox"]});
+ const base="http://127.0.0.1:"+server.address().port;let checked=0;
+ for(const [width,height] of [[320,568],[390,844],[720,480]])for(const lang of ["ru","en"])for(const light of [false,true]){
+  const context=await browser.newContext({viewport:{width,height},isMobile:true,hasTouch:true,reducedMotion:"reduce"});
+  await context.addInitScript(({lang,light})=>{localStorage.setItem("puls3.lang",JSON.stringify(lang));localStorage.setItem("puls3.light",JSON.stringify(light))},{lang,light});
+  const p=await context.newPage(),errors=[];p.on("pageerror",e=>errors.push(e.message));
+  for(const route of ["home","sos","catalog","kits/medicines","more","more/study"]){
+   await p.goto(base+"/index.html#/"+route);await p.waitForFunction(r=>renderedHash==="#/"+r,route);
+   assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),route+" overflow "+width);
+   if(route==="home")assert.equal(await p.locator("#home-browse .emergency-tile").count(),8);
+   if(route==="catalog"){
+    const chips=await p.locator(".chiprow").evaluate(e=>({visible:e.clientWidth,total:e.scrollWidth}));assert.ok(chips.total<=chips.visible+1,"category buttons must not require horizontal scrolling");
+   }
+   const search=p.locator(".clearable-search input").first();
+   if(await search.count()){
+    await search.fill("zznotfound123");
+    const clear=p.locator(".clearable-search .search-clear").first();
+    assert.ok(await clear.isVisible());
+    assert.ok((await clear.boundingBox()).width>=44);
+    await clear.click();assert.equal(await search.inputValue(),"");assert.equal(await clear.isVisible(),false);
+   }
+   if(route==="more"){
+    assert.ok(await p.locator(".settings-panel").evaluate(e=>e.open));
+    assert.equal(await p.locator(".settings-panel [role=switch]").count(),3);
+    assert.equal(await p.locator('[data-action="theme"]').getAttribute("aria-checked"),String(light));
+   }
+   if(route==="more/study"){assert.ok(await p.locator(".study-section").evaluate(e=>e.open));assert.equal(await p.locator(".settings-panel").evaluate(e=>e.open),false)}
+   if(width===390&&lang==="ru"&&!light)await p.screenshot({path:"puls-interface-"+route.replaceAll("/","-")+".png",animations:"disabled",fullPage:true});
+   checked++;
+  }
+  assert.deepEqual(errors,[]);await context.close();
+ }
+ console.log("PASS: "+checked+" interface screens, clear controls, wrapped categories, study hierarchy and settings states");
+}finally{await browser?.close();await new Promise(r=>server.close(r))}

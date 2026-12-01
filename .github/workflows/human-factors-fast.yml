@@ -26,9 +26,12 @@ jobs:
           npx playwright install chromium
           node tools/browser_human_factors.mjs
           node tools/browser_reading_search.mjs
+          node tools/browser_interface_849.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: PULS-human-factors-fast-screens
-          path: puls-human-*.png
+          path: |
+            puls-human-*.png
+            puls-interface-*.png
           if-no-files-found: warn
