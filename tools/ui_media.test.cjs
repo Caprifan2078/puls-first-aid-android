@@ -489,3 +489,23 @@ test('study media status distinguishes loading, absent manifest and no reviewed 
  assert.match(vm.runInContext('memoryMediaSummary([{file:"a.jpg"},{file:"b.mp4"},{file:"c.jpg"}],"ready")',ctx),/Фото: 2.*Видео: 1/);
  ctx.state.lang="en";assert.match(vm.runInContext('memoryMediaSummary([{file:"b.mp4"}],"ready")',ctx),/Photos: 0.*Videos: 1/);
 });
+
+test('bounded study sessions count saved self-ratings and stop at the target',()=>{
+ const ctx=vm.createContext({PAGES:[],RECALL_IDS:[],store:{get:()=>({})}});
+ vm.runInContext(js.slice(js.indexOf("const MEMORY_DAY="),js.indexOf("function renderMemoryCard(){")),ctx);
+ assert.equal(vm.runInContext('memoryStartSession(3)',ctx),false);
+ assert.equal(vm.runInContext('memoryStartSession(5)',ctx),true);
+ assert.equal(vm.runInContext('memoryRecordSession("invalid")',ctx),false);
+ assert.equal(vm.runInContext('memoryRecordSession("again");memoryRecordSession("partial");memoryRecordSession("remembered");memoryRecordSession("remembered");memorySessionDone()',ctx),false);
+ assert.equal(vm.runInContext('memoryRecordSession("again");memorySessionDone()',ctx),true);
+ assert.equal(vm.runInContext('memoryRecordSession("remembered")',ctx),false);
+ assert.equal(vm.runInContext('JSON.stringify(memorySession)',ctx),'{"target":5,"again":2,"partial":1,"remembered":2}');
+ assert.equal(vm.runInContext('memorySetScope("children");memorySession',ctx),null);
+});
+test('weak-topic filter includes only previously self-rated topics at stage zero',()=>{
+ const ctx=vm.createContext({PAGES:["a","b","c"].map(id=>({id,stepsRu:["а"],stepsEn:["a"],avoidRu:"нет",avoidEn:"no",category:"children"})),RECALL_IDS:[],store:{get:()=>({})}});
+ vm.runInContext(js.slice(js.indexOf("const MEMORY_DAY="),js.indexOf("function renderMemoryCard(){")),ctx);
+ assert.equal(vm.runInContext('memorySetScope("weak");memoryQueue(1000).length',ctx),0);
+ assert.equal(vm.runInContext('memoryRows.a=memoryNext(PAGES[0],"again",1000);memoryRows.b=memoryNext(PAGES[1],"remembered",1000);memoryStats(1000).total',ctx),1);
+ assert.equal(vm.runInContext('memoryQueue(601000).map(p=>p.id).join(",")',ctx),"a");
+});

@@ -133,6 +133,24 @@ try{
  await page.evaluate(()=>{window.savedMemoryAnswer=document.querySelector(".memory-answer");refreshMemoryMedia()});
  assert.ok(await page.evaluate(()=>window.savedMemoryAnswer===document.querySelector(".memory-answer")));
  assert.equal(await page.evaluate(()=>localStorage.getItem("puls3.memoryReviewV1")),snapshot);
+ await page.goto(base+"/index.html#/more/study");
+ await page.locator("#memory-scope").selectOption("all");
+ await page.locator(".memory-session-options > summary").click();
+ await page.locator("#memory-session-target").selectOption("5");
+ await page.locator("#memory-session-start").click();
+ for(let i=0;i<5;i++){
+  await card.locator("[data-memory=reveal]").click();
+  await card.locator("[data-memory="+(i===0?"again":"remembered")+"]").click();
+ }
+ assert.equal(await card.locator("#memory-session-complete").count(),1);
+ assert.equal(await card.locator("[data-memory=reveal]").count(),0);
+ assert.equal(await page.evaluate(()=>memorySession.again),1);
+ assert.equal(await page.evaluate(()=>memorySession.remembered),4);
+ await card.locator("[data-memory=session-continue]").click();
+ assert.equal(await card.locator("[data-memory=reveal]").count(),1);
+ await page.locator("#memory-scope").selectOption("weak");
+ assert.ok(await page.evaluate(()=>memoryStats().total>=1));
+ await page.locator("#memory-scope").selectOption("all");
  await page.goto(base+"/index.html#/more/study/unknown");
  assert.equal(await page.locator(".study-section").evaluate(e=>e.open),false);
  await page.goto(base+"/index.html#/sos");
