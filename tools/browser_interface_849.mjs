@@ -29,8 +29,13 @@ try{
    }
    if(route==="kits"){
     const before=await p.locator(".kit-readiness progress").getAttribute("value");
-    await p.locator("[data-kit=home]").click();
-    const item=p.locator("[data-check]").first();
+    const home=p.locator("[data-kit=home]");
+    // Home is expanded by default; only open it when necessary.
+    if(await home.getAttribute("aria-expanded")!=="true")await home.click();
+    assert.equal(await home.getAttribute("aria-expanded"),"true");
+    const item=p.locator('[data-check^="home:"]').first();
+    await item.waitFor({state:"visible"});
+    assert.equal(await item.isChecked(),false);
     await item.check();
     assert.equal(Number(await p.locator(".kit-readiness progress").getAttribute("value")),Number(before)+1);
     await item.uncheck();
