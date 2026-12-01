@@ -80,7 +80,7 @@ public final class MainActivity extends Activity {
         if (!isAppPage(url)) return START_URL;
         String hash = Uri.parse(url).getEncodedFragment();
         if (hash == null || hash.isEmpty()) return START_URL;
-        return hash.matches("/(?:home|sos|more|favorites|review|kits(?:/medicines)?|catalog(?:/[a-z0-9-]+)?|topic/[a-z0-9-]+)")
+        return AppRoute.isAllowed(hash)
                 ? START_URL + "#" + hash : START_URL;
     }
 

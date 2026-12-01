@@ -164,7 +164,7 @@ jobs:
           python3 -c 'import json;from pathlib import Path;p=Path("app/src/debug/assets/media/review/manifest.json");Path("puls-media-coverage.json").write_text(json.dumps(json.loads(p.read_text())["summary"],ensure_ascii=False,indent=2))'
       - uses: actions/upload-artifact@v4
         with:
-          name: PULS-8.46.0-Media-Coverage
+          name: PULS-8.47.0-Media-Coverage
           path: |
             puls-media-coverage.json
             puls-filtered-media-merge.json
@@ -206,7 +206,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: PULS-8.46.0-Clean-Guide-Screens
+          name: PULS-8.47.0-Clean-Guide-Screens
           path: |
             puls-*-clean.png
             puls-human-*.png
@@ -241,6 +241,15 @@ jobs:
             exact-media-coverage.json
             medical-media-review-queue.tsv
           if-no-files-found: error
+      - name: Measure actual packaged APK size
+        run: |
+          python3 -m unittest discover -s tools -p 'test_apk_size_inventory.py'
+          python3 tools/apk_size_inventory.py --apk app/build/outputs/apk/debug/app-debug.apk --out puls-apk-size.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PULS-APK-Size-Inventory
+          path: puls-apk-size.json
+          if-no-files-found: error
       - name: Verify APK exists
         run: |
           test -s app/build/outputs/apk/debug/app-debug.apk
@@ -269,7 +278,7 @@ jobs:
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: PULS-8.46.0-Originals-Preservation
+          name: PULS-8.47.0-Originals-Preservation
           path: puls-originals-preservation.json
           if-no-files-found: error
       - name: Verify signed Android package
@@ -371,7 +380,7 @@ jobs:
       - name: Publish API 30 and 35 installation-tested APK
         uses: actions/upload-artifact@v4
         with:
-          name: PULS-8.46.0-Expanded-Media-APK-Tested
+          name: PULS-8.47.0-Expanded-Media-APK-Tested
           path: apk/
           if-no-files-found: error
       - name: Publish Android 15 diagnostics

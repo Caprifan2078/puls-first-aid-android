@@ -13,6 +13,13 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 -m unittest discover -s tools -p 'test_exact_media_coverage.py'
+      - run: python3 -m unittest discover -s tools -p 'test_apk_size_inventory.py'
+      - name: Verify native local route restoration
+        run: |
+          TMP="$(mktemp -d)"
+          trap 'rm -rf "$TMP"' EXIT
+          javac -d "$TMP" app/src/main/java/com/puls/firstaid/rebuild/AppRoute.java tools/AppRouteTest.java
+          java -cp "$TMP" com.puls.firstaid.rebuild.AppRouteTest
       - run: node --test tools/ui_media.test.cjs
       - run: |
           npm install --no-save --ignore-scripts playwright@1.56.1
