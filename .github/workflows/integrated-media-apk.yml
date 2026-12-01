@@ -164,7 +164,7 @@ jobs:
           python3 -c 'import json;from pathlib import Path;p=Path("app/src/debug/assets/media/review/manifest.json");Path("puls-media-coverage.json").write_text(json.dumps(json.loads(p.read_text())["summary"],ensure_ascii=False,indent=2))'
       - uses: actions/upload-artifact@v4
         with:
-          name: PULS-8.44.0-Media-Coverage
+          name: PULS-8.45.0-Media-Coverage
           path: |
             puls-media-coverage.json
             puls-filtered-media-merge.json
@@ -206,7 +206,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: PULS-8.44.0-Clean-Guide-Screens
+          name: PULS-8.45.0-Clean-Guide-Screens
           path: |
             puls-*-clean.png
             puls-human-*.png
@@ -269,7 +269,7 @@ jobs:
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: PULS-8.44.0-Originals-Preservation
+          name: PULS-8.45.0-Originals-Preservation
           path: puls-originals-preservation.json
           if-no-files-found: error
       - name: Verify signed Android package
@@ -371,7 +371,7 @@ jobs:
       - name: Publish API 30 and 35 installation-tested APK
         uses: actions/upload-artifact@v4
         with:
-          name: PULS-8.44.0-Expanded-Media-APK-Tested
+          name: PULS-8.45.0-Expanded-Media-APK-Tested
           path: apk/
           if-no-files-found: error
       - name: Publish Android 15 diagnostics

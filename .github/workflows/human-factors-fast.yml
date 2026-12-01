@@ -12,6 +12,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - run: python3 -m unittest discover -s tools -p 'test_exact_media_coverage.py'
       - run: node --test tools/ui_media.test.cjs
       - run: |
           npm install --no-save --ignore-scripts playwright@1.56.1

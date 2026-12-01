@@ -21,6 +21,15 @@ def valid_aid_metadata(r):
         and isinstance(r.get("source"),str) and r["source"].startswith("https://commons.wikimedia.org/wiki/File:")
     )
 
+def valid_review_candidate(r):
+    return (
+        isinstance(r,dict)
+        and isinstance(r.get("file"),str) and re.fullmatch(r"[a-f0-9]{40}\.(jpg|mp4)",r["file"])
+        and r.get("clinical_approval") is False and r.get("rights_review")=="pending" and r.get("visual_review")=="pending"
+        and all(isinstance(r.get(k),str) for k in ("author","license","source"))
+        and r["source"].startswith("https://commons.wikimedia.org/wiki/File:")
+    )
+
 def review_queue(report):
     """Missing assets only. Topic candidates are not step evidence or approvals."""
     rows=[]
@@ -32,7 +41,10 @@ def review_queue(report):
             for step in g["steps"]:
                 if not step[field]:
                     rows.append({"priority":g["level"],"guide_id":ident,"guide":g["name"],"scope":"step","step":step["index"]+1,"step_text":step["text"],"format":kind,"topic_candidates":candidates})
-    priority={"critical":0,"urgent":1,"common":2}
+    for ident,m in report["medicines"].items():
+        if not m["approved_photo"]:
+            rows.append({"priority":"medicine","guide_id":ident,"guide":m["name"],"scope":"medicine","step":"","step_text":"","format":"photo","topic_candidates":m["candidate_photos"]})
+    priority={"critical":0,"urgent":1,"common":2,"medicine":3}
     return sorted(rows,key=lambda r:(priority.get(r["priority"],3),r["scope"]!="guide",r["topic_candidates"]==0,r["guide_id"],r["step"] or 0,r["format"]))
 
 def write_review_queue(report,path):
@@ -49,9 +61,17 @@ def audit(apk):
         names=z.namelist()
         if len(names)!=len(set(names)): raise ValueError("duplicate ZIP entries")
         names=set(names)
+        issues=[]
         def manifest(category, default):
             path="assets/media/"+category+"/manifest.json"
-            return json.loads(z.read(path)) if path in names else default
+            if path not in names:return default
+            try:
+                value=json.loads(z.read(path))
+                if type(value) is not type(default):raise ValueError("unexpected manifest shape")
+                return value
+            except (ValueError,UnicodeError,RuntimeError,zipfile.BadZipFile):
+                issues.append({"category":"manifest","group":category})
+                return default
         def physical(category, r, name):
             if not isinstance(name,str) or not re.fullmatch(r"[a-zA-Z0-9_-]+\.(jpg|mp4)",name): return False
             p="assets/media/"+category+"/"+name
@@ -62,11 +82,12 @@ def audit(apk):
         pages=array(html,"PAGES"); meds=array(html,"MEDICINES")
         guides={p["id"]:{"name":p["ru"],"level":p.get("level","common"),"photos":0,"videos":0,"candidate_photos":0,"candidate_videos":0,"steps":[{"index":i,"text":t,"photos":0,"videos":0} for i,t in enumerate(p["stepsRu"])]} for p in pages}
         medicines={m["id"]:{"name":m["ru"],"local_photo":False,"approved_photo":False,"candidate_photos":0} for m in meds}
-        issues=[]
         seen=set()
         for r in manifest("firstaid",[]):
+            if not isinstance(r,dict):
+                issues.append({"category":"firstaid","reason":"invalid row"});continue
             ident=r.get("topic"); name=r.get("file")
-            if ident not in guides or not physical("firstaid",r,name) or not valid_aid_metadata(r):
+            if not isinstance(ident,str) or ident not in guides or not physical("firstaid",r,name) or not valid_aid_metadata(r):
                 issues.append({"category":"firstaid","id":ident,"file":name});continue
             key=(ident,name)
             if key in seen: continue
@@ -86,18 +107,34 @@ def audit(apk):
             seen.add(key)
             guides[ident][field]+=1
         for r in manifest("medicines",[]):
+            if not isinstance(r,dict):
+                issues.append({"category":"medicines","reason":"invalid row"});continue
             ident=r.get("id")
-            if ident not in medicines or not physical("medicines",r,str(ident)+".jpg"):
+            if not isinstance(ident,str) or ident not in medicines or not physical("medicines",r,str(ident)+".jpg"):
                 issues.append({"category":"medicines","id":ident});continue
             medicines[ident]["local_photo"]=True
             medicines[ident]["approved_photo"]|=approved(r)
         seen=set()
-        for r in manifest("review",{}).get("review_only",[]):
-            name=r.get("file")
+        candidates=manifest("review",{}).get("review_only",[])
+        if not isinstance(candidates,list):
+            issues.append({"category":"manifest","group":"review","reason":"invalid candidate list"});candidates=[]
+        for r in candidates:
+            if not valid_review_candidate(r):
+                issues.append({"category":"review","reason":"invalid or nonpending candidate"});continue
+            name=r["file"]
             if not physical("review",r,name):
                 issues.append({"category":"review","file":name});continue
-            for label in r.get("labels",[]):
-                group=label.get("group"); ident=label.get("id","").partition(":")[2]
+            labels=r.get("labels",[])
+            if not isinstance(labels,list):
+                issues.append({"category":"review_label","file":name});continue
+            for label in labels:
+                if not isinstance(label,dict) or not isinstance(label.get("group"),str) or not isinstance(label.get("id"),str):
+                    issues.append({"category":"review_label","file":name});continue
+                group=label["group"];prefix,sep,ident=label["id"].partition(":")
+                if not sep or prefix!=group:
+                    issues.append({"category":"review_label","file":name});continue
+                # Match the runtime's explicit exclusion of this misleading recovery video.
+                if group=="guide" and ident=="unconscious" and name=="82689bebfa6a3c2fa9d6c7efbf78a5c542d60cb2.mp4":continue
                 key=(group,ident,name)
                 if key in seen:continue
                 seen.add(key)
@@ -115,6 +152,6 @@ def main():
     report=audit(a.apk);a.out.write_text(json.dumps(report,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
     if a.review_queue:write_review_queue(report,a.review_queue)
     print(json.dumps(report["summary"],ensure_ascii=False))
-    print("Missing guide/step media review tasks:",len(review_queue(report)))
+    print("Missing guide/step/medicine media review tasks:",len(review_queue(report)))
     if a.require_complete and not report["complete"]:raise SystemExit("Media coverage incomplete; do not publish as complete")
 if __name__=="__main__":main()
