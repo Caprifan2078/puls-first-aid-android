@@ -12,7 +12,7 @@ try{
   const context=await browser.newContext({viewport:{width,height},isMobile:true,hasTouch:true,reducedMotion:"reduce"});
   await context.addInitScript(({lang,light})=>{localStorage.setItem("puls3.lang",JSON.stringify(lang));localStorage.setItem("puls3.light",JSON.stringify(light))},{lang,light});
   const p=await context.newPage(),errors=[];p.on("pageerror",e=>errors.push(e.message));
-  for(const route of ["home","sos","catalog","kits/medicines","more","more/study"]){
+  for(const route of ["home","sos","catalog","kits","kits/medicines","more","more/study"]){
    await p.goto(base+"/index.html#/"+route);await p.waitForFunction(r=>renderedHash==="#/"+r,route);
    assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),route+" overflow "+width);
    if(route==="home")assert.equal(await p.locator("#home-browse .emergency-tile").count(),8);
@@ -26,6 +26,20 @@ try{
     assert.ok(await clear.isVisible());
     assert.ok((await clear.boundingBox()).width>=44);
     await clear.click();assert.equal(await search.inputValue(),"");assert.equal(await clear.isVisible(),false);
+   }
+   if(route==="kits"){
+    const before=await p.locator(".kit-readiness progress").getAttribute("value");
+    await p.locator("[data-kit=home]").click();
+    const item=p.locator("[data-check]").first();
+    await item.check();
+    assert.equal(Number(await p.locator(".kit-readiness progress").getAttribute("value")),Number(before)+1);
+    await item.uncheck();
+   }
+   if(route==="kits/medicines"){
+    await p.locator("#medicine-search").fill("paracetamol");
+    assert.ok(await p.locator("[data-med-id=paracetamol]").isVisible());
+    await p.locator("[data-med-id=paracetamol] .med-info summary").click();
+    assert.ok(await p.locator("[data-med-id=paracetamol] .med-info").evaluate(d=>d.open));
    }
    if(route==="more"){
     assert.ok(await p.locator(".settings-panel").evaluate(e=>e.open));

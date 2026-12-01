@@ -11,7 +11,8 @@ test('medicine library preserves expansion milestones',()=>{assert.ok(medicineCo
 test('inline script compiles',()=>assert.doesNotThrow(()=>new vm.Script(js)));
 test('medicine shelf is grouped, bilingual and has no empty image slots',()=>{
  const chunk=js.slice(js.indexOf('const MEDICINES='),js.indexOf('const KIT_GROUPS='));
- const ctx=vm.createContext({state:{lang:'ru'},esc:v=>String(v),norm:v=>String(v||"").toLowerCase()});
+ const ctx=vm.createContext({state:{lang:'ru'},esc:v=>String(v),norm:v=>String(v||"").toLowerCase(),t:key=>key});
+ vm.runInContext(js.slice(js.indexOf("function searchField("),js.indexOf("const search=()=>searchField")),ctx);
  vm.runInContext(chunk,ctx);
  const ru=vm.runInContext('renderMedicineShelf()',ctx);
  assert.equal((ru.match(/medicine-group/g)||[]).length,groupCount);
@@ -550,4 +551,20 @@ test('review thumbnail geometry accepts only bounded preview dimensions',()=>{
  assert.match(vm.runInContext("reviewCards(rows)",ctx),/width="640" height="480"/);
  vm.runInContext('reviewPreviewDimensions.set(rows[0].file,{width:99999,height:480})',ctx);
  assert.doesNotMatch(vm.runInContext("reviewCards(rows)",ctx),/width="99999"/);
+});
+
+test('kit readiness counts only explicitly checked checklist positions',()=>{
+ const ctx=vm.createContext({});
+ vm.runInContext(js.slice(js.indexOf("function kitReadinessTotals("),js.indexOf("function renderKitReadiness(")),ctx);
+ const r=JSON.parse(vm.runInContext('JSON.stringify(kitReadinessTotals([{id:"a",items:[1,2,3]},{id:"b",items:[1]}],{"a:0":true,"a:1":"true","b:0":true,"a:9":true}))',ctx));
+ assert.deepEqual(r,{total:4,done:2,missing:2});
+});
+test('medicine disclosure snapshot restores exact record and section only',()=>{
+ const make=(id,info,credit)=>({dataset:{medId:id},querySelectorAll:()=>[...(info.open?[{classList:{contains:()=>true}}]:[]),...(credit.open?[{classList:{contains:()=>false}}]:[])],querySelector:s=>s===".med-info"?info:credit});
+ const a={open:true},b={open:false},c={open:false},d={open:true};
+ const ctx=vm.createContext({root:{querySelectorAll:()=>[make("a",a,b),make("b",c,d)]}});
+ vm.runInContext(js.slice(js.indexOf("function medicineDisclosureSnapshot("),js.indexOf("function loadMedicineMedia(")),ctx);
+ vm.runInContext("var snapshot=medicineDisclosureSnapshot(root)",ctx);a.open=false;d.open=false;
+ vm.runInContext("restoreMedicineDisclosures(root,snapshot)",ctx);
+ assert.deepEqual([a.open,b.open,c.open,d.open],[true,false,false,true]);
 });
