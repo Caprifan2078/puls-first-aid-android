@@ -509,3 +509,15 @@ test('weak-topic filter includes only previously self-rated topics at stage zero
  assert.equal(vm.runInContext('memoryRows.a=memoryNext(PAGES[0],"again",1000);memoryRows.b=memoryNext(PAGES[1],"remembered",1000);memoryStats(1000).total',ctx),1);
  assert.equal(vm.runInContext('memoryQueue(601000).map(p=>p.id).join(",")',ctx),"a");
 });
+
+test('study backup round trip, conservative merge, stale revisions and corrupt input',()=>{
+ const ctx=vm.createContext({PAGES:["a","b","c"].map(id=>({id,stepsRu:["а"],stepsEn:["a"],avoidRu:"нет",avoidEn:"no"})),RECALL_IDS:[],store:{get:()=>({})}});
+ vm.runInContext(js.slice(js.indexOf("const MEMORY_DAY="),js.indexOf("function renderMemoryCard(){")),ctx);
+ assert.equal(vm.runInContext('memoryRows.a=memoryNext(PAGES[0],"remembered",1000);memoryRows.b=memoryNext(PAGES[1],"partial",1000);Object.keys(parseMemoryBackup(memoryBackup(memoryRows,1000),1000)).length',ctx),2);
+ assert.equal(vm.runInContext('memoryRows.c=memoryNext(PAGES[2],"again",1000);const imported={a:{revision:memoryRevision(PAGES[0]),stage:0,due:2000}};const combined=mergeMemoryBackup(memoryRows,imported,1000);combined.a.stage===0&&combined.a.due===2000&&!!combined.b&&!!combined.c',ctx),true);
+ assert.equal(vm.runInContext('JSON.stringify(mergeMemoryBackup(combined,imported,1000))===JSON.stringify(combined)',ctx),true);
+ for(const bad of ['','{','{"format":"puls-study","schema":2,"rows":{}}','{"format":"puls-study","schema":1,"rows":[]}','{"format":"puls-study","schema":1,"rows":{"unknown":{"revision":"x","stage":0,"due":1}}}']){ctx.bad=bad;assert.throws(()=>vm.runInContext('parseMemoryBackup(bad,1000)',ctx))}
+ assert.throws(()=>vm.runInContext('parseMemoryBackup(JSON.stringify({format:"puls-study",schema:1,rows:{a:{revision:"old",stage:0,due:1000}}}),1000)',ctx));
+ assert.throws(()=>vm.runInContext('parseMemoryBackup(JSON.stringify({format:"puls-study",schema:1,rows:{a:{revision:memoryRevision(PAGES[0]),stage:6,due:1000}}}),1000)',ctx));
+ assert.throws(()=>vm.runInContext('parseMemoryBackup(JSON.stringify({format:"puls-study",schema:1,rows:{a:{revision:memoryRevision(PAGES[0]),stage:0,due:1000+32*MEMORY_DAY}}}),1000)',ctx));
+});
