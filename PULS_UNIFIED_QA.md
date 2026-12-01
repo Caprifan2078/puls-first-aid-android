@@ -1,0 +1,3 @@
+# PULS 8.48 unified QA
+
+Cumulative source snapshot based on `10639c58c75362cf7759163f58c51da25b8015b6` (8.47). All checked 8.37–8.46 commits and the integrated media branch are ancestors. Git history preserved; no squash or force push. Main is unchanged. Includes 162 guides, study scheduler, ordering practice, feedback, sessions, backup, media catalog, strict coverage audit, native route restoration and APK size inventory. This iteration restores review gallery filters on back navigation and reserves preview image geometry. Debug QA only: no claim of complete media coverage or independent clinical approval. Current build/test results must be checked for this exact commit before distribution.

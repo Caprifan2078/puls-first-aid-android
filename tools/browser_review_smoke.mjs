@@ -55,6 +55,17 @@ try{
  assert.equal(await page.locator("#review-topic").inputValue(),"guide:cpr");
  await page.locator("#langbtn").click();
  assert.equal(await page.locator("#review-topic").inputValue(),"guide:cpr");
+ const guideLink=page.locator('.review-card a[href="#/topic/cpr"]').first();
+ if(await guideLink.count()){
+  const details=guideLink.locator("xpath=ancestor::details[1]");
+  if(!(await details.evaluate(d=>d.open)))await details.locator("summary").click();
+  const before=await page.evaluate(()=>reviewFilterSnapshot());
+  await guideLink.click();
+  await page.waitForSelector(".clean-guide");
+  await page.goBack();
+  await page.waitForSelector("#review-results");
+  assert.deepEqual(await page.evaluate(()=>reviewFilterSnapshot()),before);
+ }
  await page.locator("#review-topic").selectOption("");
  await page.locator("#review-group").selectOption("");
  await page.locator("#review-kind").selectOption("video");

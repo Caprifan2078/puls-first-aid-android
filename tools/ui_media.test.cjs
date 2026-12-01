@@ -530,3 +530,24 @@ test('catalog media filter preserves default results, order, and exact media typ
  ctx.aidManifestState="missing";assert.equal(vm.runInContext('catalogMediaRows(rows,"both").length',ctx),4);
  ctx.aidManifestState="loading";assert.equal(vm.runInContext('catalogMediaRows(rows,"photo").length',ctx),4);
 });
+
+test('review page restoration clamps offsets and normalizes equivalent queries',()=>{
+ const ctx=vm.createContext({state:{lang:"ru"},reviewOffset:0,esc:String});
+ vm.runInContext(js.slice(js.indexOf("function reviewCards(rows)"),js.indexOf("function updateReviewGallery(reset=true)")),ctx);
+ assert.equal(vm.runInContext('reviewPageOffset(25,99)',ctx),24);
+ assert.equal(vm.runInContext('reviewPageOffset(0,24)',ctx),0);
+ assert.equal(vm.runInContext('reviewPageOffset(25,-12)',ctx),0);
+ assert.equal(vm.runInContext('reviewPageOffset(25,13)',ctx),12);
+ assert.equal(vm.runInContext('reviewPageOffset(25,NaN)',ctx),0);
+ assert.equal(vm.runInContext('reviewRenderKey({q:"  ОЖЁГ   ТЕСТ ",kind:"photo",group:"guide",topic:"guide:burn"})===reviewRenderKey({q:"ожег тест",kind:"photo",group:"guide",topic:"guide:burn"})',ctx),true);
+});
+test('review thumbnail geometry accepts only bounded preview dimensions',()=>{
+ const ctx=vm.createContext({state:{lang:"ru"},reviewOffset:0,reviewPreviewFiles:new Set(["a".repeat(40)+".jpg"]),reviewPreviewDimensions:new Map(),esc:String});
+ vm.runInContext(js.slice(js.indexOf("function reviewCards(rows)"),js.indexOf("function updateReviewGallery(reset=true)")),ctx);
+ ctx.rows=[{file:"a".repeat(40)+".jpg",title:"QA"}];
+ assert.doesNotMatch(vm.runInContext("reviewCards(rows)",ctx),/width="640" height="480"/);
+ vm.runInContext('reviewPreviewDimensions.set(rows[0].file,{width:640,height:480})',ctx);
+ assert.match(vm.runInContext("reviewCards(rows)",ctx),/width="640" height="480"/);
+ vm.runInContext('reviewPreviewDimensions.set(rows[0].file,{width:99999,height:480})',ctx);
+ assert.doesNotMatch(vm.runInContext("reviewCards(rows)",ctx),/width="99999"/);
+});
