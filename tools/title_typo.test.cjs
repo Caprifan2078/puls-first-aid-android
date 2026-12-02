@@ -7,7 +7,7 @@ const html=fs.readFileSync(path.join(__dirname,"../app/src/main/assets/index.htm
 const policy=html.split("/* PULS_TITLE_TYPO_BEGIN */")[1].split("/* PULS_TITLE_TYPO_END */")[0];
 const {typo,score}=vm.runInNewContext(policy+";({typo:titleOneTypo,score:titleTypoScore})");
 test("Russian and English typo types",()=>{
- for(const [a,b] of [["инслуть","инсульт"],["ынсульт","инсульт"],["инсуль","инсульт"],["инсульлт","инсульт"],["tsroke","stroke"],["bleedign","bleeding"],["anaphlyaxis","anaphylaxis"]]){
+ for(const [a,b] of [["инслуьт","инсульт"],["ынсульт","инсульт"],["инсуль","инсульт"],["инсульлт","инсульт"],["tsroke","stroke"],["bleedign","bleeding"],["anaphlyaxis","anaphylaxis"]]){
   assert.equal(typo(a,b),true,a+" / "+b);
   assert.equal(typo(b,a),true,b+" / "+a);
  }
@@ -19,8 +19,8 @@ test("reject exact, short, mixed script, digits, phrases and multiple edits",()=
 });
 test("literal title token is not given a typo bonus",()=>{
  assert.equal(score("инсульт",["инсульт"]),0);
- assert.equal(score("инслуть",["инсульт"]),45);
- assert.equal(score("инслуть сейчас",["инсульт"]),0);
+ assert.equal(score("инслуьт",["инсульт"]),45);
+ assert.equal(score("инслуьт сейчас",["инсульт"]),0);
  assert.equal(score("цццццц",["инсульт"]),0);
 });
 function osa(a,b){
