@@ -66,6 +66,9 @@ public final class MainActivity extends Activity {
     private final Handler uiHandler = new Handler(Looper.getMainLooper());
     private JSONArray fallbackPages;
     private String fallbackTopic = "";
+    private String fallbackQuery = "";
+    private int fallbackPage;
+    private FallbackGuideIndex fallbackIndex;
 
     private void updateScreenAwake() {
         if (foreground && emergencyAwake) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -104,6 +107,8 @@ public final class MainActivity extends Activity {
             showNativeFallback();
         } else if (state != null && state.getBoolean("native_fallback")) {
             fallbackTopic = state.getString("fallback_topic", "");
+            fallbackQuery = state.getString("fallback_query", "");
+            fallbackPage = state.getInt("fallback_page", 0);
             showNativeFallback();
         } else startWeb(lastAppUrl);
     }
@@ -121,6 +126,8 @@ public final class MainActivity extends Activity {
         out.putBoolean("native_fallback", nativeFallback);
         out.putBoolean("fallback_en", fallbackEnglish);
         out.putString("fallback_topic", fallbackTopic);
+        out.putString("fallback_query", fallbackQuery);
+        out.putInt("fallback_page", fallbackPage);
         super.onSaveInstanceState(out);
     }
 
@@ -376,34 +383,50 @@ public final class MainActivity extends Activity {
             search.setSingleLine(true);
             search.setTextColor(0xFFF1F6F8);
             search.setHintTextColor(0xFFB7CDD4);
-            search.setHint(tr("Поиск по названию","Search by title"));
+            search.setHint(tr("Название или ключевые слова","Title or keywords"));
+            search.setText(fallbackQuery);
             box.addView(search,new LinearLayout.LayoutParams(-1,-2));
+            TextView results = nativeText(box,"",16);
+            LinearLayout pagination = new LinearLayout(this);
+            pagination.setOrientation(LinearLayout.HORIZONTAL);
+            box.addView(pagination,new LinearLayout.LayoutParams(-1,-2));
             LinearLayout list=new LinearLayout(this);
             list.setOrientation(LinearLayout.VERTICAL);
             box.addView(list,new LinearLayout.LayoutParams(-1,-2));
-            ArrayList<JSONObject> ordered=new ArrayList<>();
-            for (int pass=0;pass<2;pass++) for(int i=0;i<pages.length();i++){
-                JSONObject p=pages.optJSONObject(i);
-                if(p!=null && ("critical".equals(p.optString("level"))==(pass==0))) ordered.add(p);
-            }
-            Runnable refresh=()->{
-                list.removeAllViews();
-                String q=search.getText().toString().trim().toLowerCase(Locale.ROOT).replace('ё','е');
-                for(JSONObject p:ordered){
-                    String title=p.optString(tr("ru","en"));
-                    String hay=(p.optString("ru")+" "+p.optString("en")+" "+p.optString("aliases")).toLowerCase(Locale.ROOT).replace('ё','е');
-                    if(!hay.contains(q))continue;
-                    String id=p.optString("id");
-                    nativeButton(list,("critical".equals(p.optString("level"))?"SOS · ":"")+title,()->{fallbackTopic=id;renderNativeFallback();});
+            if(fallbackIndex==null){
+                ArrayList<FallbackGuideIndex.Entry> entries=new ArrayList<>();
+                for(int i=0;i<pages.length();i++){
+                    JSONObject p=pages.optJSONObject(i);
+                    if(p!=null)entries.add(new FallbackGuideIndex.Entry(p.optString("id"),p.optString("ru"),p.optString("en"),p.optString("aliases"),"critical".equals(p.optString("level"))));
                 }
-                if(list.getChildCount()==0) nativeText(list,tr("Нет совпадений","No matches"),18);
+                fallbackIndex=new FallbackGuideIndex(entries);
+            }
+            final Runnable[] refresh=new Runnable[1];
+            Button prev=nativeButton(pagination,tr("Назад","Previous"),()->{fallbackPage--;refresh[0].run();});
+            prev.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1f));
+            Button next=nativeButton(pagination,tr("Далее","Next"),()->{fallbackPage++;refresh[0].run();});
+            next.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1f));
+            refresh[0]=()->{
+                list.removeAllViews();
+                fallbackQuery=search.getText().toString();
+                java.util.List<FallbackGuideIndex.Entry> matches=fallbackIndex.find(fallbackQuery);
+                fallbackPage=FallbackGuideIndex.clampPage(fallbackPage,matches.size());
+                int total=FallbackGuideIndex.pageCount(matches.size());
+                results.setText(matches.isEmpty()?tr("Нет совпадений","No matches"):
+                        tr("Найдено: ","Found: ")+matches.size()+" · "+tr("Страница ","Page ")+(fallbackPage+1)+"/"+total);
+                pagination.setVisibility(total>1?View.VISIBLE:View.GONE);
+                prev.setEnabled(fallbackPage>0);
+                next.setEnabled(fallbackPage+1<total);
+                for(FallbackGuideIndex.Entry entry:FallbackGuideIndex.page(matches,fallbackPage)){
+                    nativeButton(list,(entry.critical?"SOS · ":"")+(fallbackEnglish?entry.en:entry.ru),()->{fallbackTopic=entry.id;renderNativeFallback();});
+                }
             };
             search.addTextChangedListener(new TextWatcher(){
                 public void beforeTextChanged(CharSequence s,int start,int count,int after){}
-                public void onTextChanged(CharSequence s,int start,int before,int count){refresh.run();}
+                public void onTextChanged(CharSequence s,int start,int before,int count){fallbackPage=0;refresh[0].run();}
                 public void afterTextChanged(Editable e){}
             });
-            refresh.run();
+            refresh[0].run();
         } catch (Exception ex) {
             Log.e("PULS_QA","Native guide fallback unavailable",ex);
             nativeText(box,tr("Не удалось прочитать локальный справочник. Используй телефон для вызова помощи.","Could not read the local guide. Use the phone to call for help."),20);
