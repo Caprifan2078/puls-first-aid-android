@@ -1,13 +1,14 @@
 name: PULS native recovery diagnostic
 on:
   pull_request:
-    branches: [qa/puls-human-factors-20261130, qa/puls-native-recovery-20261202, qa/puls-native-search-regression-20261202]
+    branches: [qa/puls-human-factors-20261130, qa/puls-native-recovery-20261202, qa/puls-native-search-regression-20261202, qa/puls-ci-repair-20261202]
     paths:
       - 'app/src/main/java/**'
       - 'app/build.gradle'
       - 'app/src/main/AndroidManifest.xml'
       - 'tools/*Test.java'
       - 'tools/*.test.cjs'
+      - 'tools/adb_ui_dump.sh'
       - 'app/src/main/assets/index.html'
       - '.github/workflows/native-fallback-smoke.yml'
   push:
@@ -112,9 +113,8 @@ jobs:
             adb shell am start -W -n com.puls.firstaid.rebuild.ui83/com.puls.firstaid.rebuild.MainActivity --ez puls_qa_hold_startup true
             for i in $(seq 1 15); do adb logcat -d -s PULS_QA:I -v brief > native-startup.txt; grep -q 'STARTUP_EMERGENCY_READY' native-startup.txt && break; sleep 1; done
             grep -q 'STARTUP_EMERGENCY_READY' native-startup.txt
-            adb shell uiautomator dump /sdcard/native-startup.xml
-            adb pull /sdcard/native-startup.xml native-startup.xml
             adb exec-out screencap -p > native-startup.png
+            bash tools/adb_ui_dump.sh native-startup.xml
             python3 - <<'PY'
             import re, subprocess, xml.etree.ElementTree as ET
             nodes=list(ET.parse('native-startup.xml').getroot().iter('node'))
@@ -134,8 +134,7 @@ jobs:
             for i in $(seq 1 30); do adb logcat -d -s PULS_QA:I AndroidRuntime:E -v brief > native-log.txt; grep -q 'NATIVE_GUIDE_READY:cpr:5' native-log.txt && break; sleep 1; done
             adb logcat -d -b crash > native-crash.txt
             adb exec-out screencap -p > native-screen.png
-            adb shell uiautomator dump /sdcard/native.xml || true
-            adb pull /sdcard/native.xml native-screen.xml || true
+            bash tools/adb_ui_dump.sh native-screen.xml
             cat native-log.txt
             cat native-crash.txt
             grep -q "NATIVE_DATABASE_READY:$(cat native-guide-count.txt)$" native-log.txt
@@ -145,15 +144,13 @@ jobs:
             grep -q 'Остановить озвучивание' native-screen.xml
             # The emergency dialer must remain reachable after scrolling a guide.
             adb shell input swipe 500 1700 500 500 450
-            adb shell uiautomator dump /sdcard/native-scrolled.xml
-            adb pull /sdcard/native-scrolled.xml native-scrolled.xml
+            bash tools/adb_ui_dump.sh native-scrolled.xml
             grep -q '112 · Открыть набор номера' native-scrolled.xml
             grep -q 'Остановить озвучивание' native-scrolled.xml
             # Locate any per-step narration control without assuming initial viewport height.
             found=0
             for i in $(seq 1 5); do
-              adb shell uiautomator dump /sdcard/native-speech.xml
-              adb pull /sdcard/native-speech.xml native-speech.xml
+              bash tools/adb_ui_dump.sh native-speech.xml
               if grep -Eq 'Озвучить шаг [0-9]+' native-speech.xml; then found=1; break; fi
               adb shell input swipe 500 1700 500 500 450
             done
