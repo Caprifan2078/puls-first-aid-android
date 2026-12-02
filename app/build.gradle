@@ -1,4 +1,5 @@
 plugins { id 'com.android.application' }
+def compactQa = providers.gradleProperty('pulsCompactQa').map { it == 'true' }.orElse(false).get()
 android {
     namespace 'com.puls.firstaid.rebuild'
     compileSdk 36
@@ -14,7 +15,19 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
     androidResources { noCompress += ['mp4'] }
-    buildTypes { release { minifyEnabled false } }
+    buildTypes {
+        debug {
+            if (compactQa) {
+                applicationIdSuffix '.compact'
+                versionNameSuffix '-compact'
+            }
+        }
+        release { minifyEnabled false }
+    }
+    // Keep main offline assets intact; exclude only the debug research library.
+    if (compactQa) {
+        sourceSets { debug { assets.setSrcDirs([]) } }
+    }
 }
 dependencies {
     implementation 'androidx.webkit:webkit:1.13.0'
