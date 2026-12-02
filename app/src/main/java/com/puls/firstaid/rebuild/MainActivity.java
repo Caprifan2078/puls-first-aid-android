@@ -207,7 +207,11 @@ public final class MainActivity extends Activity {
                     (view, message, origin, isMainFrame, reply) -> {
                         if (view != web || !isMainFrame || !isAppPage(view.getUrl())) return;
                         String data = message.getData();
-                        if ("on".equals(data) || "off".equals(data)) {
+                        if ("speech:stop".equals(data)) {
+                            stopGuideSpeech();
+                        } else if (data != null && data.startsWith("speech:")) {
+                            speakWebGuideStep(view, data);
+                        } else if ("on".equals(data) || "off".equals(data)) {
                             emergencyAwake = "on".equals(data);
                             updateScreenAwake();
                         } else if (data != null && data.startsWith("lang:")) {
@@ -236,7 +240,11 @@ public final class MainActivity extends Activity {
                 return new WebResourceResponse("text/plain", "UTF-8", 403, "Blocked", java.util.Collections.emptyMap(), new java.io.ByteArrayInputStream(new byte[0]));
             }
             @Override public void doUpdateVisitedHistory(WebView view, String url, boolean reload) {
-                if (view == web && isAppPage(url)) lastAppUrl = safeAppRoute(url);
+                if (view == web && isAppPage(url)) {
+                    String next = safeAppRoute(url);
+                    if (!next.equals(lastAppUrl)) stopGuideSpeech();
+                    lastAppUrl = next;
+                }
             }
             @Override public void onPageFinished(WebView view, String url) {
                 if (view == web && isAppPage(url)) checkUiReady(view, readyGeneration, 0);
@@ -246,6 +254,7 @@ public final class MainActivity extends Activity {
                 if (isAppPage(uri.toString())) return false;
                 try {
                     if (!request.isForMainFrame() || !request.hasGesture()) return true;
+                    stopGuideSpeech();
                     if ("tel".equalsIgnoreCase(uri.getScheme()) && uri.getSchemeSpecificPart().matches("\\+?[0-9]{2,7}")) {
                         startActivity(new Intent(Intent.ACTION_DIAL, uri));
                     } else if ("https".equalsIgnoreCase(uri.getScheme()) || "http".equalsIgnoreCase(uri.getScheme())) {
@@ -370,6 +379,7 @@ public final class MainActivity extends Activity {
     private void rememberFallbackLanguage(String language) {
         boolean english = "en".equals(language);
         if (english == fallbackEnglish) return;
+        stopGuideSpeech();
         fallbackEnglish = english;
         getSharedPreferences("puls_emergency", MODE_PRIVATE).edit().putString("lang", language).apply();
     }
@@ -400,12 +410,34 @@ public final class MainActivity extends Activity {
 
     private void stopGuideSpeech() { if (guideSpeech != null) guideSpeech.stop(); }
 
+    private void speakWebGuideStep(WebView view, String message) {
+        if (!foreground || nativeFallback || !uiReady || view != web || isFinishing() || isDestroyed()) return;
+        String route = Uri.parse(view.getUrl()).getEncodedFragment();
+        GuideSpeechCommand command = GuideSpeechCommand.parse(message, route, fallbackEnglish?"en":"ru");
+        if (command == null) return;
+        try {
+            JSONArray pages = localFallbackPages();
+            for (int i=0;i<pages.length();i++) {
+                JSONObject page=pages.optJSONObject(i);
+                if (page==null || !command.topic.equals(page.optString("id"))) continue;
+                JSONArray steps=page.optJSONArray("ru".equals(command.language)?"stepsRu":"stepsEn");
+                if (steps!=null && command.validIndex(steps.length())) speakGuideStep(steps.optString(command.index));
+                return;
+            }
+        } catch (Exception ex) {
+            Log.w("PULS_QA","Canonical speech step unavailable",ex);
+            notifySpeechUnavailable();
+        }
+    }
+
+    private void notifySpeechUnavailable() {
+        if (foreground && !isFinishing() && !isDestroyed())
+            Toast.makeText(this,tr("Офлайн-озвучивание недоступно. Проверь установленный голос Android; инструкция доступна текстом.","Offline speech unavailable. Check your installed Android voice; the guide remains available as text."),Toast.LENGTH_LONG).show();
+    }
+
     private void speakGuideStep(String text) {
-        if (!foreground || !nativeFallback || isFinishing() || isDestroyed()) return;
-        if (guideSpeech == null) guideSpeech = new OfflineGuideSpeech(this, () -> {
-            if (foreground && nativeFallback && !isFinishing() && !isDestroyed())
-                Toast.makeText(this,tr("Офлайн-озвучивание недоступно. Проверь установленный голос Android; инструкция доступна текстом.","Offline speech unavailable. Check your installed Android voice; the guide remains available as text."),Toast.LENGTH_LONG).show();
-        });
+        if (!foreground || isFinishing() || isDestroyed()) return;
+        if (guideSpeech == null) guideSpeech = new OfflineGuideSpeech(this, this::notifySpeechUnavailable);
         guideSpeech.play(text,fallbackEnglish?"en":"ru");
     }
 
@@ -649,6 +681,7 @@ public final class MainActivity extends Activity {
         }
     }
     @Override public void onBackPressed() {
+        stopGuideSpeech();
         if (nativeFallback && !fallbackTopic.isEmpty()) { fallbackTopic = ""; renderNativeFallback(); return; }
         if (nativeFallback && !fallbackQuery.isEmpty()) { fallbackQuery = ""; fallbackPage = 0; renderNativeFallback(); return; }
         if (web != null && web.canGoBack()) web.goBack(); else super.onBackPressed();
