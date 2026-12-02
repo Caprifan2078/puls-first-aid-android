@@ -29,7 +29,7 @@ test("render escapes saved text and uses explicit save and clear",()=>{
  assert.ok(html.includes("window.confirm("));
 });
 test("plan separate from study and general backup",()=>{
- assert.ok(html.includes('renderStudy()+(studying?"":renderFamilyPlan())'));
+ assert.ok(html.includes('renderStudy()+(studying?"":renderFamilyPlan()+renderEvacChecklist())'));
  const backup=html.split("function makeBackup(){")[1].split("function showBackup(){")[0];
  assert.ok(!backup.includes("familyPlanV1"));
  const sos=html.split("function renderSos(){")[1].split("\nfunction ")[0];
