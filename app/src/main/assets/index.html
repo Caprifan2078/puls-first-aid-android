@@ -836,7 +836,7 @@ function reviewCards(rows){
  const path="media/review/"+r.file;
  const dim=typeof reviewPreviewDimensions!=="undefined"&&reviewPreviewFiles.has(r.file)?reviewPreviewDimensions.get(r.file):null;
  const dimensions=dim&&Number.isInteger(dim.width)&&Number.isInteger(dim.height)&&dim.width>0&&dim.height>0&&dim.width<=640&&dim.height<=640?' width="'+dim.width+'" height="'+dim.height+'"':"";
- const media=r.file.endsWith(".mp4")?'<video controls playsinline preload="none" style="width:100%;max-height:280px" src="'+path+'"></video>':'<img loading="lazy" decoding="async"'+dimensions+' style="width:100%;height:auto;max-height:280px;object-fit:contain" src="'+(reviewPreviewFiles.has(r.file)?"media/review-previews/"+r.file:path)+'" data-review-photo="'+esc(r.file)+'" alt="'+esc(r.title)+'"><button type="button" class="mini" data-review-original="'+esc(r.file)+'" aria-pressed="false">'+(ru?"Открыть оригинал":"Open original")+'</button>';
+ const media=r.file.endsWith(".mp4")?'<video controls playsinline preload="none" style="width:100%;max-height:280px" src="'+path+'" aria-label="'+esc(r.title)+'"></video>':'<img loading="lazy" decoding="async"'+dimensions+' style="width:100%;height:auto;max-height:280px;object-fit:contain" src="'+(reviewPreviewFiles.has(r.file)?"media/review-previews/"+r.file:path)+'" data-review-photo="'+esc(r.file)+'" alt="'+esc(r.title)+'"><button type="button" class="mini" data-review-original="'+esc(r.file)+'" aria-pressed="false">'+(ru?"Открыть оригинал":"Open original")+'</button>';
  const labels=(r.labels||[]).map(x=>ru?x.ru:x.en).join(" · ");
  const context=(r.labels||[]).filter(x=>x&&typeof x.id==="string").map(x=>{
  const id=x.id.startsWith("guide:")?x.id.slice(6):"";
@@ -1293,7 +1293,18 @@ function showLocalMediaFailure(media){
  retry.addEventListener("click",()=>{const src=media.getAttribute("src");if(!src)return;panel.remove();media.hidden=false;if(action)action.hidden=false;media.removeAttribute("src");media.setAttribute("src",src);if(media.tagName==="VIDEO")media.load()},{once:true});
  panel.append(p,retry);const anchor=media.closest(".aid-photo-viewport")||media;anchor.after(panel);
 }
-document.addEventListener("error",ev=>{if(ev.target.matches?.(".medicine-row img"))ev.target.remove();if(ev.target.matches?.(".kit-photo img"))ev.target.closest(".kit-photo")?.remove();if(ev.target.matches?.(".aid-figure img,.aid-figure video"))showLocalMediaFailure(ev.target)},true);
+function handleReviewMediaError(media){
+ const file=media.dataset.reviewPhoto;
+ if(media.tagName==="IMG"&&/^[a-f0-9]{40}\.jpg$/.test(file||"")&&media.getAttribute("src")==="media/review-previews/"+file){
+  // A valid manifest cannot guarantee that the packaged thumbnail decodes.
+  // Use the original once and avoid requesting the broken preview again this session.
+  reviewPreviewFiles.delete(file);reviewPreviewDimensions.delete(file);
+  media.removeAttribute("width");media.removeAttribute("height");
+  media.setAttribute("src","media/review/"+file);return;
+ }
+ showLocalMediaFailure(media);
+}
+document.addEventListener("error",ev=>{if(ev.target.matches?.(".medicine-row img"))ev.target.remove();if(ev.target.matches?.(".kit-photo img"))ev.target.closest(".kit-photo")?.remove();if(ev.target.matches?.(".aid-figure img,.aid-figure video"))showLocalMediaFailure(ev.target);else if(ev.target.matches?.(".review-card img[data-review-photo],.review-card video"))handleReviewMediaError(ev.target)},true);
 document.addEventListener("click",ev=>{const b=ev.target.closest("[data-aid-zoom]");if(!b)return;const viewport=b.closest(".aid-figure")?.querySelector(".aid-photo-viewport");if(!viewport||viewport.querySelector("img")?.hidden)return;const zoom=viewport.dataset.zoom!=="true";viewport.dataset.zoom=String(zoom);b.setAttribute("aria-pressed",String(zoom));b.textContent=state.lang==="ru"?(zoom?"Обычный размер":"Увеличить фото"):(zoom?"Normal size":"Enlarge photo");if(!zoom){viewport.scrollLeft=0;viewport.scrollTop=0}});
 function pauseAidVideos(root=document){if(root)root.querySelectorAll(".aid-figure video,.review-card video").forEach(v=>v.pause())}
 document.addEventListener("toggle",ev=>{if(ev.target.matches?.(".aid-media,.step-extra-media,.study-section,.memory-manual")&&!ev.target.open)ev.target.querySelectorAll("video").forEach(v=>v.pause())},true);
