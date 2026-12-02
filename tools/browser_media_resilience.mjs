@@ -39,4 +39,62 @@ try{
  assert.ok(await page.locator(".avoid").isVisible());
  assert.deepEqual(errors,[]);
  console.log("Media error, retry, zoom, caption/credit and emergency UI checks passed",attempts);
+
+ // Real gallery route with valid metadata but a missing thumbnail and a failed original.
+ for(const lang of ["ru","en"]){
+  const ctx=await browser.newContext({viewport:{width:320,height:568},isMobile:true,hasTouch:true});
+  await ctx.addInitScript(lang=>localStorage.setItem("puls3.lang",JSON.stringify(lang)),lang);
+  const p=await ctx.newPage(),issues=[],requests={preview:0,original:0,video:0};
+  p.on("pageerror",e=>issues.push(e.message));
+  const photo="a".repeat(40)+".jpg",clip="b".repeat(40)+".mp4";
+  const common={author:"QA",license:"CC BY-SA 3.0",license_url:"https://creativecommons.org/licenses/by-sa/3.0/",source:"https://commons.wikimedia.org/wiki/File:QA.jpg",clinical_approval:false,rights_review:"pending",visual_review:"pending",modifications:"QA fixture",credit_line:"QA source credit",labels:[{id:"guide:cpr",group:"guide",ru:"Тест",en:"Test"}]};
+  const original={...common,file:photo,title:"QA photo",sha256:"c".repeat(64)};
+  const videoRow={...common,file:clip,title:"QA video",sha256:"d".repeat(64)};
+  const preview={...original,original_sha256:original.sha256,sha256:"e".repeat(64),bytes:1200,width:200,height:100};
+  await p.route("**/media/review/manifest.json",r=>r.fulfill({json:{schema:1,review_only:[original,videoRow]}}));
+  await p.route("**/media/review-previews/manifest.json",r=>r.fulfill({json:{schema:1,items:[preview]}}));
+  await p.route("**/media/review-previews/"+photo,r=>{requests.preview++;return r.fulfill({status:404,headers:{"Cache-Control":"no-store"},body:"missing thumbnail"})});
+  await p.route("**/media/review/"+photo,r=>{requests.original++;return requests.original===1?r.fulfill({status:404,headers:{"Cache-Control":"no-store"},body:"missing original"}):r.fulfill({status:200,headers:{"Cache-Control":"no-store"},contentType:"image/svg+xml",body:'<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180"><rect width="320" height="180" fill="gray"/></svg>'})});
+  await p.route("**/media/review/"+clip,r=>{requests.video++;return r.fulfill({status:404,body:"missing video"})});
+  await p.goto("http://127.0.0.1:"+server.address().port+"/index.html#/review");
+  const photoCard=p.locator(".review-card").filter({hasText:"QA photo"}),img=photoCard.locator("img");
+  await photoCard.scrollIntoViewIfNeeded();
+  await photoCard.locator(".media-recovery").waitFor({state:"visible"});
+  assert.equal(await img.getAttribute("src"),"media/review/"+photo);
+  assert.equal(await img.getAttribute("width"),null);
+  assert.equal(await img.getAttribute("height"),null);
+  assert.equal(requests.preview,1);
+  assert.equal(requests.original,1);
+  assert.equal(await p.evaluate(file=>reviewPreviewFiles.has(file)||reviewPreviewDimensions.has(file),photo),false);
+  assert.ok(await photoCard.locator("strong").isVisible());
+  assert.match(await photoCard.textContent(),/QA source credit/);
+  assert.ok(await img.isHidden());
+  assert.ok(await photoCard.locator("[data-review-original]").isHidden());
+  await img.evaluate(i=>i.dispatchEvent(new Event("error")));
+  assert.equal(await photoCard.locator(".media-recovery").count(),1);
+  await p.screenshot({path:"puls-media-gallery-error-"+lang+".png",animations:"disabled"});
+  await photoCard.locator(".media-recovery button").click();
+  await p.waitForFunction(()=>document.querySelector(".review-card img")?.naturalWidth===320);
+  assert.equal(await photoCard.locator(".media-recovery").count(),0);
+  assert.ok(await photoCard.locator("[data-review-original]").isVisible());
+  await photoCard.locator("[data-review-original]").click();
+  await photoCard.locator("[data-review-original]").click();
+  assert.equal(await img.getAttribute("src"),"media/review/"+photo);
+  assert.equal(requests.preview,1);
+  await p.locator("#review-kind").selectOption("video");
+  const videoCard=p.locator(".review-card").filter({hasText:"QA video"}),broken=videoCard.locator("video");
+  assert.equal(await broken.getAttribute("aria-label"),"QA video");
+  await broken.scrollIntoViewIfNeeded();
+  await broken.evaluate(v=>v.load());
+  await videoCard.locator(".media-recovery").waitFor({state:"visible"});
+  assert.ok(await broken.isHidden());
+  assert.ok(requests.video>=1);
+  await p.locator("#review-kind").selectOption("photo");
+  await p.waitForFunction(()=>document.querySelector(".review-card img")?.naturalWidth===320);
+  assert.equal(requests.preview,1,"failed preview must stay excluded after filtering");
+  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  assert.deepEqual(issues,[]);
+  console.log("PASS: real gallery missing thumbnail/original, retry, repeated error, video failure, no re-request",lang,requests);
+  await ctx.close();
+ }
 }finally{await browser?.close();await new Promise(r=>server.close(r))}
