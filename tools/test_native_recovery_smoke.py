@@ -2,7 +2,7 @@ import unittest
 import subprocess
 from unittest.mock import patch
 import xml.etree.ElementTree as ET
-from native_recovery_smoke import PACKAGE, app_nodes, bounds, button, require_button, guide_controls, DIAL, STOP, disable_network, verify_offline, no_default_network, app_crash_detected
+from native_recovery_smoke import PACKAGE, app_nodes, bounds, button, require_button, guide_controls, DIAL, STOP, disable_network, verify_offline, no_default_network, app_crash_detected, english_sos_visible
 
 
 def fixture(package=PACKAGE, labels=(), rect="[0,0][100,50]", enabled="true"):
@@ -45,6 +45,15 @@ class RecoveryHarnessTest(unittest.TestCase):
                        "Process: " + PACKAGE + ".other, PID: 123",
                        "Previous process name " + PACKAGE):
             self.assertFalse(app_crash_detected(output), output)
+
+    def test_english_sos_requires_independent_visible_markers(self):
+        labels = ("Emergency first aid", "Switch to Russian", "Call emergency")
+        self.assertTrue(english_sos_visible(app_nodes(fixture(labels=labels))))
+        for omitted in labels:
+            self.assertFalse(english_sos_visible(app_nodes(fixture(labels=tuple(x for x in labels if x != omitted)))))
+        self.assertFalse(english_sos_visible(app_nodes(fixture(labels=("Emergency help",)))))
+        self.assertFalse(english_sos_visible(app_nodes(fixture(package="com.android.settings", labels=labels))))
+        self.assertFalse(english_sos_visible(app_nodes(fixture(labels=labels, rect="[0,0][0,0]"))))
 
     def test_no_fake_bounds(self):
         self.assertIsNone(bounds(ET.Element("node", bounds="garbage")))
@@ -113,6 +122,38 @@ class OfflineSetupTest(unittest.TestCase):
         adb.side_effect = bad * 3
         with self.assertRaisesRegex(RuntimeError, "Offline state not confirmed"):
             verify_offline(attempts=3, delay=0)
+
+    @patch("native_recovery_smoke.Path.write_text")
+    @patch("native_recovery_smoke.time.sleep")
+    @patch("native_recovery_smoke.adb")
+    def test_airplane_wifi_disabled_state_three(self, adb, sleep, write):
+        good = self.good()
+        good[1] = self.response(stdout=b"3\n")
+        adb.side_effect = good * 2
+        verify_offline(attempts=2, delay=0)
+        self.assertEqual(adb.call_count, 6)
+
+    @patch("native_recovery_smoke.Path.write_text")
+    @patch("native_recovery_smoke.time.sleep")
+    @patch("native_recovery_smoke.adb")
+    def test_setup_repairs_airplane_wifi_override(self, adb, sleep, write):
+        bad = self.good()
+        bad[1] = self.response(stdout=b"2\n")
+        bad[2] = self.response(stdout=b"Active default network: 42\n")
+        adb.side_effect = [self.response()] * 3 + bad + [self.response()] * 2 + self.good() * 2
+        disable_network(attempts=3, delay=0)
+        self.assertEqual(adb.call_count, 14)
+
+    @patch("native_recovery_smoke.Path.write_text")
+    @patch("native_recovery_smoke.time.sleep")
+    @patch("native_recovery_smoke.adb")
+    def test_final_verification_never_repairs_wifi_override(self, adb, sleep, write):
+        bad = self.good()
+        bad[1] = self.response(stdout=b"2\n")
+        adb.side_effect = bad * 3
+        with self.assertRaisesRegex(RuntimeError, "Offline state not confirmed"):
+            verify_offline(attempts=3, delay=0)
+        self.assertEqual(adb.call_count, 9)
 
     @patch("native_recovery_smoke.Path.write_text")
     @patch("native_recovery_smoke.time.sleep")
