@@ -30,9 +30,13 @@ try{
  const context=await browser.newContext({viewport:{width:390,height:844},reducedMotion:"no-preference"});
  const page=await context.newPage();
  await page.goto(url+"/index.html#/more");
+ const settings=page.locator(".settings-panel");
+ if(!(await settings.evaluate(d=>d.open)))await settings.locator("summary").click();
  const motion=page.locator("#ui-motion");assert.ok(await motion.isChecked());await motion.uncheck();
  assert.ok(await page.locator("body").evaluate(e=>e.classList.contains("motion-off")));
- await page.reload();assert.equal(await page.locator("#ui-motion").isChecked(),false);
+ await page.reload();
+ if(!(await settings.evaluate(d=>d.open)))await settings.locator("summary").click();
+ assert.equal(await page.locator("#ui-motion").isChecked(),false);
  await page.locator("#ui-motion").check();
  await page.goto(url+"/index.html#/home");
  await page.waitForFunction(()=>document.body.classList.contains("nonurgent-ui"));

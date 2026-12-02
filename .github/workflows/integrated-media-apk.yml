@@ -2,7 +2,7 @@ name: PULS integrated offline media APK
 on:
   workflow_dispatch:
   pull_request:
-    branches: [qa/puls-inline-guide-media-fix-20261130]
+    branches: [qa/puls-clean-emergency-ui-20261130]
   push:
     branches: [qa/puls-integrated-media-20261127]
 concurrency:
@@ -17,6 +17,37 @@ jobs:
       actions: read
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - name: Install Android SDK
+        run: sdkmanager 'platforms;android-36' 'build-tools;35.0.0' 'platform-tools'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+      - name: Preflight Android compiler before preparing large media archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            log="$(mktemp)"
+            if gradle --no-daemon :app:compileDebugJavaWithJavac --stacktrace 2>&1 | tee "$log"; then
+              rm -f "$log"
+              exit 0
+            fi
+            if [[ "$attempt" -eq 3 ]] || ! grep -Eq 'Received status code 429|Too Many Requests' "$log"; then
+              rm -f "$log"
+              exit 1
+            fi
+            rm -f "$log"
+            echo "::warning::Dependency rate limit during preflight; retry $attempt"
+            sleep "$((attempt * 45))"
+          done
+          exit 1
       - name: Import full offline assets if uploaded
         shell: bash
         run: |
@@ -38,7 +69,7 @@ jobs:
             exit 1
           fi
       - name: Acquire QA medicine photographs (compact UI branch only)
-        if: (github.ref_name == 'qa/puls-integrated-media-20261127' || (github.head_ref == 'qa/puls-clean-emergency-ui-20261130' || github.ref_name == 'qa/puls-clean-emergency-ui-20261130'))
+        if: (github.ref_name == 'qa/puls-integrated-media-20261127' || (github.head_ref == 'qa/puls-human-factors-20261130' || github.ref_name == 'qa/puls-human-factors-20261130'))
         run: |
           if ! command -v ffmpeg >/dev/null; then
             sudo apt-get update -qq
@@ -51,24 +82,12 @@ jobs:
           node --test tools/ui_media.test.cjs
           python3 tools/audit_media_rights.py --mode qa
       - name: Publish medicine photo QA report
-        if: always() && (github.ref_name == 'qa/puls-integrated-media-20261127' || (github.head_ref == 'qa/puls-clean-emergency-ui-20261130' || github.ref_name == 'qa/puls-clean-emergency-ui-20261130'))
+        if: always() && (github.ref_name == 'qa/puls-integrated-media-20261127' || (github.head_ref == 'qa/puls-human-factors-20261130' || github.ref_name == 'qa/puls-human-factors-20261130'))
         uses: actions/upload-artifact@v4
         with:
           name: PULS-Medicine-Photo-QA-Report
           path: medicine-photo-qa-report.json
           if-no-files-found: warn
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-      - uses: android-actions/setup-android@v3
-        with:
-          packages: platform-tools
-      - name: Install Android SDK
-        run: sdkmanager 'platforms;android-36' 'build-tools;35.0.0' 'platform-tools'
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.13'
       - name: Validate WebView JavaScript syntax and offline assets
         run: |
           python3 - <<'PY'
@@ -83,7 +102,7 @@ jobs:
           PY
           node --check webview_app_check.js
       - name: Test local video byte ranges on JVM
-        if: (github.ref_name == 'qa/puls-integrated-media-20261127' || (github.head_ref == 'qa/puls-clean-emergency-ui-20261130' || github.ref_name == 'qa/puls-clean-emergency-ui-20261130'))
+        if: (github.ref_name == 'qa/puls-integrated-media-20261127' || (github.head_ref == 'qa/puls-human-factors-20261130' || github.ref_name == 'qa/puls-human-factors-20261130'))
         run: |
           TMP="$(mktemp -d)"
           trap 'rm -rf "$TMP"' EXIT
@@ -164,7 +183,7 @@ jobs:
           python3 -c 'import json;from pathlib import Path;p=Path("app/src/debug/assets/media/review/manifest.json");Path("puls-media-coverage.json").write_text(json.dumps(json.loads(p.read_text())["summary"],ensure_ascii=False,indent=2))'
       - uses: actions/upload-artifact@v4
         with:
-          name: PULS-8.35.0-Media-Coverage
+          name: PULS-8.50.0-Media-Coverage
           path: |
             puls-media-coverage.json
             puls-filtered-media-merge.json
@@ -199,32 +218,65 @@ jobs:
           node tools/browser_layout_polish.mjs
           node tools/browser_universal_motion.mjs
           node tools/browser_reading_search.mjs
+          node tools/browser_interface_849.mjs
           node tools/browser_media_resilience.mjs
+          node tools/browser_human_factors.mjs
           node tools/browser_recovery_guide_inline.mjs
       - name: Archive clean guide screenshots
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: PULS-8.35.0-Clean-Guide-Screens
-          path: puls-*-clean.png
+          name: PULS-8.50.0-Clean-Guide-Screens
+          path: |
+            puls-*-clean.png
+            puls-human-*.png
+            puls-interface-*.png
           if-no-files-found: warn
       - name: Compile real debug APK
-        run: gradle --no-daemon :app:assembleDebug --stacktrace
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            log="$(mktemp)"
+            if gradle --no-daemon :app:assembleDebug --stacktrace 2>&1 | tee "$log"; then
+              rm -f "$log"
+              exit 0
+            fi
+            if [[ "$attempt" -eq 3 ]] || ! grep -Eq 'Received status code 429|Too Many Requests' "$log"; then
+              rm -f "$log"
+              exit 1
+            fi
+            rm -f "$log"
+            echo "::warning::Dependency server rate limited the build; bounded retry $attempt"
+            sleep "$((attempt * 25))"
+          done
+          exit 1
       - name: Audit per-guide, per-step and medicine coverage in newly built APK
         run: |
           python3 -m unittest discover -s tools -p 'test_exact_media_coverage.py'
-          python3 tools/exact_media_coverage.py --apk app/build/outputs/apk/debug/app-debug.apk --out exact-media-coverage.json
+          python3 tools/exact_media_coverage.py --apk app/build/outputs/apk/debug/app-debug.apk --out exact-media-coverage.json --review-queue medical-media-review-queue.tsv
       - uses: actions/upload-artifact@v4
         with:
           name: PULS-exact-media-coverage-current
-          path: exact-media-coverage.json
+          path: |
+            exact-media-coverage.json
+            medical-media-review-queue.tsv
+          if-no-files-found: error
+      - name: Measure actual packaged APK size
+        run: |
+          python3 -m unittest discover -s tools -p 'test_apk_size_inventory.py'
+          python3 tools/apk_size_inventory.py --apk app/build/outputs/apk/debug/app-debug.apk --out puls-apk-size.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PULS-APK-Size-Inventory
+          path: puls-apk-size.json
           if-no-files-found: error
       - name: Verify APK exists
         run: |
           test -s app/build/outputs/apk/debug/app-debug.apk
           sha256sum app/build/outputs/apk/debug/app-debug.apk
       - name: Verify packaged media licenses and checksums
-        if: (github.ref_name == 'qa/puls-integrated-media-20261127' || (github.head_ref == 'qa/puls-clean-emergency-ui-20261130' || github.ref_name == 'qa/puls-clean-emergency-ui-20261130'))
+        if: (github.ref_name == 'qa/puls-integrated-media-20261127' || (github.head_ref == 'qa/puls-human-factors-20261130' || github.ref_name == 'qa/puls-human-factors-20261130'))
         run: python3 tools/audit_media_rights.py --mode qa --apk app/build/outputs/apk/debug/app-debug.apk --review-root app/src/debug/assets/media/review
       - uses: actions/download-artifact@v4
         with:
@@ -244,11 +296,15 @@ jobs:
           Path("puls-originals-preservation.json").write_text(json.dumps(report,indent=2))
           print(report)
           assert report["passed"]
+          assert len(new)>=1242, "expanded offline archive regression"
+          Path("puls-current-inventory-lock.json").write_text(json.dumps({"schema":1,"review_only":True,"files":new},ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: PULS-8.35.0-Originals-Preservation
-          path: puls-originals-preservation.json
+          name: PULS-8.50.0-Originals-Preservation
+          path: |
+            puls-originals-preservation.json
+            puls-current-inventory-lock.json
           if-no-files-found: error
       - name: Verify signed Android package
         run: |
@@ -268,7 +324,7 @@ jobs:
           if [ -e /dev/kvm ]; then sudo chmod a+rw /dev/kvm; else echo 'KVM unavailable; using explicit software fallback'; fi
       - name: Install and open in Android emulator
         id: emulator
-        if: github.event_name == 'workflow_dispatch' || (github.ref_name == 'qa/puls-integrated-media-20261127' || (github.head_ref == 'qa/puls-clean-emergency-ui-20261130' || github.ref_name == 'qa/puls-clean-emergency-ui-20261130'))
+        if: github.event_name == 'workflow_dispatch' || (github.ref_name == 'qa/puls-integrated-media-20261127' || (github.head_ref == 'qa/puls-human-factors-20261130' || github.ref_name == 'qa/puls-human-factors-20261130'))
         timeout-minutes: 25
         env:
           ANDROID_I_WANT_MY_TCG: 'yes'
@@ -306,8 +362,8 @@ jobs:
           if-no-files-found: ignore
 
   modern-android:
-    name: Android 15 installation and edge-to-edge smoke
-    if: github.event_name == 'workflow_dispatch' || github.ref_name == 'qa/puls-integrated-media-20261127' || (github.head_ref == 'qa/puls-clean-emergency-ui-20261130' || github.ref_name == 'qa/puls-clean-emergency-ui-20261130')
+    name: Android 15 offline installation and edge-to-edge smoke
+    if: github.event_name == 'workflow_dispatch' || github.ref_name == 'qa/puls-integrated-media-20261127' || (github.head_ref == 'qa/puls-human-factors-20261130' || github.ref_name == 'qa/puls-human-factors-20261130')
     needs: android
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -338,6 +394,9 @@ jobs:
           script: |
             set -e
             adb logcat -c
+            # Simulate unavailable mobile data and Wi-Fi before opening the full offline app.
+            adb shell svc wifi disable
+            adb shell svc data disable
             adb install -r apk/app-debug.apk
             adb shell am start -W -n com.puls.firstaid.rebuild.ui83/com.puls.firstaid.rebuild.MainActivity
             for i in $(seq 1 45); do adb logcat -d -s PULS_QA:I -v brief > puls-api35-launch.txt; grep -q "UI_READY:true" puls-api35-launch.txt && break; sleep 2; done
@@ -345,11 +404,28 @@ jobs:
             adb shell pidof com.puls.firstaid.rebuild.ui83
             adb exec-out screencap -p > puls-api35-home.png
             adb logcat -d -s AndroidRuntime:E chromium:E PULS_QA:I -v brief > puls-api35-runtime.txt
+            # Native fallback is deliberately tested without WebView and without data connectivity.
+            adb shell am force-stop com.puls.firstaid.rebuild.ui83
+            adb logcat -c
+            adb shell am start -W -n com.puls.firstaid.rebuild.ui83/com.puls.firstaid.rebuild.MainActivity --ez puls_qa_native_fallback true
+            for i in $(seq 1 30); do adb logcat -d -s PULS_QA:I -v brief > puls-api35-native-fallback.txt; grep -q "NATIVE_GUIDE_READY:cpr:5" puls-api35-native-fallback.txt && break; sleep 1; done
+            grep -q "NATIVE_FALLBACK" puls-api35-native-fallback.txt
+            grep -q "NATIVE_GUIDE_READY:cpr:5" puls-api35-native-fallback.txt
+            adb shell uiautomator dump /sdcard/puls-native.xml
+            adb pull /sdcard/puls-native.xml puls-api35-native.xml
+            grep -q "112" puls-api35-native.xml
+            grep -q "Резервный режим" puls-api35-native.xml
+            adb exec-out screencap -p > puls-api35-native.png
+            adb shell am force-stop com.puls.firstaid.rebuild.ui83
+            adb logcat -c
+            adb shell am start -W -n com.puls.firstaid.rebuild.ui83/com.puls.firstaid.rebuild.MainActivity
+            for i in $(seq 1 45); do adb logcat -d -s PULS_QA:I -v brief > puls-api35-restart.txt; grep -q "UI_READY:true" puls-api35-restart.txt && break; sleep 2; done
+            grep -q "UI_READY:true" puls-api35-restart.txt
             (cd apk && sha256sum app-debug.apk > apk.sha256)
       - name: Publish API 30 and 35 installation-tested APK
         uses: actions/upload-artifact@v4
         with:
-          name: PULS-8.35.0-Expanded-Media-APK-Tested
+          name: PULS-8.50.0-Expanded-Media-APK-Tested
           path: apk/
           if-no-files-found: error
       - name: Publish Android 15 diagnostics
@@ -359,3 +435,4 @@ jobs:
           name: PULS-Android-API35-Diagnostics
           path: puls-api35-*
           if-no-files-found: warn
+

@@ -11,7 +11,8 @@ test('medicine library preserves expansion milestones',()=>{assert.ok(medicineCo
 test('inline script compiles',()=>assert.doesNotThrow(()=>new vm.Script(js)));
 test('medicine shelf is grouped, bilingual and has no empty image slots',()=>{
  const chunk=js.slice(js.indexOf('const MEDICINES='),js.indexOf('const KIT_GROUPS='));
- const ctx=vm.createContext({state:{lang:'ru'},esc:v=>String(v),norm:v=>String(v||"").toLowerCase()});
+ const ctx=vm.createContext({state:{lang:'ru'},esc:v=>String(v),norm:v=>String(v||"").toLowerCase(),t:key=>key});
+ vm.runInContext(js.slice(js.indexOf("function searchField("),js.indexOf("const search=()=>searchField")),ctx);
  vm.runInContext(chunk,ctx);
  const ru=vm.runInContext('renderMedicineShelf()',ctx);
  assert.equal((ru.match(/medicine-group/g)||[]).length,groupCount);
@@ -264,10 +265,10 @@ test('QA review filters exact instruction ids without exposing candidates in gui
  ctx.rows=[{file:"a.jpg",labels:[{id:"guide:cpr",group:"guide"}]},{file:"b.jpg",labels:[{id:"guide:child-cpr",group:"guide"}]}];
  assert.equal(vm.runInContext('reviewMedia=rows;reviewRows("","","guide","guide:cpr").length',ctx),1);
  assert.equal(vm.runInContext('reviewRows("","","guide","guide:stroke").length',ctx),0);
- assert.match(vm.runInContext("reviewTopicOptions()",ctx),/Инсульт · нет кандидатов/);
+ assert.match(vm.runInContext("reviewTopicOptions()",ctx),/Инсульт · нет материалов/);
 });
 
- test('review results expose separate photo and video counts and a clear empty state',()=>{const ctx=vm.createContext({state:{lang:"ru"},reviewOffset:0,esc:String});vm.runInContext(js.slice(js.indexOf("function reviewCards(rows)"),js.indexOf("function updateReviewGallery(reset=true)")),ctx);assert.match(vm.runInContext('reviewResultCount([{file:"x.jpg"},{file:"y.mp4"}])',ctx),/1 фото · 1 видео/);assert.match(vm.runInContext('reviewCards([])',ctx),/кандидатов нет/);});
+ test('review results expose separate photo and video counts and a clear empty state',()=>{const ctx=vm.createContext({state:{lang:"ru"},reviewOffset:0,esc:String});vm.runInContext(js.slice(js.indexOf("function reviewCards(rows)"),js.indexOf("function updateReviewGallery(reset=true)")),ctx);assert.match(vm.runInContext('reviewResultCount([{file:"x.jpg"},{file:"y.mp4"}])',ctx),/1 фото · 1 видео/);assert.match(vm.runInContext('reviewCards([])',ctx),/Материалов по этим фильтрам нет/);});
 
 test('elapsed timers use elapsed time, stop, reset and reject unsupported topics',()=>{
  const ctx=vm.createContext({});vm.runInContext(js.slice(js.indexOf("const FOCUS_TOPICS="),js.indexOf("function renderTopic(p){")),ctx);
@@ -374,4 +375,225 @@ test('clean guide keeps only numbered steps and safety alerts ahead of media; op
  assert.equal(vm.runInContext('renderBleedingRecognition({id:"burn"})',ctx),"");
  const blood=vm.runInContext('renderBleedingRecognition({id:"bleeding"})',ctx);
  assert.match(blood,/Артериальное/);assert.match(blood,/Венозное/);assert.match(blood,/ОПАСНО/);assert.match(blood,/Не трать время на определение сосуда по цвету крови/);
+});
+
+test('human factors emphasis preserves exact original phrases in both languages',()=>{
+ const pages=vm.runInNewContext(js.slice(js.indexOf("const PAGES="),js.indexOf("const NAV="))+"PAGES");
+ const ctx=vm.createContext({state:{lang:"ru"},esc:String});
+ vm.runInContext(js.slice(js.indexOf("const GUIDE_ACTION_EMPHASIS="),js.indexOf("function renderBleedingRecognition(")),ctx);
+ const entries=vm.runInContext("GUIDE_ACTION_EMPHASIS",ctx);
+ assert.equal(Object.keys(entries).length,16);
+ for(const [id,rows] of Object.entries(entries)){
+  const p=pages.find(x=>x.id===id);ctx.p=p;
+  for(const [i,r,e] of rows){ctx.i=i;
+   for(const [lang,part,step] of [["ru",r,p.stepsRu[i]],["en",e,p.stepsEn[i]]]){
+    ctx.state.lang=lang;ctx.step=step;
+    const out=vm.runInContext("renderActionText(p,i,step)",ctx);
+    assert.ok(out.includes(part));assert.equal(out.replace(/<[^>]*>/g,""),step);assert.equal((out.match(/<strong/g)||[]).length,1);
+   }
+  }
+ }
+ ctx.p={id:"unknown"};ctx.step="Routine text";ctx.i=0;assert.equal(vm.runInContext("renderActionText(p,i,step)",ctx),"Routine text");
+});
+test('recall practice remains separate from emergency pages with complete answers for 16 guides',()=>{
+ const cut=js.indexOf('window.addEventListener("hashchange",()=>route());');
+ const ctx=vm.createContext({localStorage:{getItem:()=>null,setItem:()=>{}},location:{hash:"#/more/study"},history:{state:null,replaceState(){}},window:{addEventListener(){}},document:{addEventListener(){},querySelector(){return null},querySelectorAll(){return []},body:{classList:{contains:()=>false}}}});
+ vm.runInContext(js.slice(0,cut),ctx);
+ for(const lang of ["ru","en"]){
+  ctx.lang=lang;vm.runInContext("state.lang=lang",ctx);
+  const html=vm.runInContext("renderRecall()",ctx);assert.equal((html.match(/class="recall-item"/g)||[]).length,16);assert.equal((html.match(/class="recall-answer"/g)||[]).length,16);assert.doesNotMatch(html,/<details class="recall-answer" open/);
+  const result=vm.runInContext('RECALL_IDS.every(id=>{const p=PAGES.find(x=>x.id===id);return !!p&&(state.lang==="ru"?p.stepsRu:p.stepsEn).every((step,i)=>renderRecall().includes(renderActionText(p,i,step)))})',ctx);assert.equal(result,true);
+  assert.doesNotMatch(vm.runInContext('renderTopic(PAGES.find(p=>p.id==="cpr"))',ctx),/recall-item/);
+ }
+ assert.deepEqual(Array.from(vm.runInContext("SOS_ORDER.slice(0,2)",ctx)),["cpr","unconscious"]);
+});
+
+test('adaptive memory scheduling uses exact guide revisions, validates local rows and prioritizes due reviews',()=>{
+ const ctx=vm.createContext({PAGES:[{id:"a",stepsRu:["а"],stepsEn:["a"],avoidRu:"нет",avoidEn:"no",level:"critical"},{id:"b",stepsRu:["б"],stepsEn:["b"],avoidRu:"нет",avoidEn:"no"}],RECALL_IDS:["a","b"],store:{get:()=>({})}});
+ vm.runInContext(js.slice(js.indexOf("const MEMORY_DAY="),js.indexOf("function renderMemoryCard(){")),ctx);
+ assert.equal(vm.runInContext('memoryQueue(1000)[0].id',ctx),"a");
+ assert.equal(vm.runInContext('memoryNext(PAGES[0],"again",1000).due',ctx),601000);
+ assert.equal(vm.runInContext('memoryNext(PAGES[0],"partial",1000).due',ctx),86401000);
+ assert.equal(vm.runInContext('memoryNext(PAGES[0],"remembered",1000).stage',ctx),1);
+ assert.equal(vm.runInContext('memoryRows.a=memoryNext(PAGES[0],"remembered",1000);memoryQueue(1001)[0].id',ctx),"b");
+ assert.equal(vm.runInContext('memoryNext(PAGES[0],"remembered",1000).due',ctx),259201000);
+ assert.equal(vm.runInContext('memoryQueue(86401000)[0].id',ctx),"a");
+ assert.equal(vm.runInContext('Object.keys(cleanMemory({a:{revision:"wrong",stage:1,due:123}},1000)).length',ctx),0);
+ assert.equal(vm.runInContext('Object.keys(cleanMemory({a:{revision:memoryRevision(PAGES[0]),stage:99,due:123}},1000)).length',ctx),0);
+ assert.equal(vm.runInContext('Object.keys(cleanMemory({a:{revision:memoryRevision(PAGES[0]),stage:1,due:1000+32*MEMORY_DAY}},1000)).length',ctx),0);
+ assert.equal(vm.runInContext('PAGES[0].stepsRu=["changed"];Object.keys(cleanMemory(memoryRows,1000)).length',ctx),0);
+});
+
+test('memory categories partition progress and free practice does not change the scheduled queue',()=>{
+ const ctx=vm.createContext({PAGES:[{id:"a",category:"children",level:"critical",stepsRu:["а"],stepsEn:["a"],avoidRu:"нет",avoidEn:"no"},{id:"b",category:"injuries",level:"urgent",stepsRu:["б"],stepsEn:["b"],avoidRu:"нет",avoidEn:"no"}],RECALL_IDS:["a","b"],store:{get:()=>({})}});
+ vm.runInContext(js.slice(js.indexOf("const MEMORY_DAY="),js.indexOf("function renderMemoryCard(){")),ctx);
+ assert.equal(vm.runInContext('memoryStats(1000).fresh',ctx),2);
+ assert.equal(vm.runInContext('memorySetScope("children");memoryQueue(1000).length',ctx),1);
+ assert.equal(vm.runInContext('memoryPracticeTopic("b");memoryPick().id',ctx),"b");
+ assert.equal(vm.runInContext('memoryQueue(1000)[0].id',ctx),"a");
+ assert.equal(vm.runInContext('Object.keys(memoryRows).length',ctx),0);
+ assert.equal(vm.runInContext('memorySetScope("invalid")',ctx),false);
+ assert.equal(vm.runInContext('memorySetScope("all");memoryPractice',ctx),"");
+ assert.equal(vm.runInContext('memoryRows.a=memoryNext(PAGES[0],"remembered",1000);memoryStats(1001).waiting',ctx),1);
+ assert.equal(vm.runInContext('memoryStats(86401000).due',ctx),1);
+});
+
+test('sequence exercise uses distinct exact guide steps and a nontrivial permutation',()=>{
+ const ctx=vm.createContext({PAGES:[],RECALL_IDS:[],store:{get:()=>({})}});
+ vm.runInContext(js.slice(js.indexOf("const MEMORY_DAY="),js.indexOf("function renderMemoryCard(){")),ctx);
+ ctx.p={id:"test",stepsRu:["один","два","три"],stepsEn:["one","two","three"]};
+ assert.equal(vm.runInContext('memoryOrderEligible(p)',ctx),true);
+ assert.equal(vm.runInContext('memoryOrderEligible({stepsRu:["a","a"],stepsEn:["a","b"]})',ctx),false);
+ assert.equal(vm.runInContext('memoryOrderEligible({stepsRu:["a","b"],stepsEn:["a"]})',ctx),false);
+ assert.equal(vm.runInContext('memoryShuffle(3,()=>0.999).join(",")',ctx),"1,2,0");
+ assert.equal(vm.runInContext('memoryShuffle(5,()=>0).slice().sort((a,b)=>a-b).join(",")',ctx),"0,1,2,3,4");
+ assert.equal(vm.runInContext('memoryOrderResult([0,2,1],3)',ctx),1);
+ assert.equal(vm.runInContext('memoryOrderResult([0,1,2],3)',ctx),3);
+ assert.equal(vm.runInContext('memoryOrderResult([0,0,2],3)',ctx),null);
+ assert.equal(vm.runInContext('memoryOrderResult([0,1],3)',ctx),null);
+});
+
+test('sequence feedback maps reference steps to chosen positions and rejects malformed answers',()=>{
+ const ctx=vm.createContext({PAGES:[],RECALL_IDS:[],store:{get:()=>({})}});
+ vm.runInContext(js.slice(js.indexOf("const MEMORY_DAY="),js.indexOf("function renderMemoryCard(){")),ctx);
+ assert.equal(vm.runInContext('JSON.stringify(memoryOrderFeedback([1,0,2],3))',ctx),'[{"expected":0,"chosen":1,"matches":false},{"expected":1,"chosen":0,"matches":false},{"expected":2,"chosen":2,"matches":true}]');
+ assert.equal(vm.runInContext('memoryOrderFeedback([0,1,2],3).every(x=>x.matches)',ctx),true);
+ assert.equal(vm.runInContext('memoryOrderFeedback([0,0,2],3)',ctx),null);
+ assert.equal(vm.runInContext('memoryOrderFeedback([0,1],3)',ctx),null);
+});
+test('memory topic lookup handles normalized titles and empty results',()=>{
+ const ctx=vm.createContext({PAGES:[{id:"a",ru:"Ожог",en:"Burn",stepsRu:["а"],stepsEn:["a"],avoidRu:"нет",avoidEn:"no"},{id:"b",ru:"Ребёнок",en:"Child",stepsRu:["б"],stepsEn:["b"],avoidRu:"нет",avoidEn:"no"}],RECALL_IDS:[],store:{get:()=>({})}});
+ vm.runInContext(js.slice(js.indexOf("const MEMORY_DAY="),js.indexOf("function renderMemoryCard(){")),ctx);
+ assert.equal(vm.runInContext('memoryFindTopics("ребенок","ru")[0].id',ctx),"b");
+ assert.equal(vm.runInContext('memoryFindTopics(" BURN ","en")[0].id',ctx),"a");
+ assert.equal(vm.runInContext('memoryFindTopics("burn","ru").length',ctx),0);
+ assert.equal(vm.runInContext('memoryFindTopics("","ru").length',ctx),2);
+ assert.equal(vm.runInContext('memoryFindTopics("missing","en").length',ctx),0);
+});
+
+test('direct study link accepts only exact known topic ids',()=>{
+ const ctx=vm.createContext({PAGES:[{id:"cpr",stepsRu:["а"],stepsEn:["a"],avoidRu:"нет",avoidEn:"no"}],RECALL_IDS:["cpr"],store:{get:()=>({})}});
+ vm.runInContext(js.slice(js.indexOf("const MEMORY_DAY="),js.indexOf("function renderMemoryCard(){")),ctx);
+ assert.equal(vm.runInContext('memoryRouteTopic("#/more/study/cpr")',ctx),"cpr");
+ assert.equal(vm.runInContext('memoryRouteTopic("#/more/study/%63pr")',ctx),"cpr");
+ for(const bad of ["#/more/study/unknown","#/more/study/cpr/extra","#/more/study/%","#/topic/cpr","#/more/study"]){ctx.bad=bad;assert.equal(vm.runInContext("memoryRouteTopic(bad)",ctx),"")}
+ assert.equal(vm.runInContext('memoryIsStudyRoute("#/more/study")',ctx),true);
+ assert.equal(vm.runInContext('memoryIsStudyRoute("#/more/study/cpr")',ctx),true);
+ assert.equal(vm.runInContext('memoryIsStudyRoute("#/more/study/unknown")',ctx),false);
+});
+test('study media status distinguishes loading, absent manifest and no reviewed assets',()=>{
+ const ctx=vm.createContext({PAGES:[],RECALL_IDS:[],store:{get:()=>({})},state:{lang:"ru"}});
+ vm.runInContext(js.slice(js.indexOf("const MEMORY_DAY="),js.indexOf("function renderMemoryCard(){")),ctx);
+ assert.match(vm.runInContext('memoryMediaSummary([],"loading")',ctx),/Загрузка/);
+ assert.match(vm.runInContext('memoryMediaSummary([],"missing")',ctx),/недоступен/);
+ assert.match(vm.runInContext('memoryMediaSummary([],"ready")',ctx),/не добавлены/);
+ assert.match(vm.runInContext('memoryMediaSummary([{file:"a.jpg"},{file:"b.mp4"},{file:"c.jpg"}],"ready")',ctx),/Фото: 2.*Видео: 1/);
+ ctx.state.lang="en";assert.match(vm.runInContext('memoryMediaSummary([{file:"b.mp4"}],"ready")',ctx),/Photos: 0.*Videos: 1/);
+});
+
+test('bounded study sessions count saved self-ratings and stop at the target',()=>{
+ const ctx=vm.createContext({PAGES:[],RECALL_IDS:[],store:{get:()=>({})}});
+ vm.runInContext(js.slice(js.indexOf("const MEMORY_DAY="),js.indexOf("function renderMemoryCard(){")),ctx);
+ assert.equal(vm.runInContext('memoryStartSession(3)',ctx),false);
+ assert.equal(vm.runInContext('memoryStartSession(5)',ctx),true);
+ assert.equal(vm.runInContext('memoryRecordSession("invalid")',ctx),false);
+ assert.equal(vm.runInContext('memoryRecordSession("again");memoryRecordSession("partial");memoryRecordSession("remembered");memoryRecordSession("remembered");memorySessionDone()',ctx),false);
+ assert.equal(vm.runInContext('memoryRecordSession("again");memorySessionDone()',ctx),true);
+ assert.equal(vm.runInContext('memoryRecordSession("remembered")',ctx),false);
+ assert.equal(vm.runInContext('JSON.stringify(memorySession)',ctx),'{"target":5,"again":2,"partial":1,"remembered":2}');
+ assert.equal(vm.runInContext('memorySetScope("children");memorySession',ctx),null);
+});
+test('weak-topic filter includes only previously self-rated topics at stage zero',()=>{
+ const ctx=vm.createContext({PAGES:["a","b","c"].map(id=>({id,stepsRu:["а"],stepsEn:["a"],avoidRu:"нет",avoidEn:"no",category:"children"})),RECALL_IDS:[],store:{get:()=>({})}});
+ vm.runInContext(js.slice(js.indexOf("const MEMORY_DAY="),js.indexOf("function renderMemoryCard(){")),ctx);
+ assert.equal(vm.runInContext('memorySetScope("weak");memoryQueue(1000).length',ctx),0);
+ assert.equal(vm.runInContext('memoryRows.a=memoryNext(PAGES[0],"again",1000);memoryRows.b=memoryNext(PAGES[1],"remembered",1000);memoryStats(1000).total',ctx),1);
+ assert.equal(vm.runInContext('memoryQueue(601000).map(p=>p.id).join(",")',ctx),"a");
+});
+
+test('study backup round trip, conservative merge, stale revisions and corrupt input',()=>{
+ const ctx=vm.createContext({PAGES:["a","b","c"].map(id=>({id,stepsRu:["а"],stepsEn:["a"],avoidRu:"нет",avoidEn:"no"})),RECALL_IDS:[],store:{get:()=>({})}});
+ vm.runInContext(js.slice(js.indexOf("const MEMORY_DAY="),js.indexOf("function renderMemoryCard(){")),ctx);
+ assert.equal(vm.runInContext('memoryRows.a=memoryNext(PAGES[0],"remembered",1000);memoryRows.b=memoryNext(PAGES[1],"partial",1000);Object.keys(parseMemoryBackup(memoryBackup(memoryRows,1000),1000)).length',ctx),2);
+ assert.equal(vm.runInContext('memoryRows.c=memoryNext(PAGES[2],"again",1000);const imported={a:{revision:memoryRevision(PAGES[0]),stage:0,due:2000}};const combined=mergeMemoryBackup(memoryRows,imported,1000);combined.a.stage===0&&combined.a.due===2000&&!!combined.b&&!!combined.c',ctx),true);
+ assert.equal(vm.runInContext('JSON.stringify(mergeMemoryBackup(combined,imported,1000))===JSON.stringify(combined)',ctx),true);
+ for(const bad of ['','{','{"format":"puls-study","schema":2,"rows":{}}','{"format":"puls-study","schema":1,"rows":[]}','{"format":"puls-study","schema":1,"rows":{"unknown":{"revision":"x","stage":0,"due":1}}}']){ctx.bad=bad;assert.throws(()=>vm.runInContext('parseMemoryBackup(bad,1000)',ctx))}
+ assert.throws(()=>vm.runInContext('parseMemoryBackup(JSON.stringify({format:"puls-study",schema:1,rows:{a:{revision:"old",stage:0,due:1000}}}),1000)',ctx));
+ assert.throws(()=>vm.runInContext('parseMemoryBackup(JSON.stringify({format:"puls-study",schema:1,rows:{a:{revision:memoryRevision(PAGES[0]),stage:6,due:1000}}}),1000)',ctx));
+ assert.throws(()=>vm.runInContext('parseMemoryBackup(JSON.stringify({format:"puls-study",schema:1,rows:{a:{revision:memoryRevision(PAGES[0]),stage:0,due:1000+32*MEMORY_DAY}}}),1000)',ctx));
+});
+
+test('catalog media filter preserves default results, order, and exact media types',()=>{
+ const ctx=vm.createContext({topicAidRows:p=>p.media||[],aidManifestState:"ready"});
+ vm.runInContext(js.slice(js.indexOf("const CATALOG_MEDIA_FILTERS="),js.indexOf("function catalogMediaCard(")),ctx);
+ ctx.rows=[{id:"a",media:[{file:"a.jpg"}]},{id:"b",media:[{file:"b.mp4"}]},{id:"c",media:[{file:"c.jpg"},{file:"c.mp4"}]},{id:"d",media:[]}];
+ for(const [filter,expected] of [["all","abcd"],["photo","ac"],["video","bc"],["both","c"],["unknown","abcd"]]){ctx.filter=filter;assert.equal(vm.runInContext('catalogMediaRows(rows,filter).map(p=>p.id).join("")',ctx),expected)}
+ ctx.aidManifestState="missing";assert.equal(vm.runInContext('catalogMediaRows(rows,"both").length',ctx),4);
+ ctx.aidManifestState="loading";assert.equal(vm.runInContext('catalogMediaRows(rows,"photo").length',ctx),4);
+});
+
+test('review page restoration clamps offsets and normalizes equivalent queries',()=>{
+ const ctx=vm.createContext({state:{lang:"ru"},reviewOffset:0,esc:String});
+ vm.runInContext(js.slice(js.indexOf("function reviewCards(rows)"),js.indexOf("function updateReviewGallery(reset=true)")),ctx);
+ assert.equal(vm.runInContext('reviewPageOffset(25,99)',ctx),24);
+ assert.equal(vm.runInContext('reviewPageOffset(0,24)',ctx),0);
+ assert.equal(vm.runInContext('reviewPageOffset(25,-12)',ctx),0);
+ assert.equal(vm.runInContext('reviewPageOffset(25,13)',ctx),12);
+ assert.equal(vm.runInContext('reviewPageOffset(25,NaN)',ctx),0);
+ assert.equal(vm.runInContext('reviewRenderKey({q:"  ОЖЁГ   ТЕСТ ",kind:"photo",group:"guide",topic:"guide:burn"})===reviewRenderKey({q:"ожег тест",kind:"photo",group:"guide",topic:"guide:burn"})',ctx),true);
+});
+test('review thumbnail geometry accepts only bounded preview dimensions',()=>{
+ const ctx=vm.createContext({state:{lang:"ru"},reviewOffset:0,reviewPreviewFiles:new Set(["a".repeat(40)+".jpg"]),reviewPreviewDimensions:new Map(),esc:String});
+ vm.runInContext(js.slice(js.indexOf("function reviewCards(rows)"),js.indexOf("function updateReviewGallery(reset=true)")),ctx);
+ ctx.rows=[{file:"a".repeat(40)+".jpg",title:"QA"}];
+ assert.doesNotMatch(vm.runInContext("reviewCards(rows)",ctx),/width="640" height="480"/);
+ vm.runInContext('reviewPreviewDimensions.set(rows[0].file,{width:640,height:480})',ctx);
+ assert.match(vm.runInContext("reviewCards(rows)",ctx),/width="640" height="480"/);
+ vm.runInContext('reviewPreviewDimensions.set(rows[0].file,{width:99999,height:480})',ctx);
+ assert.doesNotMatch(vm.runInContext("reviewCards(rows)",ctx),/width="99999"/);
+});
+
+test('kit readiness counts only explicitly checked checklist positions',()=>{
+ const ctx=vm.createContext({});
+ vm.runInContext(js.slice(js.indexOf("function kitReadinessTotals("),js.indexOf("function renderKitReadiness(")),ctx);
+ const r=JSON.parse(vm.runInContext('JSON.stringify(kitReadinessTotals([{id:"a",items:[1,2,3]},{id:"b",items:[1]}],{"a:0":true,"a:1":"true","b:0":true,"a:9":true}))',ctx));
+ assert.deepEqual(r,{total:4,done:2,missing:2});
+});
+test('medicine disclosure snapshot restores exact record and section only',()=>{
+ const make=(id,info,credit)=>({dataset:{medId:id},querySelectorAll:()=>[...(info.open?[{classList:{contains:()=>true}}]:[]),...(credit.open?[{classList:{contains:()=>false}}]:[])],querySelector:s=>s===".med-info"?info:credit});
+ const a={open:true},b={open:false},c={open:false},d={open:true};
+ const ctx=vm.createContext({root:{querySelectorAll:()=>[make("a",a,b),make("b",c,d)]}});
+ vm.runInContext(js.slice(js.indexOf("function medicineDisclosureSnapshot("),js.indexOf("function loadMedicineMedia(")),ctx);
+ vm.runInContext("var snapshot=medicineDisclosureSnapshot(root)",ctx);a.open=false;d.open=false;
+ vm.runInContext("restoreMedicineDisclosures(root,snapshot)",ctx);
+ assert.deepEqual([a.open,b.open,c.open,d.open],[true,false,false,true]);
+});
+
+test('local review manifest isolates corrupt labels, duplicate files and excluded associations',()=>{
+ const ctx=vm.createContext({});
+ vm.runInContext(js.slice(js.indexOf("function sanitizeReviewRows("),js.indexOf("function loadReviewMedia()")),ctx);
+ const base={file:"a".repeat(40)+".jpg",clinical_approval:false,rights_review:"pending",visual_review:"pending",author:"QA",license:"CC0",source:"https://commons.wikimedia.org/wiki/File:QA.jpg"};
+ const excluded="82689bebfa6a3c2fa9d6c7efbf78a5c542d60cb2.mp4";
+ ctx.rows=[null,{...base,file:123},{...base,file:"../bad.jpg"},{...base,labels:[null,{}, {group:"guide",id:"medicine:cpr"},{group:"guide",id:"guide:cpr",ru:"СЛР",en:"CPR"},{group:"guide",id:"guide:cpr"},{group:"kit",id:"kit:home"}]},base,{...base,file:"b".repeat(40)+".jpg",labels:[{group:"equipment",id:"equipment:home:12"},{group:"equipment",id:"guide:equipment"},{group:"equipment",id:"equipment:home:bad"}]},{...base,file:excluded,labels:[{group:"guide",id:"guide:unconscious"},{group:"guide",id:"guide:other"}]},{...base,file:"c".repeat(40)+".jpg",clinical_approval:true}];
+ const rows=JSON.parse(vm.runInContext("JSON.stringify(sanitizeReviewRows(rows))",ctx));
+ assert.equal(rows.length,3);
+ assert.deepEqual(rows[0].labels.map(x=>x.id),["guide:cpr","kit:home"]);
+ assert.equal(rows[0].labels[1].en,"kit:home");
+ assert.deepEqual(rows[1].labels.map(x=>x.id),["equipment:home:12","guide:equipment"]);
+ assert.deepEqual(rows[2].labels.map(x=>x.id),["guide:other"]);
+ assert.equal(ctx.rows[6].labels.length,2,"source archive association remains untouched");
+ ctx.rows=Array.from({length:5000},(_,i)=>({...base,file:i.toString(16).padStart(40,"0")+".jpg",labels:[null,{group:"guide",id:"guide:cpr"}]}));
+ assert.equal(vm.runInContext("sanitizeReviewRows(rows).length",ctx),5000);
+});
+
+test('study navigation snapshot restores independent session, answer and exercise state',()=>{
+ const ctx=vm.createContext({memoryId:"cpr",memoryRevealed:true,memoryPractice:"cpr",memoryScope:"critical",memorySkipped:new Set(["burn"]),memoryOrder:{id:"cpr",shuffled:[2,1,0],picked:[2]},memorySession:{target:5,again:1,partial:0,remembered:2}});
+ vm.runInContext(js.slice(js.indexOf("function studyNavSnapshot()"),js.indexOf("function rememberNav(y)")),ctx);
+ ctx.saved=vm.runInContext("studyNavSnapshot()",ctx);
+ vm.runInContext("memoryOrder.picked.push(1);memorySession.again++;restoreStudyNav(null)",ctx);
+ assert.equal(ctx.memoryRevealed,false);
+ vm.runInContext("restoreStudyNav(saved)",ctx);
+ assert.equal(ctx.memoryId,"cpr");assert.equal(ctx.memoryRevealed,true);assert.equal(ctx.memoryPractice,"cpr");assert.equal(ctx.memoryScope,"critical");
+ assert.deepEqual(Array.from(ctx.memorySkipped),["burn"]);assert.deepEqual(Array.from(ctx.memoryOrder.picked),[2]);assert.equal(ctx.memorySession.again,1);
+ vm.runInContext("memoryOrder.picked.push(0);restoreStudyNav(saved)",ctx);assert.deepEqual(Array.from(ctx.memoryOrder.picked),[2]);
 });

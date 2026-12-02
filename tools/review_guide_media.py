@@ -39,6 +39,9 @@ def associations(rows,pages):
     for name,row in sorted(rows.items()):
         topics={label.get("id","")[6:] for label in row.get("labels",[]) if label.get("group")=="guide" and label.get("id","").startswith("guide:")}
         for topic in sorted(topics & pages.keys()):
+            # Preserve the original in QA storage, but never offer this misleading
+            # recovery video as an eligible first-aid association.
+            if topic=="unconscious" and name=="82689bebfa6a3c2fa9d6c7efbf78a5c542d60cb2.mp4":continue
             yield name,topic,row,pages[topic]
 
 def dossier(review,html,out):

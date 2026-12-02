@@ -3,10 +3,10 @@
 import argparse,json
 from pathlib import Path
 
-MINIMUM={"photos":978,"videos":224}
+MINIMUM={"photos":1018,"videos":224}
 GUIDES=162
 MIN_PHOTO_GUIDES=159
-MIN_VIDEO_GUIDES=110
+MIN_VIDEO_GUIDES=109
 
 def audit(dossier,coverage):
     counts=dossier["coverage"]

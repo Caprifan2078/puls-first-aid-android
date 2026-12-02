@@ -35,3 +35,17 @@ class ReviewImportTest(unittest.TestCase):
         r.write_json(self.decisions,self.approve())
         self.page["stepsRu"]=["changed"];self.html.write_text("const PAGES="+json.dumps([self.page])+";")
         with self.assertRaisesRegex(ValueError,"changed since review"):r.stage(self.root,self.html,self.decisions,self.root/"stage")
+
+    def test_blocked_recovery_video_cannot_be_staged(self):
+        name="82689bebfa6a3c2fa9d6c7efbf78a5c542d60cb2.mp4"
+        page={**self.page,"id":"unconscious"}
+        self.html.write_text("const PAGES="+json.dumps([page])+";",encoding="utf-8")
+        row={**self.row,"file":name,"labels":[{"group":"guide","id":"guide:unconscious"}]}
+        with patch.object(r,"candidates",return_value={name:row}):
+            self.assertEqual(r.dossier(self.root,self.html,self.decisions),0)
+            data=r.read_json(self.decisions)
+            data["rows"]=[{"file":name,"topic":"unconscious","decision":"approved"}]
+            r.write_json(self.decisions,data)
+            with self.assertRaisesRegex(ValueError,"invalid or duplicate"):
+                r.stage(self.root,self.html,self.decisions,self.root/"blocked")
+        self.assertFalse((self.root/"blocked").exists())

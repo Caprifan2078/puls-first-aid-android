@@ -31,8 +31,21 @@ try{
  const external=[],errors=[];
  await context.route("**/*",route=>{if(route.request().url().startsWith(url+"/"))return route.continue();external.push(route.request().url());return route.abort()});
  const page=await context.newPage();page.on("pageerror",e=>errors.push(e.message));
+ // A slow local media inventory must not rebuild the study UI.
+ let releaseManifest;
+ const manifestGate=new Promise(resolve=>{releaseManifest=resolve});
+ await page.route("**/media/review/manifest.json",async route=>{await manifestGate;await route.continue()});
  await page.goto(url+"/index.html#/more");
- await page.locator('a[href="#/review"]').click();
+ await page.locator(".study-section > summary").click();
+ await page.locator("#memory-card").waitFor();
+ await page.evaluate(()=>{window.studyBeforeMedia=document.querySelector("#memory-card")});
+ releaseManifest();
+ const gallery=page.locator('a[href="#/review"]');
+ await gallery.waitFor();
+ assert.equal(await page.evaluate(()=>window.studyBeforeMedia===document.querySelector("#memory-card")),true,"media arrival must not replace the active study card");
+ assert.match(await gallery.innerText(),/фото|photos/);
+ assert.match(await gallery.innerText(),/видео|videos/);
+ await gallery.click();
  await page.locator("#review-results").waitFor();
  assert.equal(await page.locator(".review-card").count(),Math.min(12,rows.length));
  await page.locator("#review-kind").selectOption("photo");
@@ -55,6 +68,17 @@ try{
  assert.equal(await page.locator("#review-topic").inputValue(),"guide:cpr");
  await page.locator("#langbtn").click();
  assert.equal(await page.locator("#review-topic").inputValue(),"guide:cpr");
+ const guideLink=page.locator('.review-card a[href="#/topic/cpr"]').first();
+ if(await guideLink.count()){
+  const details=guideLink.locator("xpath=ancestor::details[1]");
+  if(!(await details.evaluate(d=>d.open)))await details.locator("summary").click();
+  const before=await page.evaluate(()=>reviewFilterSnapshot());
+  await guideLink.click();
+  await page.waitForSelector(".clean-guide");
+  await page.goBack();
+  await page.waitForSelector("#review-results");
+  assert.deepEqual(await page.evaluate(()=>reviewFilterSnapshot()),before);
+ }
  await page.locator("#review-topic").selectOption("");
  await page.locator("#review-group").selectOption("");
  await page.locator("#review-kind").selectOption("video");
@@ -77,6 +101,7 @@ try{
  assert.equal(await page.locator(".review-card video").count(),0);
  assert.equal(await page.evaluate(()=>window.__reviewExitVideo.paused),true,"exiting the gallery must pause the playing video");
  await page.goto(url+"/index.html#/topic/burn");
+ await page.locator(".guide-options > summary").click();
  await page.locator("[data-guide-focus]").click();
  assert.equal(await page.locator("#app").evaluate(e=>e.classList.contains("focus-guide")),true);
  assert.ok(await page.locator(".step-list").isVisible());assert.ok(await page.locator(".avoid").isVisible());
