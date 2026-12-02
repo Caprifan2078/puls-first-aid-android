@@ -6,6 +6,7 @@ import json
 import math
 import os
 import re
+import statistics
 from pathlib import Path
 import subprocess
 import tempfile
@@ -54,22 +55,36 @@ def audio_packet_hash(path):
     return value.lower()
 
 
-def structural_similarity(source, encoded):
-    """Full-video SSIM screening; does not establish medical or visual approval."""
-    result = run(['ffmpeg', '-nostdin', '-v', 'info', '-i', str(source), '-i', str(encoded),
+def structural_similarity(source, encoded, expected_frames):
+    """Check every frame; a high average must not conceal a damaged frame."""
+    result = run(['ffmpeg', '-nostdin', '-v', 'error', '-i', str(source), '-i', str(encoded),
                   '-filter_complex', '[0:v]settb=AVTB,setpts=PTS-STARTPTS[ref];'
-                  '[1:v]settb=AVTB,setpts=PTS-STARTPTS[cand];[cand][ref]ssim=shortest=1',
+                  '[1:v]settb=AVTB,setpts=PTS-STARTPTS[cand];'
+                  '[cand][ref]ssim=stats_file=-:shortest=1:repeatlast=0',
                   '-an', '-f', 'null', '-'])
-    values = re.findall(r'All:([0-9.]+)', result.stderr)
-    if not values:
-        raise ValueError('missing SSIM measurement')
-    score = float(values[-1])
-    if not math.isfinite(score) or not 0 <= score <= 1:
-        raise ValueError('invalid SSIM measurement')
-    return score
+    return parse_frame_similarity(result.stdout, expected_frames)
 
 
-def candidate(source, out_dir):
+def parse_frame_similarity(output, expected_frames):
+    scores = []
+    for number, line in enumerate(output.splitlines(), 1):
+        match = re.fullmatch(r'n:(\d+) Y:[^ ]+ U:[^ ]+ V:[^ ]+ All:([^ ]+) \([^)]*\)', line.strip())
+        if not match or int(match.group(1)) != number:
+            raise ValueError('missing or out-of-order SSIM frame')
+        score = float(match.group(2))
+        if not math.isfinite(score) or not -1 <= score <= 1:
+            raise ValueError('invalid per-frame SSIM measurement')
+        scores.append(score)
+    if not scores or len(scores) != expected_frames:
+        raise ValueError('SSIM frame count does not match decoded source')
+    worst = min(scores)
+    return {'mean': statistics.fmean(scores), 'min': worst,
+            'worst_frame': scores.index(worst) + 1, 'frames': len(scores)}
+
+
+def candidate(source, out_dir, crf=23):
+    if type(crf) is not int or not 18 <= crf <= 30:
+        raise ValueError('CRF must be an integer from 18 to 30')
     source, out_dir = Path(source), Path(out_dir)
     if source.is_symlink() or not source.is_file() or source.suffix.lower() != '.mp4':
         raise ValueError('expected a regular MP4 file')
@@ -86,7 +101,7 @@ def candidate(source, out_dir):
     with tempfile.TemporaryDirectory(dir=out_dir) as d:
         tmp = Path(d) / 'candidate.mp4'
         args = ['ffmpeg', '-nostdin', '-v', 'error', '-i', str(source), '-map', '0:v:0', '-map', '0:a:0?',
-                '-c:v', 'libx264', '-preset', 'medium', '-crf', '23', '-pix_fmt', 'yuv420p',
+                '-c:v', 'libx264', '-preset', 'medium', '-crf', str(crf), '-pix_fmt', 'yuv420p',
                 '-fps_mode', 'passthrough', '-c:a', 'copy', '-movflags', '+faststart']
         for key, option in [('color_range', '-color_range'), ('color_space', '-colorspace'),
                             ('color_transfer', '-color_trc'), ('color_primaries', '-color_primaries')]:
@@ -102,15 +117,17 @@ def candidate(source, out_dir):
         audio_match = not before['audio'] or audio_packet_hash(source) == audio_packet_hash(tmp)
         if not audio_match:
             raise ValueError('encoded audio payload changed')
-        ssim = structural_similarity(source, tmp)
-        quality_passed = ssim >= 0.98
+        ssim = structural_similarity(source, tmp, before['frames'])
+        quality_passed = ssim['mean'] >= 0.98 and ssim['min'] >= 0.95
         if digest(source) != original_hash:
             raise ValueError('source changed during processing')
         old_size, new_size = source.stat().st_size, tmp.stat().st_size
         report = {'source_sha256': original_hash, 'candidate_sha256': digest(tmp), 'source_bytes': old_size,
                   'candidate_bytes': new_size, 'reduction_pct': round(100*(old_size-new_size)/old_size, 2),
                   'properties': after, 'clinical_approval': False, 'visual_review': 'pending', 'rights_review': 'pending',
-                  'publication': 'qa-only', 'ssim': ssim, 'ssim_threshold': 0.98,
+                  'publication': 'qa-only', 'crf': crf, 'ssim': ssim['mean'], 'ssim_threshold': 0.98,
+                  'ssim_min': ssim['min'], 'ssim_min_threshold': 0.95,
+                  'ssim_worst_frame': ssim['worst_frame'], 'ssim_frames': ssim['frames'],
                   'audio_packet_hash_match': audio_match, 'quality_gate_passed': quality_passed,
                   'accepted_candidate': quality_passed and new_size <= old_size * 0.9}
         if report['accepted_candidate']:
@@ -124,5 +141,6 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('source', type=Path)
     parser.add_argument('out_dir', type=Path)
+    parser.add_argument('--crf', type=int, default=23, choices=range(18, 31))
     args = parser.parse_args()
-    print(json.dumps(candidate(args.source, args.out_dir), ensure_ascii=False, indent=2))
+    print(json.dumps(candidate(args.source, args.out_dir, args.crf), ensure_ascii=False, indent=2))
