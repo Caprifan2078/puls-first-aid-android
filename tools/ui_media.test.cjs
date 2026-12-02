@@ -568,3 +568,20 @@ test('medicine disclosure snapshot restores exact record and section only',()=>{
  vm.runInContext("restoreMedicineDisclosures(root,snapshot)",ctx);
  assert.deepEqual([a.open,b.open,c.open,d.open],[true,false,false,true]);
 });
+
+test('local review manifest isolates corrupt labels, duplicate files and excluded associations',()=>{
+ const ctx=vm.createContext({});
+ vm.runInContext(js.slice(js.indexOf("function sanitizeReviewRows("),js.indexOf("function loadReviewMedia()")),ctx);
+ const base={file:"a".repeat(40)+".jpg",clinical_approval:false,rights_review:"pending",visual_review:"pending",author:"QA",license:"CC0",source:"https://commons.wikimedia.org/wiki/File:QA.jpg"};
+ const excluded="82689bebfa6a3c2fa9d6c7efbf78a5c542d60cb2.mp4";
+ ctx.rows=[null,{...base,file:123},{...base,file:"../bad.jpg"},{...base,labels:[null,{}, {group:"guide",id:"medicine:cpr"},{group:"guide",id:"guide:cpr",ru:"СЛР",en:"CPR"},{group:"guide",id:"guide:cpr"},{group:"kit",id:"kit:home"}]},base,{...base,file:"b".repeat(40)+".jpg",labels:{}},{...base,file:excluded,labels:[{group:"guide",id:"guide:unconscious"},{group:"guide",id:"guide:other"}]},{...base,file:"c".repeat(40)+".jpg",clinical_approval:true}];
+ const rows=JSON.parse(vm.runInContext("JSON.stringify(sanitizeReviewRows(rows))",ctx));
+ assert.equal(rows.length,3);
+ assert.deepEqual(rows[0].labels.map(x=>x.id),["guide:cpr","kit:home"]);
+ assert.equal(rows[0].labels[1].en,"kit:home");
+ assert.deepEqual(rows[1].labels,[]);
+ assert.deepEqual(rows[2].labels.map(x=>x.id),["guide:other"]);
+ assert.equal(ctx.rows[6].labels.length,2,"source archive association remains untouched");
+ ctx.rows=Array.from({length:5000},(_,i)=>({...base,file:i.toString(16).padStart(40,"0")+".jpg",labels:[null,{group:"guide",id:"guide:cpr"}]}));
+ assert.equal(vm.runInContext("sanitizeReviewRows(rows).length",ctx),5000);
+});
