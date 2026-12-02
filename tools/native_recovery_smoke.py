@@ -20,41 +20,80 @@ def adb(*args, check=True, timeout=45):
     return p
 
 
-def disable_network(attempts=12, delay=2):
-    """Wait for emulator services after boot; never continue after a failed disable."""
+def no_default_network(output):
+    """Require one explicit, unambiguous default-network field."""
+    matches = re.findall(r"^\s*Active default network:\s*([^\r\n]+)$",
+                         output, re.MULTILINE)
+    return len(matches) == 1 and matches[0].strip().lower() == "none"
+
+
+def checked_command(args, attempts, delay):
+    for attempt in range(attempts):
+        try:
+            result = adb(*args, check=False, timeout=10)
+            message = (result.stdout + result.stderr).decode(errors="replace").strip()
+            transient = any(x in message.lower() for x in (
+                "can't find service", "device offline", "device not found"))
+            if result.returncode == 0 and not message:
+                return
+            if not transient:
+                raise RuntimeError(f"Failed {args}: {message} (exit {result.returncode})")
+        except subprocess.TimeoutExpired as exc:
+            message = str(exc)
+        if attempt + 1 == attempts:
+            raise RuntimeError(f"Offline setup failed for {args} after {attempts} attempts: {message}")
+        time.sleep(delay)
+
+
+def verify_offline(attempts=12, delay=2, evidence_path="native-network-state.txt"):
+    """Check actual connectivity plus airplane and Wi-Fi state, not a legacy SIM key."""
     if attempts < 1:
-        raise ValueError("At least one offline setup attempt is required")
-    for service in ("wifi", "data"):
-        for attempt in range(attempts):
+        raise ValueError("At least one offline verification attempt is required")
+    consecutive = 0
+    last = ""
+    for attempt in range(attempts):
+        observations = {}
+        for name, args in (
+            ("airplane_mode_on", ("shell", "settings", "get", "global", "airplane_mode_on")),
+            ("wifi_on", ("shell", "settings", "get", "global", "wifi_on")),
+            ("connectivity", ("shell", "dumpsys", "connectivity")),
+        ):
             try:
-                result = adb("shell", "svc", service, "disable", check=False, timeout=10)
-                message = (result.stdout + result.stderr).decode(errors="replace").strip()
-                lower = message.lower()
-                transient = any(x in lower for x in (
-                    "can't find service", "device offline", "device not found"))
-                if result.returncode == 0 and not transient and not message:
-                    break
-                if not transient:
-                    raise RuntimeError(f"Failed to disable {service}: {message} (exit {result.returncode})")
-            except subprocess.TimeoutExpired as exc:
-                message = str(exc)
-            if attempt + 1 == attempts:
-                raise RuntimeError(f"Offline setup failed for {service} after {attempts} attempts: {message}")
-            print(f"Waiting for {service} service ({attempt + 1}/{attempts}): {message}", flush=True)
-            time.sleep(delay)
-    # Confirm the persisted radio settings. Do not waive the check if unreadable.
-    for setting in ("wifi_on", "mobile_data"):
-        for attempt in range(attempts):
-            try:
-                result = adb("shell", "settings", "get", "global", setting, check=False, timeout=10)
-                if result.returncode == 0 and result.stdout.strip() == b"0":
-                    break
+                result = adb(*args, check=False, timeout=10)
+                value = result.stdout.decode(errors="replace").strip()
+                observations[name] = value if result.returncode == 0 and not result.stderr.strip() else None
             except subprocess.TimeoutExpired:
-                pass
-            if attempt + 1 == attempts:
-                raise RuntimeError(f"Offline state not confirmed: {setting}")
+                observations[name] = None
+        connectivity = observations["connectivity"]
+        valid = (observations["airplane_mode_on"] == "1"
+                 and observations["wifi_on"] == "0"
+                 and connectivity is not None
+                 and no_default_network(connectivity))
+        consecutive = consecutive + 1 if valid else 0
+        last = (f"attempt={attempt + 1}, airplane={observations['airplane_mode_on']!r}, "
+                f"wifi={observations['wifi_on']!r}, no_default_network="
+                f"{connectivity is not None and no_default_network(connectivity)}")
+        Path(evidence_path).write_text(last + "\n" + (connectivity or "<unavailable>"),
+                                       encoding="utf-8")
+        if consecutive >= 2:
+            print("PASS: airplane mode, Wi-Fi off, no default network (two consecutive observations)", flush=True)
+            return
+        if attempt + 1 < attempts:
             time.sleep(delay)
-    print("PASS: Wi-Fi and mobile data disabled and settings verified", flush=True)
+    raise RuntimeError("Offline state not confirmed: " + last)
+
+
+def disable_network(attempts=12, delay=2):
+    """Isolate the CI emulator; SIM-specific settings are diagnostic, not proof."""
+    if attempts < 2:
+        raise ValueError("At least two offline setup attempts are required")
+    for args in (
+        ("shell", "cmd", "connectivity", "airplane-mode", "enable"),
+        ("shell", "svc", "wifi", "disable"),
+        ("shell", "svc", "data", "disable"),
+    ):
+        checked_command(args, attempts, delay)
+    verify_offline(attempts, delay)
 
 
 def screenshot(name):
@@ -264,6 +303,7 @@ def main():
     start()
     wait_log("UI_READY:true", "native-restart.txt")
     dump("native-restart")
+    verify_offline(evidence_path="native-network-final.txt")
     print("PASS: offline launch, manual recovery, exact guide count, fixed dialer, narration controls, main UI restart")
 
 
