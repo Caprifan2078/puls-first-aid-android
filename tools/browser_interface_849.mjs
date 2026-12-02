@@ -15,8 +15,19 @@ try{
   for(const route of ["home","sos","catalog","kits","kits/medicines","more","more/study"]){
    await p.goto(base+"/index.html#/"+route);await p.waitForFunction(r=>renderedHash==="#/"+r,route);
    assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),route+" overflow "+width);
-   if(route==="home")assert.equal(await p.locator("#home-browse .emergency-tile").count(),8);
+   if(route==="home"){
+    assert.equal(await p.locator("#home-browse .emergency-tile").count(),8);
+    assert.equal(await p.locator('.home-links a[href="#/kits/medicines"]').count(),1);
+    assert.equal(await p.locator('.home-links a[href="#/favorites"]').count(),1);
+    assert.equal(await p.locator('.navitem[href="#/catalog"]').innerText(),lang==="ru"?"Темы":"Library");
+   }
+   if(route==="sos"){
+    const icon=await p.locator(".scene-safety-link > svg").boundingBox();
+    assert.ok(icon&&icon.width<=30&&icon.height<=30,"scene safety icon must not crowd the screen");
+   }
    if(route==="catalog"){
+    await p.waitForFunction(()=>aidManifestState!=="loading");
+    assert.ok(await p.locator("#catalog-media-filter").isDisabled(),"no reviewed illustrations: do not offer empty filters");
     const chips=await p.locator(".chiprow").evaluate(e=>({visible:e.clientWidth,total:e.scrollWidth}));assert.ok(chips.total<=chips.visible+1,"category buttons must not require horizontal scrolling");
    }
    const search=p.locator(".clearable-search input").first();
@@ -47,9 +58,13 @@ try{
     assert.ok(await p.locator("[data-med-id=paracetamol] .med-info").evaluate(d=>d.open));
    }
    if(route==="more"){
+    assert.ok(await p.locator("#review-link-slot").evaluate(el=>el.nextElementSibling.classList.contains("settings-panel")));
+    assert.equal(await p.locator(".settings-panel").evaluate(e=>e.open),false);
+    await p.locator(".settings-panel > summary").click();
     assert.ok(await p.locator(".settings-panel").evaluate(e=>e.open));
     assert.equal(await p.locator(".settings-panel [role=switch]").count(),3);
     assert.equal(await p.locator('[data-action="theme"]').getAttribute("aria-checked"),String(light));
+    await p.locator(".settings-panel > summary").click();
    }
    if(route==="more/study"){assert.ok(await p.locator(".study-section").evaluate(e=>e.open));assert.equal(await p.locator(".settings-panel").evaluate(e=>e.open),false)}
    if(width===390&&lang==="ru"&&!light)await p.screenshot({path:"puls-interface-"+route.replaceAll("/","-")+".png",animations:"disabled",fullPage:true});
