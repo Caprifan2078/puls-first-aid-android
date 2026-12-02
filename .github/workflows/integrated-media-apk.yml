@@ -277,11 +277,15 @@ jobs:
           Path("puls-originals-preservation.json").write_text(json.dumps(report,indent=2))
           print(report)
           assert report["passed"]
+          assert len(new)>=1242, "expanded offline archive regression"
+          Path("puls-current-inventory-lock.json").write_text(json.dumps({"schema":1,"review_only":True,"files":new},ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
           PY
       - uses: actions/upload-artifact@v4
         with:
           name: PULS-8.50.0-Originals-Preservation
-          path: puls-originals-preservation.json
+          path: |
+            puls-originals-preservation.json
+            puls-current-inventory-lock.json
           if-no-files-found: error
       - name: Verify signed Android package
         run: |
