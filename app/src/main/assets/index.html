@@ -782,13 +782,29 @@ function sanitizeReviewRows(rows){
  }
  return out;
 }
+function selectReviewPreviews(rows,items){
+ const sha=v=>typeof v==="string"&&/^[a-f0-9]{64}$/.test(v);
+ const photos=new Map(rows.filter(r=>r.file.endsWith(".jpg")&&sha(r.sha256)).map(r=>[r.file,r]));
+ const previews=new Map(),seen=new Set();
+ for(const x of items){
+  if(!x||typeof x.file!=="string"||!/^[a-f0-9]{40}\.jpg$/.test(x.file))continue;
+  if(seen.has(x.file)){previews.delete(x.file);continue}seen.add(x.file);
+  const original=photos.get(x.file);
+  if(!original||!sha(x.original_sha256)||x.original_sha256!==original.sha256||!sha(x.sha256))continue;
+  if(x.clinical_approval!==false||x.rights_review!=="pending"||x.visual_review!=="pending")continue;
+  if(!["author","source","license","license_url"].every(k=>typeof original[k]==="string"&&original[k].length>0&&x[k]===original[k]))continue;
+  if(!Number.isSafeInteger(x.bytes)||x.bytes<=0||!Number.isInteger(x.width)||!Number.isInteger(x.height)||x.width<1||x.height<1||x.width>640||x.height>640)continue;
+  previews.set(x.file,{width:x.width,height:x.height});
+ }
+ return previews;
+}
 function loadReviewMedia(){
  if(reviewLoading||reviewMedia||reviewFailed)return;
  reviewLoading=true;
  fetch("media/review/manifest.json").then(r=>{if(!r.ok)throw Error("missing");return r.json()}).then(data=>{
  if(data.schema!==1||!Array.isArray(data.review_only))throw Error("invalid");
  reviewMedia=sanitizeReviewRows(data.review_only);
- return fetch("media/review-previews/manifest.json").then(r=>{if(!r.ok)throw Error("no previews");return r.json()}).then(p=>{if(p.schema!==1||!Array.isArray(p.items))throw Error("bad previews");const photos=new Map(reviewMedia.filter(x=>x.file.endsWith(".jpg")).map(x=>[x.file,x.sha256]));const valid=p.items.filter(x=>x&&/^[a-f0-9]{40}\.jpg$/.test(x.file)&&photos.has(x.file)&&photos.get(x.file)===x.original_sha256);reviewPreviewFiles=new Set(valid.map(x=>x.file));reviewPreviewDimensions=new Map(valid.map(x=>[x.file,{width:x.width,height:x.height}]))}).catch(()=>{reviewPreviewFiles=new Set();reviewPreviewDimensions=new Map()});
+ return fetch("media/review-previews/manifest.json").then(r=>{if(!r.ok)throw Error("no previews");return r.json()}).then(p=>{if(p.schema!==1||!Array.isArray(p.items))throw Error("bad previews");reviewPreviewDimensions=selectReviewPreviews(reviewMedia,p.items);reviewPreviewFiles=new Set(reviewPreviewDimensions.keys())}).catch(()=>{reviewPreviewFiles=new Set();reviewPreviewDimensions=new Map()});
  }).catch(()=>{reviewFailed=true}).finally(()=>{reviewLoading=false;if(isReviewRoute(location.hash))route(true);else if(location.hash.startsWith("#/more")){const slot=$("#review-link-slot");if(slot)slot.innerHTML=reviewLink();refreshLibraryStatus();if(memoryRevealed)refreshMemoryMedia()}else if(location.hash==="#/topic/unconscious"){const p=PAGES.find(x=>x.id==="unconscious");if(p)refreshTopicMedia(p)}})
 }
 function reviewLink(){
