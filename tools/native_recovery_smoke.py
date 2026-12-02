@@ -45,6 +45,10 @@ def checked_command(args, attempts, delay):
         time.sleep(delay)
 
 
+class OfflineStateError(RuntimeError):
+    """The radios did not converge to verified isolation."""
+
+
 def verify_offline(attempts=12, delay=2, evidence_path="native-network-state.txt"):
     """Check actual connectivity plus airplane and Wi-Fi state, not a legacy SIM key."""
     if attempts < 1:
@@ -80,20 +84,31 @@ def verify_offline(attempts=12, delay=2, evidence_path="native-network-state.txt
             return
         if attempt + 1 < attempts:
             time.sleep(delay)
-    raise RuntimeError("Offline state not confirmed: " + last)
+    raise OfflineStateError("Offline state not confirmed: " + last)
 
 
 def disable_network(attempts=12, delay=2):
     """Isolate the CI emulator; SIM-specific settings are diagnostic, not proof."""
     if attempts < 2:
         raise ValueError("At least two offline setup attempts are required")
-    for args in (
+    commands = (
         ("shell", "cmd", "connectivity", "airplane-mode", "enable"),
         ("shell", "svc", "wifi", "disable"),
         ("shell", "svc", "data", "disable"),
-    ):
-        checked_command(args, attempts, delay)
-    verify_offline(attempts, delay)
+    )
+    for cycle in range(2):
+        for args in commands:
+            checked_command(args, attempts, delay)
+        try:
+            verify_offline(attempts, delay,
+                           evidence_path="native-network-state.txt" if cycle == 0 else "native-network-retry.txt")
+            return
+        except OfflineStateError:
+            if cycle:
+                raise
+            # Boot-time airplane-mode transition can re-enable Wi-Fi after svc
+            # reported success. Reapply the commands once, without relaxing proof.
+            print("Offline radios did not converge; reapply isolation once", flush=True)
 
 
 def screenshot(name):
@@ -296,6 +311,17 @@ def check_browse_layout(nodes, english=False):
             and bounds(search)[3] <= bounds(language)[1])
 
 
+def english_sos_ready(nodes):
+    """Require the actual recovered SOS route, language switch and enabled call link."""
+    heading = any(n.get("text") == "Emergency first aid" for n in nodes)
+    question = any(n.get("text") == "What happened?" for n in nodes)
+    language = button(nodes, ("Switch to Russian",)) is not None
+    call = any(n.get("content-desc") == "Call emergency"
+               and n.get("clickable") == "true" and n.get("enabled") == "true"
+               for n in nodes)
+    return heading and question and language and call
+
+
 def verify_language_recovery():
     """Change language in native UI and retry the WebView, with no network."""
     start("puls_qa_hold_startup")
@@ -311,9 +337,7 @@ def verify_language_recovery():
     tap(retry)
     wait_log("NATIVE_LANGUAGE_SYNC:en", "native-language-sync.txt")
     wait_log("UI_READY:true", "native-language-web.txt")
-    dump("native-language-web", lambda n: any(
-        x.get("text") == "Emergency help" or x.get("content-desc") == "Emergency help" for x in n),
-        timeout=45)
+    dump("native-language-web", english_sos_ready, timeout=45)
     print("PASS: native English choice survives WebView recovery", flush=True)
 
 
