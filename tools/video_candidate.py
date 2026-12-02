@@ -6,6 +6,7 @@ import json
 import math
 import os
 import re
+import statistics
 from pathlib import Path
 import subprocess
 import tempfile
@@ -54,19 +55,31 @@ def audio_packet_hash(path):
     return value.lower()
 
 
-def structural_similarity(source, encoded):
-    """Full-video SSIM screening; does not establish medical or visual approval."""
-    result = run(['ffmpeg', '-nostdin', '-v', 'info', '-i', str(source), '-i', str(encoded),
+def structural_similarity(source, encoded, expected_frames):
+    """Check every frame; a high average must not conceal a damaged frame."""
+    result = run(['ffmpeg', '-nostdin', '-v', 'error', '-i', str(source), '-i', str(encoded),
                   '-filter_complex', '[0:v]settb=AVTB,setpts=PTS-STARTPTS[ref];'
-                  '[1:v]settb=AVTB,setpts=PTS-STARTPTS[cand];[cand][ref]ssim=shortest=1',
+                  '[1:v]settb=AVTB,setpts=PTS-STARTPTS[cand];'
+                  '[cand][ref]ssim=stats_file=-:shortest=1:repeatlast=0',
                   '-an', '-f', 'null', '-'])
-    values = re.findall(r'All:([0-9.]+)', result.stderr)
-    if not values:
-        raise ValueError('missing SSIM measurement')
-    score = float(values[-1])
-    if not math.isfinite(score) or not 0 <= score <= 1:
-        raise ValueError('invalid SSIM measurement')
-    return score
+    return parse_frame_similarity(result.stdout, expected_frames)
+
+
+def parse_frame_similarity(output, expected_frames):
+    scores = []
+    for number, line in enumerate(output.splitlines(), 1):
+        match = re.fullmatch(r'n:(\d+) Y:[^ ]+ U:[^ ]+ V:[^ ]+ All:([^ ]+) \([^)]*\)', line.strip())
+        if not match or int(match.group(1)) != number:
+            raise ValueError('missing or out-of-order SSIM frame')
+        score = float(match.group(2))
+        if not math.isfinite(score) or not -1 <= score <= 1:
+            raise ValueError('invalid per-frame SSIM measurement')
+        scores.append(score)
+    if not scores or len(scores) != expected_frames:
+        raise ValueError('SSIM frame count does not match decoded source')
+    worst = min(scores)
+    return {'mean': statistics.fmean(scores), 'min': worst,
+            'worst_frame': scores.index(worst) + 1, 'frames': len(scores)}
 
 
 def candidate(source, out_dir):
@@ -102,15 +115,17 @@ def candidate(source, out_dir):
         audio_match = not before['audio'] or audio_packet_hash(source) == audio_packet_hash(tmp)
         if not audio_match:
             raise ValueError('encoded audio payload changed')
-        ssim = structural_similarity(source, tmp)
-        quality_passed = ssim >= 0.98
+        ssim = structural_similarity(source, tmp, before['frames'])
+        quality_passed = ssim['mean'] >= 0.98 and ssim['min'] >= 0.95
         if digest(source) != original_hash:
             raise ValueError('source changed during processing')
         old_size, new_size = source.stat().st_size, tmp.stat().st_size
         report = {'source_sha256': original_hash, 'candidate_sha256': digest(tmp), 'source_bytes': old_size,
                   'candidate_bytes': new_size, 'reduction_pct': round(100*(old_size-new_size)/old_size, 2),
                   'properties': after, 'clinical_approval': False, 'visual_review': 'pending', 'rights_review': 'pending',
-                  'publication': 'qa-only', 'ssim': ssim, 'ssim_threshold': 0.98,
+                  'publication': 'qa-only', 'ssim': ssim['mean'], 'ssim_threshold': 0.98,
+                  'ssim_min': ssim['min'], 'ssim_min_threshold': 0.95,
+                  'ssim_worst_frame': ssim['worst_frame'], 'ssim_frames': ssim['frames'],
                   'audio_packet_hash_match': audio_match, 'quality_gate_passed': quality_passed,
                   'accepted_candidate': quality_passed and new_size <= old_size * 0.9}
         if report['accepted_candidate']:
