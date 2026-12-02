@@ -26,6 +26,8 @@ try{
     assert.ok(icon&&icon.width<=30&&icon.height<=30,"scene safety icon must not crowd the screen");
    }
    if(route==="catalog"){
+    await p.waitForFunction(()=>aidManifestState!=="loading");
+    assert.ok(await p.locator("#catalog-media-filter").isDisabled(),"no reviewed illustrations: do not offer empty filters");
     const chips=await p.locator(".chiprow").evaluate(e=>({visible:e.clientWidth,total:e.scrollWidth}));assert.ok(chips.total<=chips.visible+1,"category buttons must not require horizontal scrolling");
    }
    const search=p.locator(".clearable-search input").first();
@@ -56,6 +58,7 @@ try{
     assert.ok(await p.locator("[data-med-id=paracetamol] .med-info").evaluate(d=>d.open));
    }
    if(route==="more"){
+    assert.ok(await p.locator("#review-link-slot").evaluate(el=>el.nextElementSibling.classList.contains("settings-panel")));
     assert.equal(await p.locator(".settings-panel").evaluate(e=>e.open),false);
     await p.locator(".settings-panel > summary").click();
     assert.ok(await p.locator(".settings-panel").evaluate(e=>e.open));
