@@ -1,0 +1,87 @@
+name: PULS native recovery diagnostic
+on:
+  pull_request:
+    branches: [qa/puls-human-factors-20261130]
+    paths:
+      - 'app/src/main/java/**'
+      - 'app/build.gradle'
+      - '.github/workflows/native-fallback-smoke.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  recovery:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - run: sdkmanager 'platforms;android-36' 'build-tools;35.0.0'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+      - name: Compile internal diagnostic only (not a distribution build)
+        run: gradle --no-daemon :app:assembleDebug
+      - name: Verify native asset equals exact canonical source
+        run: |
+          python3 - <<'PY'
+          import zipfile,json,pathlib
+          raw=pathlib.Path('app/src/main/assets/index.html').read_text(encoding='utf-8')
+          expected=raw.split('const PAGES=',1)[1].split(';\nconst NAV=',1)[0].encode()
+          with zipfile.ZipFile('app/build/outputs/apk/debug/app-debug.apk') as z:
+              actual=z.read('assets/fallback-guides.json')
+              assert actual==expected
+              rows=json.loads(actual)
+              assert len(rows)==162
+              assert len(next(p for p in rows if p['id']=='cpr')['stepsRu'])==5
+              print('PASS: all 162 native guide records match canonical data byte-for-byte')
+          PY
+      - run: |
+          if [ -e /dev/kvm ]; then sudo chmod a+rw /dev/kvm; fi
+      - uses: reactivecircus/android-emulator-runner@v2
+        env:
+          ANDROID_I_WANT_MY_TCG: 'yes'
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          emulator-options: -no-snapshot -no-window -no-audio -gpu swiftshader
+          disable-animations: true
+          script: |
+            adb shell svc wifi disable
+            adb shell svc data disable
+            adb install -r app/build/outputs/apk/debug/app-debug.apk
+            adb logcat -c
+            adb shell am start -W -n com.puls.firstaid.rebuild.ui83/com.puls.firstaid.rebuild.MainActivity --ez puls_qa_native_fallback true
+            for i in $(seq 1 30); do adb logcat -d -s PULS_QA:I AndroidRuntime:E -v brief > native-log.txt; grep -q 'NATIVE_GUIDE_READY:cpr:5' native-log.txt && break; sleep 1; done
+            adb logcat -d -b crash > native-crash.txt
+            adb exec-out screencap -p > native-screen.png
+            adb shell uiautomator dump /sdcard/native.xml || true
+            adb pull /sdcard/native.xml native-screen.xml || true
+            cat native-log.txt
+            cat native-crash.txt
+            grep -q 'NATIVE_DATABASE_READY:162' native-log.txt
+            grep -q 'NATIVE_GUIDE_READY:cpr:5' native-log.txt
+            grep -q '112' native-screen.xml
+            grep -q 'Резервный режим' native-screen.xml
+            adb shell pidof com.puls.firstaid.rebuild.ui83
+            adb shell am force-stop com.puls.firstaid.rebuild.ui83
+            adb logcat -c
+            adb shell am start -W -n com.puls.firstaid.rebuild.ui83/com.puls.firstaid.rebuild.MainActivity
+            for i in $(seq 1 30); do adb logcat -d -s PULS_QA:I AndroidRuntime:E -v brief > native-restart.txt; grep -q 'UI_READY:true' native-restart.txt && break; sleep 1; done
+            grep -q 'UI_READY:true' native-restart.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: PULS-native-recovery-diagnostics-only
+          path: native-*.*
+          if-no-files-found: warn

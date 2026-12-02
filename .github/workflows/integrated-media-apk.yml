@@ -408,14 +408,18 @@ jobs:
             adb shell am force-stop com.puls.firstaid.rebuild.ui83
             adb logcat -c
             adb shell am start -W -n com.puls.firstaid.rebuild.ui83/com.puls.firstaid.rebuild.MainActivity --ez puls_qa_native_fallback true
-            for i in $(seq 1 30); do adb logcat -d -s PULS_QA:I -v brief > puls-api35-native-fallback.txt; grep -q "NATIVE_GUIDE_READY:cpr:5" puls-api35-native-fallback.txt && break; sleep 1; done
+            for i in $(seq 1 30); do adb logcat -d -s PULS_QA:I AndroidRuntime:E -v brief > puls-api35-native-fallback.txt; grep -q "NATIVE_GUIDE_READY:cpr:5" puls-api35-native-fallback.txt && break; sleep 1; done
+            adb logcat -d -b crash > puls-api35-native-crash.txt
+            adb exec-out screencap -p > puls-api35-native.png
+            adb shell uiautomator dump /sdcard/puls-native.xml || true
+            adb pull /sdcard/puls-native.xml puls-api35-native.xml || true
+            cat puls-api35-native-fallback.txt
+            cat puls-api35-native-crash.txt
             grep -q "NATIVE_FALLBACK" puls-api35-native-fallback.txt
+            grep -q "NATIVE_DATABASE_READY:162" puls-api35-native-fallback.txt
             grep -q "NATIVE_GUIDE_READY:cpr:5" puls-api35-native-fallback.txt
-            adb shell uiautomator dump /sdcard/puls-native.xml
-            adb pull /sdcard/puls-native.xml puls-api35-native.xml
             grep -q "112" puls-api35-native.xml
             grep -q "Резервный режим" puls-api35-native.xml
-            adb exec-out screencap -p > puls-api35-native.png
             adb shell am force-stop com.puls.firstaid.rebuild.ui83
             adb logcat -c
             adb shell am start -W -n com.puls.firstaid.rebuild.ui83/com.puls.firstaid.rebuild.MainActivity
