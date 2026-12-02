@@ -45,6 +45,8 @@ jobs:
           java -cp "$TMP" com.puls.firstaid.rebuild.EmergencySettingsTest
           javac -d "$TMP" app/src/main/java/com/puls/firstaid/rebuild/GuideSpeechPolicy.java tools/GuideSpeechPolicyTest.java
           java -cp "$TMP" com.puls.firstaid.rebuild.GuideSpeechPolicyTest
+          javac -d "$TMP" app/src/main/java/com/puls/firstaid/rebuild/GuideSpeechCommand.java tools/GuideSpeechCommandTest.java
+          java -cp "$TMP" com.puls.firstaid.rebuild.GuideSpeechCommandTest
       - name: Compile internal diagnostic only (not a distribution build)
         run: gradle --no-daemon :app:assembleDebug
       - name: Verify native asset equals exact canonical source
