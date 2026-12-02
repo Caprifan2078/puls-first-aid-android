@@ -366,21 +366,55 @@ public final class MainActivity extends Activity {
         renderNativeFallback();
     }
 
-    private JSONArray localFallbackPages() throws Exception {
-        if (fallbackPages != null) return fallbackPages;
-        try (InputStream input = getAssets().open("fallback-guides.json");
+    private JSONArray readLocalArray(String name) throws Exception {
+        try (InputStream input = getAssets().open(name);
              ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             byte[] buffer = new byte[8192];
             int n;
             while ((n = input.read(buffer)) != -1) out.write(buffer, 0, n);
             Object parsed = new JSONTokener(new String(out.toByteArray(), StandardCharsets.UTF_8)).nextValue();
-            if (!(parsed instanceof JSONArray)) throw new IOException("Invalid guide array");
-            JSONArray candidate = (JSONArray) parsed;
-            if (candidate.length()==0) throw new IOException("Empty fallback guide array");
-            // Publish only after validation; a failed read must remain retryable.
-            fallbackPages = candidate;
-            Log.i("PULS_QA","NATIVE_DATABASE_READY:"+fallbackPages.length());
-            return fallbackPages;
+            if (!(parsed instanceof JSONArray)) throw new IOException("Invalid local array: "+name);
+            JSONArray rows=(JSONArray) parsed;
+            if (rows.length()==0) throw new IOException("Empty local array: "+name);
+            return rows;
+        }
+    }
+
+    private JSONArray localFallbackPages() throws Exception {
+        if (fallbackPages != null) return fallbackPages;
+        // Publish only after validation; a failed read must remain retryable.
+        fallbackPages=readLocalArray("fallback-guides.json");
+        Log.i("PULS_QA","NATIVE_DATABASE_READY:"+fallbackPages.length());
+        return fallbackPages;
+    }
+
+    private java.util.List<FallbackGuideIndex.Phrase> localFallbackPhrases(
+            java.util.List<FallbackGuideIndex.Entry> entries) {
+        try {
+            JSONArray groups=readLocalArray("fallback-search-phrases.json");
+            java.util.HashSet<String> known=new java.util.HashSet<>();
+            for(FallbackGuideIndex.Entry entry:entries) known.add(entry.id);
+            ArrayList<FallbackGuideIndex.Phrase> phrases=new ArrayList<>();
+            for(int i=0;i<groups.length();i++) {
+                JSONArray group=groups.getJSONArray(i);
+                if(group.length()!=2) throw new IOException("Invalid phrase group");
+                JSONArray ids=group.getJSONArray(0), texts=group.getJSONArray(1);
+                ArrayList<String> targets=new ArrayList<>();
+                for(int j=0;j<ids.length();j++) {
+                    String id=ids.getString(j);
+                    if(!known.contains(id) || targets.contains(id)) throw new IOException("Invalid phrase target");
+                    targets.add(id);
+                }
+                if(targets.isEmpty() || texts.length()==0) throw new IOException("Empty phrase group");
+                for(int j=0;j<texts.length();j++) phrases.add(new FallbackGuideIndex.Phrase(texts.getString(j),targets));
+            }
+            Log.i("PULS_QA","NATIVE_PHRASES_READY:"+phrases.size());
+            return phrases;
+        } catch(Exception ex) {
+            // The canonical guides and literal search stay available even if
+            // the independent phrase asset is missing or damaged.
+            Log.w("PULS_QA","Native phrase index unavailable; using literal search",ex);
+            return Collections.emptyList();
         }
     }
 
@@ -575,7 +609,7 @@ public final class MainActivity extends Activity {
                     JSONObject p=pages.optJSONObject(i);
                     if(p!=null)entries.add(new FallbackGuideIndex.Entry(p.optString("id"),p.optString("ru"),p.optString("en"),p.optString("aliases"),p.optString("level")));
                 }
-                fallbackIndex=new FallbackGuideIndex(entries);
+                fallbackIndex=new FallbackGuideIndex(entries,localFallbackPhrases(entries));
             }
             final Runnable[] refresh=new Runnable[1];
             Button prev=nativeButton(pagination,tr("Назад","Previous"),()->{fallbackPage--;refresh[0].run();});

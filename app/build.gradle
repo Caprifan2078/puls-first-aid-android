@@ -68,9 +68,31 @@ def generateFallbackGuides = tasks.register('generateFallbackGuides') {
                 throw new GradleException("Invalid bilingual steps: ${row.id}")
             }
         }
+        // Reuse the exact web search phrase table; never invent medical mappings.
+        def phrasePrefix = 'const SEARCH_PHRASES='
+        int phraseStart = html.indexOf(phrasePrefix)
+        if (phraseStart < 0) throw new GradleException('Canonical search phrases missing')
+        int phraseEnd = html.indexOf(';\nlet normalizedSearchPhrases', phraseStart + phrasePrefix.length())
+        if (phraseEnd < 0) throw new GradleException('Canonical search phrase boundary missing')
+        def rawPhrases = html.substring(phraseStart + phrasePrefix.length(), phraseEnd)
+        def phraseRows = new groovy.json.JsonSlurper().parseText(rawPhrases)
+        if (!(phraseRows instanceof List) || phraseRows.isEmpty()) {
+            throw new GradleException('Canonical search phrases must be a nonempty list')
+        }
+        phraseRows.eachWithIndex { row, i ->
+            if (!(row instanceof List) || row.size()!=2 ||
+                    !(row[0] instanceof List) || row[0].isEmpty() ||
+                    !(row[1] instanceof List) || row[1].isEmpty() ||
+                    !row[0].every { it instanceof String && seenIds.contains(it) } ||
+                    row[0].toSet().size()!=row[0].size() ||
+                    !row[1].every { nonblank(it) }) {
+                throw new GradleException("Invalid canonical search phrase group ${i+1}")
+            }
+        }
         def target = fallbackAssetDir.get().file('fallback-guides.json').asFile
         target.parentFile.mkdirs()
         target.setText(raw, 'UTF-8')
+        fallbackAssetDir.get().file('fallback-search-phrases.json').asFile.setText(rawPhrases, 'UTF-8')
     }
 }
 android.sourceSets.main.assets.srcDir(fallbackAssetDir)

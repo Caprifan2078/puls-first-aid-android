@@ -9,6 +9,7 @@ on:
       - 'tools/*Test.java'
       - 'tools/native_recovery_smoke.py'
       - 'tools/test_native_recovery_smoke.py'
+      - 'tools/test_fallback_search_corpus.py'
       - 'tools/*.test.cjs'
       - 'app/src/main/assets/index.html'
       - '.github/workflows/native-fallback-smoke.yml'
@@ -77,6 +78,8 @@ jobs:
           python3 -m unittest discover -s tools -p 'test_video_candidate.py' -v
       - name: Test offline rhythm training policy
         run: node --test tools/rhythm_practice.test.cjs tools/family_plan.test.cjs tools/water_plan.test.cjs tools/evac_checklist.test.cjs tools/title_typo.test.cjs tools/search_corpus.test.cjs tools/child_navigation.test.cjs tools/body_browser.test.cjs
+      - name: Test every canonical native search phrase and target
+        run: python3 tools/test_fallback_search_corpus.py -v
       - name: Test native smoke diagnostic harness
         run: python3 -m unittest discover -s tools -p 'test_native_recovery_smoke.py' -v
       - name: Compile internal diagnostic only (not a distribution build)
@@ -90,6 +93,14 @@ jobs:
           with zipfile.ZipFile('app/build/outputs/apk/debug/app-debug.apk') as z:
               actual=z.read('assets/fallback-guides.json')
               assert actual==expected
+              expected_phrases=raw.split('const SEARCH_PHRASES=',1)[1].split(';\nlet normalizedSearchPhrases',1)[0].encode()
+              actual_phrases=z.read('assets/fallback-search-phrases.json')
+              assert actual_phrases==expected_phrases
+              groups=json.loads(actual_phrases)
+              phrase_count=sum(len(phrases) for ids,phrases in groups)
+              assert phrase_count>=194, 'native phrase count regression'
+              pathlib.Path('native-phrase-count.txt').write_text(str(phrase_count))
+              print(f'PASS: all {phrase_count} search phrases match canonical data byte-for-byte')
               rows=json.loads(actual)
               assert len(rows)>=162, 'guide count regression'
               assert len(next(p for p in rows if p['id']=='cpr')['stepsRu'])==5

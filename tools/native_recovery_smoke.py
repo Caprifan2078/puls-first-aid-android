@@ -157,6 +157,8 @@ def main():
     require_button(nodes, DIAL)
     tap(require_button(nodes, OPEN))
     wait_log(f"NATIVE_DATABASE_READY:{count}", "native-manual-recovery.txt")
+    phrase_count=int(Path("native-phrase-count.txt").read_text())
+    wait_log(f"NATIVE_PHRASES_READY:{phrase_count}", "native-phrases.txt")
     dump("native-manual-recovery", lambda n: button(n, DIAL) is not None)
     start("puls_qa_native_fallback")
     wait_log(f"NATIVE_DATABASE_READY:{count}", "native-database.txt")
