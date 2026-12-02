@@ -62,6 +62,7 @@ def audit(apk):
         if len(names)!=len(set(names)): raise ValueError("duplicate ZIP entries")
         names=set(names)
         issues=[]
+        legacy_equipment=set()
         def manifest(category, default):
             path="assets/media/"+category+"/manifest.json"
             if path not in names:return default
@@ -131,6 +132,12 @@ def audit(apk):
                 if not isinstance(label,dict) or not isinstance(label.get("group"),str) or not isinstance(label.get("id"),str):
                     issues.append({"category":"review_label","file":name});continue
                 group=label["group"];prefix,sep,ident=label["id"].partition(":")
+                # The runtime accepts this historical equipment label. Preserve
+                # its exact ID for archive continuity, but never count it as a
+                # guide or medicine association.
+                if group=="equipment" and label["id"]=="guide:equipment":
+                    legacy_equipment.add(name)
+                    continue
                 if not sep or prefix!=group:
                     issues.append({"category":"review_label","file":name});continue
                 # Match the runtime's explicit exclusion of this misleading recovery video.
@@ -146,7 +153,8 @@ def audit(apk):
         summary={"guides":len(g),"steps":len(steps),"medicines":len(m),"guides_with_approved_photo":sum(x["photos"]>0 for x in g),"guides_with_approved_video":sum(x["videos"]>0 for x in g),"guides_with_candidate_photo":sum(x["candidate_photos"]>0 for x in g),"guides_with_candidate_video":sum(x["candidate_videos"]>0 for x in g),"steps_with_approved_photo":sum(x["photos"]>0 for x in steps),"steps_with_approved_video":sum(x["videos"]>0 for x in steps),"medicines_with_local_photo":sum(x["local_photo"] for x in m),"medicines_with_approved_photo":sum(x["approved_photo"] for x in m),"medicines_with_candidate_photo":sum(x["candidate_photos"]>0 for x in m)}
         # A topic-level picture never counts for a specific step, and candidates never count as approved.
         complete=not issues and all(summary[k]==summary[target] for k,target in [("guides_with_approved_photo","guides"),("guides_with_approved_video","guides"),("steps_with_approved_photo","steps"),("steps_with_approved_video","steps"),("medicines_with_approved_photo","medicines")])
-        return {"summary":summary,"complete":complete,"issues":issues,"guides":guides,"medicines":medicines}
+        return {"summary":summary,"complete":complete,"issues":issues,
+                "legacy_equipment_candidates":sorted(legacy_equipment),"guides":guides,"medicines":medicines}
 def main():
     p=argparse.ArgumentParser();p.add_argument("--apk",type=Path,required=True);p.add_argument("--out",type=Path,required=True);p.add_argument("--require-complete",action="store_true");p.add_argument("--review-queue",type=Path);a=p.parse_args()
     report=audit(a.apk);a.out.write_text(json.dumps(report,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")

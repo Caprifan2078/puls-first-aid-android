@@ -103,6 +103,30 @@ jobs:
           emulator-options: -no-snapshot -no-window -no-audio -gpu swiftshader
           disable-animations: true
           script: python3 tools/native_recovery_smoke.py
+      - name: Prepare compact QA APK only after successful emulator validation
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import zipfile
+          apk=Path('app/build/outputs/apk/debug/app-debug.apk')
+          with zipfile.ZipFile(apk) as z:
+              names=z.namelist()
+              assert len(names)==len(set(names)), 'duplicate APK entries'
+              assert not any(n.startswith(('assets/media/review/','assets/media/review-previews/')) for n in names), 'not a compact build'
+              assert 'assets/fallback-guides.json' in names and 'assets/fallback-search-phrases.json' in names
+          assert apk.stat().st_size <= 50_000_000, 'compact QA APK size regression'
+          PY
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose app/build/outputs/apk/debug/app-debug.apk
+          mkdir -p compact-qa
+          cp app/build/outputs/apk/debug/app-debug.apk compact-qa/PULS-compact-QA.apk
+          (cd compact-qa && sha256sum PULS-compact-QA.apk > SHA256SUMS.txt)
+          printf '%s\n' "QA only. Full review media is deliberately not included. Independent clinical review is pending. Not for public distribution." > compact-qa/README.txt
+      - name: Publish compact installation-tested QA APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: PULS-Compact-QA-APK
+          path: compact-qa/
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: always()
         with:
