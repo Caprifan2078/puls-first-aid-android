@@ -366,7 +366,7 @@ const $=s=>document.querySelector(s);
 const esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const t=k=>I[state.lang][k]||k;
 const caption=(p)=>p[state.lang]||p.ru;
-const norm=s=>String(s||"").toLowerCase().replace(/ё/g,"е").replace(/[^a-zа-яa-z0-9 ]/ig," ").replace(/\s+/g," ").trim();
+const norm=s=>String(s||"").normalize("NFC").toLowerCase().replace(/ё/g,"е").replace(/[^a-zа-яa-z0-9 ]/ig," ").replace(/\s+/g," ").trim();
 const match=(p,q)=>{const query=norm(q).split(" ").filter(w=>w.length>1).slice(0,8);const cache=match.cache||(match.cache=new WeakMap());let entry=cache.get(p);if(!entry){const hay=norm(p.ru+" "+p.en+" "+p.aliases+" "+(p.stepsRu||[]).join(" ")+" "+(p.stepsEn||[]).join(" "));entry={hay,words:[...new Set(hay.split(" ").filter(w=>w.length>2))]};entry.prefixes=new Set();entry.byFirst=new Map();for(const z of entry.words){if(z.length>=4)entry.prefixes.add(z.slice(0,4));const bucket=entry.byFirst.get(z[0])||[];bucket.push(z);entry.byFirst.set(z[0],bucket)};cache.set(p,entry)}return query.every(w=>entry.hay.includes(w)||(w.length>=4&&entry.prefixes.has(w.slice(0,4)))||(w.length>=5&&(entry.byFirst.get(w[0])||[]).some(z=>oneEdit(w,z))))};
 const dial=()=>'<a class="redbtn" href="tel:'+esc(state.num)+'" aria-label="'+esc(t("call"))+'">☎ '+esc(state.num)+' · '+esc(t("call"))+'</a>';
 const warn=()=>'<div class="banner"><span class="symbol">ⓘ</span><span>'+esc(t("warning"))+'</span></div>';
@@ -510,8 +510,8 @@ function computeTopicRows(q,category="all",criticalOnly=false){
  const typo=titleTypoScore(normalized,entry.words);
  if(!priority.has(p.id)&&!typo&&!match(p,normalized))return null;
  const score=(priority.get(p.id)||0)+(exactTitle?180:(" "+title+" ").includes(" "+normalized+" ")?100:(" "+aliases+" ").includes(" "+normalized+" ")?65:typo)+terms.reduce((n,w)=>n+(title.includes(w)?12:aliases.includes(w)?6:0),0);
- return {p,i,score};
- }).filter(Boolean).sort((a,b)=>b.score-a.score||a.i-b.i).map(x=>x.p);
+ return {p,i,score,exactTitle};
+ }).filter(Boolean).sort((a,b)=>Number(b.exactTitle)-Number(a.exactTitle)||b.score-a.score||a.i-b.i).map(x=>x.p);
 }
 function sosMatches(q){return searchTopicRows(q,"all",true)}
 function sosSearchResults(q){
