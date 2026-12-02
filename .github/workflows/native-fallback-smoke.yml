@@ -47,6 +47,18 @@ jobs:
           java -cp "$TMP" com.puls.firstaid.rebuild.GuideSpeechPolicyTest
           javac -d "$TMP" app/src/main/java/com/puls/firstaid/rebuild/GuideSpeechCommand.java tools/GuideSpeechCommandTest.java
           java -cp "$TMP" com.puls.firstaid.rebuild.GuideSpeechCommandTest
+      - name: Reject recurrence of API 35 cold-start insets crash (source guard)
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          s=Path('app/src/main/java/com/puls/firstaid/rebuild/MainActivity.java').read_text(encoding='utf-8')
+          m=s.split('private void setSafeContent',1)[1].split('private void createWebView',1)[0]
+          assert 'getWindow().getInsetsController()' not in m
+          assert m.index('getWindow().getDecorView();') < m.index('getWindow().setDecorFitsSystemWindows(false)')
+          assert m.index('setContentView(frame);') < m.index('frame.getWindowInsetsController()')
+          assert '!frame.isAttachedToWindow()' in m
+          print('PASS: source guard; actual Android launch is tested separately')
+          PY
       - name: Compile internal diagnostic only (not a distribution build)
         run: gradle --no-daemon :app:assembleDebug
       - name: Verify native asset equals exact canonical source
