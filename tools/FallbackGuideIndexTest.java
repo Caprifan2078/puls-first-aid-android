@@ -20,6 +20,17 @@ public final class FallbackGuideIndexTest {
         check(FallbackGuideIndex.page(idx.find(""),99).size()==3,"clamp");
         check(FallbackGuideIndex.page(idx.find("missing"),-1).isEmpty(),"empty page");
         entries.clear();
+        entries.add(new FallbackGuideIndex.Entry("other","Другая тема","Heartburn","ожог",false));
+        entries.add(new FallbackGuideIndex.Entry("burn","Ожог","Burn","горячая вода",false));
+        entries.add(new FallbackGuideIndex.Entry("cpr","Реанимация","Resuscitation","",true));
+        entries.add(new FallbackGuideIndex.Entry("child","Ребёнок","Child","",true));
+        idx=new FallbackGuideIndex(entries);
+        check(idx.find("burn").get(0).id.equals("burn"),"exact title within severity");
+        check(idx.find("cpr").size()==1,"identifier lookup");
+        check(idx.find("Ребе\u0308нок").size()==1,"decomposed Cyrillic");
+        check(idx.find("").get(0).critical,"critical first");
+        check(idx.find("unknown").isEmpty(),"no unrelated results");
+        entries.clear();
         for(int i=0;i<10000;i++)entries.add(new FallbackGuideIndex.Entry("g"+i,"Тема "+i,"Guide "+i,"общий",i%2==0));
         idx=new FallbackGuideIndex(entries);
         long start=System.nanoTime();
