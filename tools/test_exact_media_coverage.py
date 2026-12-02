@@ -89,4 +89,21 @@ class Coverage(unittest.TestCase):
             self.assertEqual(queue[0]["scope"],"medicine")
             self.assertEqual(queue[0]["guide_id"],"m")
             self.assertEqual(queue[0]["format"],"photo")
+    def test_legacy_equipment_kept_without_guide_or_medicine_credit(self):
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)/"test.apk"
+            name="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.mp4"
+            row=candidate(labels=[{"group":"equipment","id":"guide:equipment"},
+                                  {"group":"equipment","id":"guide:g"},
+                                  {"group":"equipment","id":"guide:equipment"}])
+            with zipfile.ZipFile(p,"w") as z:
+                z.writestr("assets/index.html",'const PAGES=[{"id":"g","ru":"Guide","stepsRu":["step"],"stepsEn":["step"]}];const MEDICINES=[];')
+                z.writestr("assets/media/review/manifest.json",json.dumps({"review_only":[row]}))
+                z.writestr("assets/media/review/"+name,b"candidate")
+            report=audit(p)
+            self.assertEqual(report["legacy_equipment_candidates"],[name])
+            self.assertEqual(report["issues"],[{"category":"review_label","file":name}])
+            self.assertEqual(report["summary"]["guides_with_candidate_video"],0)
+            self.assertEqual(report["summary"]["guides_with_approved_video"],0)
+            self.assertFalse(report["complete"])
 if __name__=="__main__":unittest.main()

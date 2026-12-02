@@ -15,8 +15,21 @@ try{
   for(const route of ["home","sos","catalog","kits","kits/medicines","more","more/study"]){
    await p.goto(base+"/index.html#/"+route);await p.waitForFunction(r=>renderedHash==="#/"+r,route);
    assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),route+" overflow "+width);
+   if(route==="home"||route==="catalog"){
+    const placeholderFits=await p.locator("#search").evaluate(input=>{
+     const style=getComputedStyle(input),ctx=document.createElement("canvas").getContext("2d");
+     ctx.font=style.font||style.fontSize+" "+style.fontFamily;
+     return ctx.measureText(input.placeholder).width<=input.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight)+1;
+    });
+    assert.ok(placeholderFits,route+" search prompt clipped at "+width+" "+lang);
+   }
    if(route==="home"){
-    assert.equal(await p.locator("#home-browse .emergency-tile").count(),8);
+    const adult=await p.locator("#home-browse > .emergency-grid .emergency-tile").evaluateAll(nodes=>nodes.map(a=>a.getAttribute("href")));
+    const child=await p.locator("#home-browse .child-quick-access .emergency-tile").evaluateAll(nodes=>nodes.map(a=>a.getAttribute("href")));
+    assert.deepEqual(adult,["cpr","unconscious","bleeding","choking","stroke","heart","anaphylaxis","seizure"].map(id=>"#/topic/"+id));
+    assert.deepEqual(child,["child-cpr","infant-choking"].map(id=>"#/topic/"+id));
+    assert.equal(await p.locator("#home-browse [data-child-catalog]").getAttribute("href"),"#/catalog/children");
+    assert.equal(await p.locator("#home-browse .emergency-tile").count(),10);
     assert.equal(await p.locator('.home-links a[href="#/kits/medicines"]').count(),1);
     assert.equal(await p.locator('.home-links a[href="#/favorites"]').count(),1);
     assert.equal(await p.locator('.navitem[href="#/catalog"]').innerText(),lang==="ru"?"Темы":"Library");
@@ -66,8 +79,18 @@ try{
     assert.equal(await p.locator('[data-action="theme"]').getAttribute("aria-checked"),String(light));
     await p.locator(".settings-panel > summary").click();
    }
-   if(route==="more/study"){assert.ok(await p.locator(".study-section").evaluate(e=>e.open));assert.equal(await p.locator(".settings-panel").evaluate(e=>e.open),false)}
+   if(route==="more/study"){
+    assert.ok(await p.locator(".study-section").evaluate(e=>e.open));assert.equal(await p.locator(".settings-panel").evaluate(e=>e.open),false);
+    const labels=p.locator(".memory-overview > div > span");
+    assert.deepEqual(await labels.allTextContents(),lang==="ru"?["Новые","К повтору","По плану"]:["New","Review due","Scheduled"]);
+    const readable=await labels.evaluateAll(nodes=>nodes.every(el=>{
+     const style=getComputedStyle(el),ctx=document.createElement("canvas").getContext("2d");ctx.font=style.font||style.fontSize+" "+style.fontFamily;
+     return el.textContent.split(/\s+/).every(word=>ctx.measureText(word).width<=el.clientWidth+1);
+    }));
+    assert.ok(readable,"Memory label word clipped at "+width+" "+lang);
+   }
    if(width===390&&lang==="ru"&&!light)await p.screenshot({path:"puls-interface-"+route.replaceAll("/","-")+".png",animations:"disabled",fullPage:true});
+   if((width===320||width===390)&&lang==="ru"&&!light&&["home","more/study"].includes(route)){await p.evaluate(()=>window.scrollTo(0,0));await p.screenshot({path:"puls-interface-viewport-"+width+"-"+route.replaceAll("/","-")+".png",animations:"disabled"});}
    checked++;
   }
   assert.deepEqual(errors,[]);await context.close();

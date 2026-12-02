@@ -2,7 +2,7 @@ name: PULS integrated offline media APK
 on:
   workflow_dispatch:
   pull_request:
-    branches: [qa/puls-clean-emergency-ui-20261130]
+    branches: [qa/puls-clean-emergency-ui-20261130, qa/puls-native-search-regression-20261202]
   push:
     branches: [qa/puls-integrated-media-20261127]
 concurrency:
@@ -17,6 +17,8 @@ jobs:
       actions: read
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -48,6 +50,11 @@ jobs:
             sleep "$((attempt * 45))"
           done
           exit 1
+      - name: Verify canonical native search before media preparation
+        run: |
+          python3 tools/test_fallback_search_corpus.py -v
+          python3 -m unittest discover -s tools -p 'test_native_recovery_smoke.py' -v
+          python3 -m unittest discover -s tools -p 'test_verify_native_assets.py' -v
       - name: Import full offline assets if uploaded
         shell: bash
         run: |
@@ -69,7 +76,7 @@ jobs:
             exit 1
           fi
       - name: Acquire QA medicine photographs (compact UI branch only)
-        if: (github.ref_name == 'qa/puls-integrated-media-20261127' || (github.head_ref == 'qa/puls-human-factors-20261130' || github.ref_name == 'qa/puls-human-factors-20261130'))
+        if: (github.ref_name == 'qa/puls-integrated-media-20261127' || (github.head_ref == 'qa/puls-human-factors-20261130' || github.ref_name == 'qa/puls-human-factors-20261130' || github.base_ref == 'qa/puls-native-search-regression-20261202'))
         run: |
           if ! command -v ffmpeg >/dev/null; then
             sudo apt-get update -qq
@@ -82,7 +89,7 @@ jobs:
           node --test tools/ui_media.test.cjs
           python3 tools/audit_media_rights.py --mode qa
       - name: Publish medicine photo QA report
-        if: always() && (github.ref_name == 'qa/puls-integrated-media-20261127' || (github.head_ref == 'qa/puls-human-factors-20261130' || github.ref_name == 'qa/puls-human-factors-20261130'))
+        if: always() && (github.ref_name == 'qa/puls-integrated-media-20261127' || (github.head_ref == 'qa/puls-human-factors-20261130' || github.ref_name == 'qa/puls-human-factors-20261130' || github.base_ref == 'qa/puls-native-search-regression-20261202'))
         uses: actions/upload-artifact@v4
         with:
           name: PULS-Medicine-Photo-QA-Report
@@ -102,7 +109,7 @@ jobs:
           PY
           node --check webview_app_check.js
       - name: Test local video byte ranges on JVM
-        if: (github.ref_name == 'qa/puls-integrated-media-20261127' || (github.head_ref == 'qa/puls-human-factors-20261130' || github.ref_name == 'qa/puls-human-factors-20261130'))
+        if: (github.ref_name == 'qa/puls-integrated-media-20261127' || (github.head_ref == 'qa/puls-human-factors-20261130' || github.ref_name == 'qa/puls-human-factors-20261130' || github.base_ref == 'qa/puls-native-search-regression-20261202'))
         run: |
           TMP="$(mktemp -d)"
           trap 'rm -rf "$TMP"' EXIT
@@ -251,6 +258,8 @@ jobs:
             sleep "$((attempt * 25))"
           done
           exit 1
+      - name: Verify packaged native guide and search assets
+        run: python3 tools/verify_native_assets.py --apk app/build/outputs/apk/debug/app-debug.apk
       - name: Audit per-guide, per-step and medicine coverage in newly built APK
         run: |
           python3 -m unittest discover -s tools -p 'test_exact_media_coverage.py'
@@ -276,7 +285,7 @@ jobs:
           test -s app/build/outputs/apk/debug/app-debug.apk
           sha256sum app/build/outputs/apk/debug/app-debug.apk
       - name: Verify packaged media licenses and checksums
-        if: (github.ref_name == 'qa/puls-integrated-media-20261127' || (github.head_ref == 'qa/puls-human-factors-20261130' || github.ref_name == 'qa/puls-human-factors-20261130'))
+        if: (github.ref_name == 'qa/puls-integrated-media-20261127' || (github.head_ref == 'qa/puls-human-factors-20261130' || github.ref_name == 'qa/puls-human-factors-20261130' || github.base_ref == 'qa/puls-native-search-regression-20261202'))
         run: python3 tools/audit_media_rights.py --mode qa --apk app/build/outputs/apk/debug/app-debug.apk --review-root app/src/debug/assets/media/review
       - uses: actions/download-artifact@v4
         with:
@@ -324,7 +333,7 @@ jobs:
           if [ -e /dev/kvm ]; then sudo chmod a+rw /dev/kvm; else echo 'KVM unavailable; using explicit software fallback'; fi
       - name: Install and open in Android emulator
         id: emulator
-        if: github.event_name == 'workflow_dispatch' || (github.ref_name == 'qa/puls-integrated-media-20261127' || (github.head_ref == 'qa/puls-human-factors-20261130' || github.ref_name == 'qa/puls-human-factors-20261130'))
+        if: github.event_name == 'workflow_dispatch' || (github.ref_name == 'qa/puls-integrated-media-20261127' || (github.head_ref == 'qa/puls-human-factors-20261130' || github.ref_name == 'qa/puls-human-factors-20261130' || github.base_ref == 'qa/puls-native-search-regression-20261202'))
         timeout-minutes: 25
         env:
           ANDROID_I_WANT_MY_TCG: 'yes'
@@ -338,6 +347,8 @@ jobs:
           disable-animations: true
           script: |
             set -e
+            adb shell svc wifi disable
+            adb shell svc data disable
             adb install -r app/build/outputs/apk/debug/app-debug.apk
             adb shell am start -W -n com.puls.firstaid.rebuild.ui83/com.puls.firstaid.rebuild.MainActivity
             adb shell pidof com.puls.firstaid.rebuild.ui83
@@ -363,17 +374,22 @@ jobs:
 
   modern-android:
     name: Android 15 offline installation and edge-to-edge smoke
-    if: github.event_name == 'workflow_dispatch' || github.ref_name == 'qa/puls-integrated-media-20261127' || (github.head_ref == 'qa/puls-human-factors-20261130' || github.ref_name == 'qa/puls-human-factors-20261130')
+    if: github.event_name == 'workflow_dispatch' || github.ref_name == 'qa/puls-integrated-media-20261127' || (github.head_ref == 'qa/puls-human-factors-20261130' || github.ref_name == 'qa/puls-human-factors-20261130' || github.base_ref == 'qa/puls-native-search-regression-20261202')
     needs: android
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
       contents: read
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           name: PULS-Android-Compiled-APK
           path: apk
+      - name: Verify exact downloaded native assets
+        run: python3 tools/verify_native_assets.py --apk apk/app-debug.apk
       - uses: android-actions/setup-android@v3
         with:
           packages: platform-tools
@@ -384,6 +400,7 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         env:
           ANDROID_I_WANT_MY_TCG: 'yes'
+          PULS_QA_APK: apk/app-debug.apk
         with:
           api-level: 35
           target: google_apis
@@ -391,41 +408,9 @@ jobs:
           profile: pixel_6
           emulator-options: -no-snapshot -no-window -no-audio -gpu swiftshader -partition-size 8192
           disable-animations: true
-          script: |
-            set -e
-            adb logcat -c
-            # Simulate unavailable mobile data and Wi-Fi before opening the full offline app.
-            adb shell svc wifi disable
-            adb shell svc data disable
-            adb install -r apk/app-debug.apk
-            adb shell am start -W -n com.puls.firstaid.rebuild.ui83/com.puls.firstaid.rebuild.MainActivity
-            for i in $(seq 1 45); do adb logcat -d -s PULS_QA:I -v brief > puls-api35-launch.txt; grep -q "UI_READY:true" puls-api35-launch.txt && break; sleep 2; done
-            grep -q "UI_READY:true" puls-api35-launch.txt
-            adb shell pidof com.puls.firstaid.rebuild.ui83
-            adb exec-out screencap -p > puls-api35-home.png
-            adb logcat -d -s AndroidRuntime:E chromium:E PULS_QA:I -v brief > puls-api35-runtime.txt
-            # Native fallback is deliberately tested without WebView and without data connectivity.
-            adb shell am force-stop com.puls.firstaid.rebuild.ui83
-            adb logcat -c
-            adb shell am start -W -n com.puls.firstaid.rebuild.ui83/com.puls.firstaid.rebuild.MainActivity --ez puls_qa_native_fallback true
-            for i in $(seq 1 30); do adb logcat -d -s PULS_QA:I AndroidRuntime:E -v brief > puls-api35-native-fallback.txt; grep -q "NATIVE_GUIDE_READY:cpr:5" puls-api35-native-fallback.txt && break; sleep 1; done
-            adb logcat -d -b crash > puls-api35-native-crash.txt
-            adb exec-out screencap -p > puls-api35-native.png
-            adb shell uiautomator dump /sdcard/puls-native.xml || true
-            adb pull /sdcard/puls-native.xml puls-api35-native.xml || true
-            cat puls-api35-native-fallback.txt
-            cat puls-api35-native-crash.txt
-            grep -q "NATIVE_FALLBACK" puls-api35-native-fallback.txt
-            grep -q "NATIVE_DATABASE_READY:162" puls-api35-native-fallback.txt
-            grep -q "NATIVE_GUIDE_READY:cpr:5" puls-api35-native-fallback.txt
-            grep -q "112" puls-api35-native.xml
-            grep -q "Резервный режим" puls-api35-native.xml
-            adb shell am force-stop com.puls.firstaid.rebuild.ui83
-            adb logcat -c
-            adb shell am start -W -n com.puls.firstaid.rebuild.ui83/com.puls.firstaid.rebuild.MainActivity
-            for i in $(seq 1 45); do adb logcat -d -s PULS_QA:I -v brief > puls-api35-restart.txt; grep -q "UI_READY:true" puls-api35-restart.txt && break; sleep 2; done
-            grep -q "UI_READY:true" puls-api35-restart.txt
-            (cd apk && sha256sum app-debug.apk > apk.sha256)
+          script: python3 tools/native_recovery_smoke.py
+      - name: Record checksum of installation-tested APK
+        run: (cd apk && sha256sum app-debug.apk > apk.sha256)
       - name: Publish API 30 and 35 installation-tested APK
         uses: actions/upload-artifact@v4
         with:
@@ -437,6 +422,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: PULS-Android-API35-Diagnostics
-          path: puls-api35-*
+          path: |
+            puls-api35-*
+            native-*.*
           if-no-files-found: warn
 
