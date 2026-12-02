@@ -72,5 +72,35 @@ try{
   }
   assert.deepEqual(errors,[]);await context.close();
  }
+
+ // A synthetic manifest exercises direct study-to-gallery navigation without relying on a large media download.
+ const mediaContext=await browser.newContext({viewport:{width:320,height:568},isMobile:true,hasTouch:true});
+ const mediaPage=await mediaContext.newPage(),mediaErrors=[];
+ mediaPage.on("pageerror",e=>mediaErrors.push(e.message));
+ const candidate=(n,id)=>({file:n.repeat(40)+".mp4",title:"Fixture "+id,author:"QA",license:"CC0",source:"https://commons.wikimedia.org/wiki/File:Fixture.webm",clinical_approval:false,rights_review:"pending",visual_review:"pending",labels:[{id:"guide:"+id,group:"guide",ru:id,en:id}]});
+ await mediaPage.route("**/media/review/manifest.json",r=>r.fulfill({json:{schema:1,review_only:[candidate("a","cpr"),candidate("b","burn")]}}));
+ await mediaPage.goto(base+"/index.html#/more/study/cpr");
+ await mediaPage.locator('[data-memory="reveal"]').click();
+ const studyLink=mediaPage.locator('.study-review-link[href="#/review/guide/cpr"]');
+ await studyLink.waitFor();
+ assert.match(await studyLink.innerText(),/0 фото · 1 видео|0 photos · 1 videos/);
+ await studyLink.click();
+ await mediaPage.waitForFunction(()=>renderedHash==="#/review/guide/cpr"&&document.querySelector("#review-topic")?.value==="guide:cpr");
+ assert.equal(await mediaPage.locator(".review-card").count(),1);
+ assert.match(await mediaPage.locator(".review-card strong").innerText(),/Fixture cpr/);
+ await mediaPage.locator("#langbtn").click();
+ assert.equal(await mediaPage.locator("#review-topic").inputValue(),"guide:cpr");
+ await mediaPage.goBack();
+ await mediaPage.waitForFunction(()=>renderedHash==="#/more/study/cpr"&&!!document.querySelector(".memory-answer"));
+ assert.ok(await mediaPage.locator(".memory-answer").isVisible());
+ await mediaPage.goto(base+"/index.html#/review/guide/burn");
+ await mediaPage.waitForFunction(()=>document.querySelector("#review-topic")?.value==="guide:burn");
+ assert.equal(await mediaPage.locator(".review-card").count(),1);
+ await mediaPage.locator('#nav a[href="#/sos"]').click();
+ await mediaPage.waitForFunction(()=>renderedHash==="#/sos");
+ assert.equal(await mediaPage.locator(".review-card,.study-review-link").count(),0);
+ assert.deepEqual(mediaErrors,[]);
+ await mediaContext.close();
+ console.log("PASS: direct topic media route, bilingual filter, retained study answer, cold reload, no candidates in SOS");
  console.log("PASS: "+checked+" interface screens, clear controls, wrapped categories, study hierarchy and settings states");
 }finally{await browser?.close();await new Promise(r=>server.close(r))}
