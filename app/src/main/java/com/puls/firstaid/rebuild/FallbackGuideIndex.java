@@ -1,5 +1,6 @@
 package com.puls.firstaid.rebuild;
 
+import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -9,24 +10,31 @@ import java.util.Locale;
 final class FallbackGuideIndex {
     static final int PAGE_SIZE = 24;
     static final class Entry {
-        final String id, ru, en, haystack;
+        final String id, ru, en, haystack, normalizedId, normalizedRu, normalizedEn;
         final boolean critical;
+        final int priority;
         Entry(String id, String ru, String en, String aliases, boolean critical) {
-            this.id=id; this.ru=ru; this.en=en; this.critical=critical;
-            this.haystack=normalize(ru+" "+en+" "+aliases);
+            this(id,ru,en,aliases,critical?"critical":"common");
+        }
+        Entry(String id, String ru, String en, String aliases, String level) {
+            this.id=id; this.ru=ru; this.en=en;
+            this.priority="critical".equals(level)?0:"urgent".equals(level)?1:2;
+            this.critical=priority==0;
+            this.normalizedId=normalize(id); this.normalizedRu=normalize(ru); this.normalizedEn=normalize(en);
+            this.haystack=normalize(id+" "+ru+" "+en+" "+aliases);
         }
     }
 
     private final List<Entry> ordered;
     FallbackGuideIndex(List<Entry> entries) {
         ArrayList<Entry> rows=new ArrayList<>(entries.size());
-        for (Entry entry:entries) if (entry.critical) rows.add(entry);
-        for (Entry entry:entries) if (!entry.critical) rows.add(entry);
+        for (int priority=0;priority<3;priority++)
+            for (Entry entry:entries) if (entry.priority==priority) rows.add(entry);
         ordered=Collections.unmodifiableList(rows);
     }
 
     static String normalize(String text) {
-        return text.toLowerCase(Locale.ROOT).replace('ё','е')
+        return Normalizer.normalize(text, Normalizer.Form.NFC).toLowerCase(Locale.ROOT).replace('ё','е')
                 .replaceAll("[^\\p{L}\\p{N}]+"," ").trim();
     }
 
@@ -35,11 +43,17 @@ final class FallbackGuideIndex {
         if(q.isEmpty()) return ordered;
         String[] terms=q.split(" ");
         ArrayList<Entry> result=new ArrayList<>();
+        List<List<Entry>> ranked=new ArrayList<>(6);
+        for(int i=0;i<6;i++) ranked.add(new ArrayList<>());
         for(Entry entry:ordered) {
             boolean matches=true;
             for(String term:terms) if(!entry.haystack.contains(term)) { matches=false; break; }
-            if(matches) result.add(entry);
+            if(matches) {
+                boolean title=q.equals(entry.normalizedId)||q.equals(entry.normalizedRu)||q.equals(entry.normalizedEn);
+                ranked.get(entry.priority*2+(title?0:1)).add(entry);
+            }
         }
+        for(List<Entry> bucket:ranked) result.addAll(bucket);
         return result;
     }
 

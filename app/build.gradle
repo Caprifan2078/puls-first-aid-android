@@ -28,3 +28,52 @@ tasks.register('auditReleaseMediaRights', Exec) {
 tasks.matching { it.name == 'preReleaseBuild' || it.name == 'mergeReleaseAssets' }.configureEach {
     dependsOn tasks.named('auditReleaseMediaRights')
 }
+
+
+// Independent offline data asset for the native recovery screen. The exact
+// same canonical guide JSON is used by both interfaces; no manual copy.
+def fallbackAssetDir = layout.buildDirectory.dir('generated/pulsFallbackAssets')
+def generateFallbackGuides = tasks.register('generateFallbackGuides') {
+    def source = file('src/main/assets/index.html')
+    inputs.file(source)
+    outputs.dir(fallbackAssetDir)
+    doLast {
+        def html = source.getText('UTF-8')
+        def prefix = 'const PAGES='
+        int start = html.indexOf(prefix)
+        if (start < 0) throw new GradleException('Canonical guide data missing')
+        int end = html.indexOf(';\nconst NAV=', start + prefix.length())
+        if (end < 0) throw new GradleException('Canonical guide boundary missing')
+        def raw = html.substring(start + prefix.length(), end)
+        def pages = new groovy.json.JsonSlurper().parseText(raw)
+        if (!(pages instanceof List) || pages.isEmpty()) {
+            throw new GradleException('Canonical guide data must be a nonempty list')
+        }
+        def nonblank = { value -> value instanceof String && !value.trim().isEmpty() }
+        def seenIds = new HashSet<String>()
+        pages.eachWithIndex { row, i ->
+            if (!(row instanceof Map) || !(row.id instanceof String) ||
+                    !(row.id ==~ /[a-z0-9-]+/) || !seenIds.add(row.id)) {
+                throw new GradleException("Invalid or duplicate guide ID at row ${i+1}")
+            }
+            if (!(row.level in ['critical', 'urgent', 'common'])) {
+                throw new GradleException("Invalid urgency for guide ${row.id}")
+            }
+            if (['ru', 'en', 'aliases', 'avoidRu', 'avoidEn', 'category'].any { !nonblank(row[it]) }) {
+                throw new GradleException("Missing bilingual guide text or metadata: ${row.id}")
+            }
+            if (!(row.stepsRu instanceof List) || !(row.stepsEn instanceof List) ||
+                    row.stepsRu.isEmpty() || row.stepsRu.size() != row.stepsEn.size() ||
+                    row.stepsRu.any { !nonblank(it) } || row.stepsEn.any { !nonblank(it) }) {
+                throw new GradleException("Invalid bilingual steps: ${row.id}")
+            }
+        }
+        def target = fallbackAssetDir.get().file('fallback-guides.json').asFile
+        target.parentFile.mkdirs()
+        target.setText(raw, 'UTF-8')
+    }
+}
+android.sourceSets.main.assets.srcDir(fallbackAssetDir)
+tasks.matching { it.name.matches('merge.*Assets') }.configureEach {
+    dependsOn(generateFallbackGuides)
+}
