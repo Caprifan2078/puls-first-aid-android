@@ -98,6 +98,16 @@ final class FallbackGuideIndex {
         return result;
     }
 
+    /** Check boundaries on pre-normalized words; no approximate matches are introduced. */
+    private static boolean wholeWord(String text, String term, int first) {
+        for (int pos=first; pos>=0; pos=text.indexOf(term,pos+1)) {
+            int end=pos+term.length();
+            if ((pos==0 || text.charAt(pos-1)==' ') &&
+                    (end==text.length() || text.charAt(end)==' ')) return true;
+        }
+        return false;
+    }
+
     List<Entry> find(String query) {
         // Blank input is browsing; a nonblank input with no words is not a match.
         if(query==null || query.trim().isEmpty()) return ordered;
@@ -106,20 +116,29 @@ final class FallbackGuideIndex {
         String[] terms=q.split(" ");
         Map<String,Integer> scores=phraseScores(q);
         ArrayList<Entry> result=new ArrayList<>();
-        List<List<Entry>> ranked=new ArrayList<>(6);
-        for(int i=0;i<6;i++) ranked.add(new ArrayList<>());
+        List<List<Entry>> ranked=new ArrayList<>(12);
+        for(int i=0;i<12;i++) ranked.add(new ArrayList<>());
         for(Entry entry:ordered) {
-            boolean matches=scores.containsKey(entry.id);
-            if(!matches) {
+            boolean curated=scores.containsKey(entry.id);
+            boolean matches=curated, whole=true;
+            if(!curated) {
                 matches=true;
-                for(String term:terms) if(!entry.haystack.contains(term)) { matches=false; break; }
+                for(String term:terms) {
+                    int first=entry.haystack.indexOf(term);
+                    if(first<0) { matches=false; break; }
+                    if(whole && !wholeWord(entry.haystack,term,first)) whole=false;
+                }
             }
-            if(matches) ranked.get(entry.priority*2+(entry.exact(q)?0:1)).add(entry);
+            if(matches) {
+                int rank=entry.exact(q)?0:curated?1:whole?2:3;
+                ranked.get(entry.priority*4+rank).add(entry);
+            }
         }
-        // Preserve urgency, exact-title ordering and stable source order; within
-        // equal groups prefer the already-curated phrase targets.
-        for(List<Entry> bucket:ranked) {
-            if(!scores.isEmpty() && bucket.size()>1)
+        // Keep urgency, exact titles and curated phrase scores above literal words;
+        // only reorder the remaining literal matches. Stable source order breaks ties.
+        for(int i=0;i<ranked.size();i++) {
+            List<Entry> bucket=ranked.get(i);
+            if(i%4<2 && !scores.isEmpty() && bucket.size()>1)
                 bucket.sort((a,b)->Integer.compare(scores.getOrDefault(b.id,0),scores.getOrDefault(a.id,0)));
             result.addAll(bucket);
         }
