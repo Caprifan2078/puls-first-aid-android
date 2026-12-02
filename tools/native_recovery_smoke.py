@@ -20,6 +20,43 @@ def adb(*args, check=True, timeout=45):
     return p
 
 
+def disable_network(attempts=12, delay=2):
+    """Wait for emulator services after boot; never continue after a failed disable."""
+    if attempts < 1:
+        raise ValueError("At least one offline setup attempt is required")
+    for service in ("wifi", "data"):
+        for attempt in range(attempts):
+            try:
+                result = adb("shell", "svc", service, "disable", check=False, timeout=10)
+                message = (result.stdout + result.stderr).decode(errors="replace").strip()
+                lower = message.lower()
+                transient = any(x in lower for x in (
+                    "can't find service", "device offline", "device not found"))
+                if result.returncode == 0 and not transient and not message:
+                    break
+                if not transient:
+                    raise RuntimeError(f"Failed to disable {service}: {message} (exit {result.returncode})")
+            except subprocess.TimeoutExpired as exc:
+                message = str(exc)
+            if attempt + 1 == attempts:
+                raise RuntimeError(f"Offline setup failed for {service} after {attempts} attempts: {message}")
+            print(f"Waiting for {service} service ({attempt + 1}/{attempts}): {message}", flush=True)
+            time.sleep(delay)
+    # Confirm the persisted radio settings. Do not waive the check if unreadable.
+    for setting in ("wifi_on", "mobile_data"):
+        for attempt in range(attempts):
+            try:
+                result = adb("shell", "settings", "get", "global", setting, check=False, timeout=10)
+                if result.returncode == 0 and result.stdout.strip() == b"0":
+                    break
+            except subprocess.TimeoutExpired:
+                pass
+            if attempt + 1 == attempts:
+                raise RuntimeError(f"Offline state not confirmed: {setting}")
+            time.sleep(delay)
+    print("PASS: Wi-Fi and mobile data disabled and settings verified", flush=True)
+
+
 def screenshot(name):
     data = adb("exec-out", "screencap", "-p").stdout
     if not data.startswith(b"\x89PNG\r\n\x1a\n"):
@@ -194,8 +231,7 @@ def verify_interactive_search(nodes):
 
 
 def main():
-    adb("shell", "svc", "wifi", "disable")
-    adb("shell", "svc", "data", "disable")
+    disable_network()
     adb("install", "-r", APK, timeout=120)
     count = int(Path("native-guide-count.txt").read_text())
     start("puls_qa_hold_startup")
