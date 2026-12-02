@@ -24,3 +24,7 @@ Input: GitHub Actions artifact 15159210325 (run 45905163614), file 2/video-revie
 To reproduce, extract the stated QA artifact into a temporary directory, verify the input hash and run `python3 tools/video_candidate.py INPUT.mp4 SEPARATE_QA_DIR --crf 26`. Use a separate output directory for each CRF experiment. Default CRF 23 is unchanged.
 
 Reference: FFmpeg SSIM per-frame stats documentation, https://ffmpeg.org/ffmpeg-filters.html#ssim
+
+## Follow-up: audio timing verification
+
+2026-12-03, FFmpeg 7.1.5. Re-encoded the same archived review-only input using CRF 26 and stream-copy audio. Input SHA-256 verified against the source artifact's report before processing and remained unchanged afterwards. Output hash exactly matched the previously recorded candidate (d251c9650d35d3debe23652d7cb82dd90b0e1c6ef28f8d2ca773d8f2a0e92669). Audio packet timing comparison using the new helper from PR #50: all 799 packets matched in count, byte boundaries, Skip Samples metadata and PTS/DTS/duration; maximum drift 0.0 ms. Input/output size unchanged from the earlier experiment (3175573 / 2390283 bytes). No candidate published in application assets. This verifies only this archived sample and is not clinical, visual or rights approval.
