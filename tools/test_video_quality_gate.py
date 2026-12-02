@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
-from video_candidate import candidate, digest, probe, run, structural_similarity, parse_frame_similarity, parse_frame_timestamps, compare_timestamps
+from video_candidate import candidate, digest, probe, run, structural_similarity, parse_frame_similarity, parse_frame_timestamps, compare_timestamps, audio_packet_hash, audio_packet_timing, compare_audio_timing, parse_audio_packet_timing
 
 
 @unittest.skipUnless(shutil.which('ffmpeg') and shutil.which('ffprobe'), 'ffmpeg required')
@@ -35,6 +35,8 @@ class VideoQualityGateTest(unittest.TestCase):
             self.assertEqual(report['properties']['frames'], before['frames'])
             self.assertEqual(report['properties']['sample_aspect_ratio'], before['sample_aspect_ratio'])
             self.assertTrue(report['audio_packet_hash_match'])
+            self.assertLessEqual(report['audio_timing_max_drift_ms'], 1.0)
+            self.assertGreater(report['audio_packet_count'], 0)
             self.assertLessEqual(report['frame_timing_max_drift_ms'], 1.0)
             self.assertGreaterEqual(report['ssim'], 0.98)
             self.assertGreaterEqual(report['ssim_min'], 0.95)
@@ -125,6 +127,53 @@ class VideoQualityGateTest(unittest.TestCase):
                     candidate(source, root / 'qa')
             self.assertEqual(list((root / 'qa').glob('*.mp4')), [])
             self.assertEqual(digest(source), sha)
+
+    def test_audio_offset_is_invisible_to_hash_but_rejected_by_timing(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            source, shifted = root / 'source.mp4', root / 'shifted.mp4'
+            run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=160x120:rate=25:duration=3',
+                 '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=44100:duration=2',
+                 '-c:v', 'libx264', '-crf', '0', '-pix_fmt', 'yuv420p', '-c:a', 'aac', str(source)])
+            run(['ffmpeg', '-v', 'error', '-i', str(source), '-itsoffset', '0.06', '-i', str(source),
+                 '-map', '0:v:0', '-map', '1:a:0', '-c', 'copy', str(shifted)])
+            self.assertEqual(audio_packet_hash(source), audio_packet_hash(shifted))
+            self.assertEqual(probe(source)['duration'], probe(shifted)['duration'])
+            before, after = audio_packet_timing(source), audio_packet_timing(shifted)
+            self.assertEqual(len(before), len(after))
+            self.assertEqual(compare_audio_timing(before, before), 0.0)
+            with self.assertRaisesRegex(ValueError, 'audio packet timing changed'):
+                compare_audio_timing(before, after)
+            self.assertGreater(abs(before[0][0][0]-after[0][0][0]), Decimal('0.05'))
+            sha = digest(source)
+            with patch('video_candidate.compare_audio_timing', side_effect=ValueError('audio packet timing changed')):
+                with self.assertRaisesRegex(ValueError, 'audio packet timing changed'):
+                    candidate(source, root / 'qa')
+            self.assertEqual(list((root / 'qa').glob('*.mp4')), [])
+            self.assertEqual(digest(source), sha)
+            print('QA identical audio payload with shifted presentation timing rejected')
+
+    def test_audio_packet_metadata_integrity(self):
+        def row(t, **kwargs):
+            return {'pts_time': str(t), 'dts_time': str(t), 'duration_time': '0.02', 'size': '128', **kwargs}
+        def parse(rows):
+            return parse_audio_packet_timing(json.dumps({'packets': rows}))
+        first = row('-0.02', side_data_list=[{'side_data_type': 'Skip Samples', 'skip_samples': 1024, 'discard_padding': 0}])
+        second = row('0')
+        before = parse([first, second])
+        self.assertEqual(compare_audio_timing(before, before), 0)
+        self.assertEqual(compare_audio_timing(before, parse([first, row('0.0005')])), 0.5)
+        for changed in ([row('-0.02'), second], [first, row('0', size='127')],
+                        [first, row('0', duration_time='0.03')], [first]):
+            with self.subTest(changed=changed), self.assertRaises(ValueError):
+                compare_audio_timing(before, parse(changed))
+        for bad in ([], [first, first], [row('NaN')], [row('0', duration_time='0')],
+                    [row('0', size='0')], [row('0', side_data_list=[{'side_data_type': 'unknown'}])]):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                parse(bad)
+        many = parse([row(Decimal(i)/50) for i in range(10000)])
+        self.assertEqual(compare_audio_timing(many, many), 0)
+        print('PASS: 10,000 audio packets and malformed metadata cases')
 
     def test_low_metric_never_publishes(self):
         with tempfile.TemporaryDirectory() as d:

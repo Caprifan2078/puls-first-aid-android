@@ -81,6 +81,55 @@ def compare_timestamps(before, after):
     return float(drift * 1000)
 
 
+def parse_audio_packet_timing(output):
+    """Retain packet timing, byte boundaries and AAC priming/padding metadata."""
+    rows = json.loads(output).get('packets')
+    if not isinstance(rows, list) or not rows:
+        raise ValueError('missing audio packets')
+    packets = []
+    for row in rows:
+        try:
+            times = tuple(Decimal(str(row[k])) for k in ('pts_time', 'dts_time', 'duration_time'))
+            size = int(row['size'])
+        except (InvalidOperation, KeyError, TypeError, ValueError) as exc:
+            raise ValueError('invalid audio packet metadata') from exc
+        if not all(t.is_finite() for t in times) or times[2] <= 0 or size <= 0:
+            raise ValueError('invalid audio packet duration or size')
+        if packets and (times[0] <= packets[-1][0][0] or times[1] <= packets[-1][0][1]):
+            raise ValueError('nonmonotonic audio packet timing')
+        side = row.get('side_data_list', [])
+        if not isinstance(side, list):
+            raise ValueError('invalid audio side data')
+        padding = []
+        for entry in side:
+            if not isinstance(entry, dict) or entry.get('side_data_type') != 'Skip Samples':
+                raise ValueError('unsupported audio side data; manual review required')
+            values = tuple(entry.get(k) for k in ('skip_samples', 'discard_padding'))
+            if any(type(n) is not int or n < 0 for n in values):
+                raise ValueError('invalid audio padding metadata')
+            padding.append(values)
+        packets.append((times, size, tuple(padding)))
+    return packets
+
+
+def audio_packet_timing(path):
+    output = run(['ffprobe', '-v', 'error', '-select_streams', 'a:0', '-show_packets',
+                  '-show_entries', 'packet=pts_time,dts_time,duration_time,size:packet_side_data=side_data_type,skip_samples,discard_padding',
+                  '-of', 'json', str(path)]).stdout
+    return parse_audio_packet_timing(output)
+
+
+def compare_audio_timing(before, after):
+    if not before or len(before) != len(after):
+        raise ValueError('audio packet count changed')
+    drift = max(abs(a - b) for old, new in zip(before, after) for a, b in zip(old[0], new[0]))
+    if drift > Decimal('0.001'):
+        raise ValueError('audio packet timing changed')
+    if any(old[1:] != new[1:] for old, new in zip(before, after)):
+        raise ValueError('audio packet boundaries or padding changed')
+    return float(drift * 1000)
+
+
 def audio_packet_hash(path):
     """Hash the actual encoded audio payload, not the surrounding MP4 metadata."""
     value = run(['ffmpeg', '-nostdin', '-v', 'error', '-i', str(path), '-map', '0:a:0',
@@ -130,6 +179,7 @@ def candidate(source, out_dir, crf=23):
     original_hash = digest(source)
     before = probe(source)
     before_timestamps = frame_timestamps(source, before['frames'])
+    before_audio = audio_packet_timing(source) if before['audio'] else []
     out_dir.mkdir(parents=True, exist_ok=True)
     dest = out_dir / (original_hash + '.mp4')
     if dest.exists() or dest.is_symlink():
@@ -154,6 +204,7 @@ def candidate(source, out_dir, crf=23):
         audio_match = not before['audio'] or audio_packet_hash(source) == audio_packet_hash(tmp)
         if not audio_match:
             raise ValueError('encoded audio payload changed')
+        audio_drift = compare_audio_timing(before_audio, audio_packet_timing(tmp)) if before['audio'] else None
         ssim = structural_similarity(source, tmp, before['frames'])
         quality_passed = ssim['mean'] >= 0.98 and ssim['min'] >= 0.95
         if digest(source) != original_hash:
@@ -166,7 +217,9 @@ def candidate(source, out_dir, crf=23):
                   'ssim_min': ssim['min'], 'ssim_min_threshold': 0.95,
                   'ssim_worst_frame': ssim['worst_frame'], 'ssim_frames': ssim['frames'],
                   'audio_packet_hash_match': audio_match, 'frame_timing_max_drift_ms': timing_drift_ms,
-                  'frame_timing_limit_ms': 1.0, 'quality_gate_passed': quality_passed,
+                  'frame_timing_limit_ms': 1.0, 'audio_timing_max_drift_ms': audio_drift,
+                  'audio_packet_count': len(before_audio), 'audio_timing_limit_ms': 1.0,
+                  'quality_gate_passed': quality_passed,
                   'accepted_candidate': quality_passed and new_size <= old_size * 0.9}
         if report['accepted_candidate']:
             # Publish the completed file atomically, on the same filesystem, without overwrite.
