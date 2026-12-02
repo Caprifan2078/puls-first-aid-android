@@ -71,6 +71,7 @@ public final class MainActivity extends Activity {
     private boolean uiReady;
     private boolean nativeFallback;
     private boolean fallbackEnglish = false;
+    private boolean nativeLanguagePending;
     private String fallbackNumber = "112";
     private final Handler uiHandler = new Handler(Looper.getMainLooper());
     private JSONArray fallbackPages;
@@ -91,10 +92,26 @@ public final class MainActivity extends Activity {
     }
 
     private void checkUiReady(WebView view, int generation, int attempt) {
-        if (qaHoldStartup || view != web || generation != readyGeneration || isFinishing() || isDestroyed()) return;
-        view.evaluateJavascript("document.readyState !== 'loading' && !!document.querySelector('#app h1') && !!document.querySelector('#nav a')", result -> {
-            if (view != web || generation != readyGeneration || isFinishing() || isDestroyed()) return;
+        if (qaHoldStartup || uiReady || view != web || generation != readyGeneration || isFinishing() || isDestroyed()) return;
+        final boolean syncing = nativeLanguagePending;
+        final String language = fallbackEnglish ? "en" : "ru";
+        String check = "(function(){if(document.readyState==='loading'||!document.querySelector('#app h1')||!document.querySelector('#nav a'))return false;";
+        if (syncing) {
+            // The language is a fixed allowlisted literal, never arbitrary user text.
+            check += "if(typeof state==='undefined'||typeof route!=='function'||typeof store==='undefined')return false;"
+                    + "if(state.lang!=='"+language+"'){state.lang='"+language+"';route(true);}"
+                    + "store.set('lang','"+language+"');"
+                    + "if(document.documentElement.lang!=='"+language+"')return false;";
+        }
+        check += "return true;})()";
+        view.evaluateJavascript(check, result -> {
+            if (uiReady || view != web || generation != readyGeneration || isFinishing() || isDestroyed()) return;
             if ("true".equals(result)) {
+                if (syncing && nativeLanguagePending) {
+                    nativeLanguagePending=false;
+                    getSharedPreferences("puls_emergency", MODE_PRIVATE).edit().remove("native_lang_pending").apply();
+                    Log.i("PULS_QA","NATIVE_LANGUAGE_SYNC:"+language);
+                }
                 uiReady = true;
                 dismissStartupPanel();
                 Log.i("PULS_QA", "UI_READY:true");
@@ -114,6 +131,7 @@ public final class MainActivity extends Activity {
         android.content.SharedPreferences prefs = getSharedPreferences("puls_emergency", MODE_PRIVATE);
         fallbackEnglish = state == null ? "en".equals(prefs.getString("lang","ru")) : state.getBoolean("fallback_en");
         fallbackNumber = EmergencySettings.safeNumber(prefs.getString("num","112"));
+        nativeLanguagePending = prefs.getBoolean("native_lang_pending",false);
         // Debug-only emulator hooks; production builds cannot activate them via intents.
         qaHoldStartup = (getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
                 && getIntent().getBooleanExtra("puls_qa_hold_startup", false);
@@ -228,7 +246,8 @@ public final class MainActivity extends Activity {
                             updateScreenAwake();
                         } else if (data != null && data.startsWith("lang:")) {
                             String lang = data.substring(5);
-                            if (EmergencySettings.validLanguage(lang)) rememberFallbackLanguage(lang);
+                            // Ignore the old WebView preference until the explicit native choice is applied.
+                            if (!nativeLanguagePending && EmergencySettings.validLanguage(lang)) rememberFallbackLanguage(lang);
                         } else if (data != null && data.startsWith("num:")) {
                             String number = data.substring(4);
                             if (EmergencySettings.validNumber(number) && !number.equals(fallbackNumber)) {
@@ -622,7 +641,6 @@ public final class MainActivity extends Activity {
             }
             fallbackTopic="";
             nativeText(box,tr("Текст доступен офлайн. Фото и видео — в основном режиме.","Text is available offline. Photos and videos are in the main mode."),16);
-            addNativeModeTools(box);
             EditText search = new EditText(this);
             search.setSingleLine(true);
             search.setTextColor(0xFFF1F6F8);
@@ -635,9 +653,11 @@ public final class MainActivity extends Activity {
             search.setText(fallbackQuery);
             search.setMinHeight(dp(56));
             search.setInputType(android.text.InputType.TYPE_CLASS_TEXT);
-            search.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+            search.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
+                    | android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
             search.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(160)});
             box.addView(search,new LinearLayout.LayoutParams(-1,-2));
+            addNativeModeTools(box);
             Button clearSearch = nativeButton(box, tr("Очистить поиск","Clear search"), () -> {
                 search.setText("");
                 fallbackPage=0;
@@ -715,6 +735,8 @@ public final class MainActivity extends Activity {
         });
         nativeButton(tools,tr("English","Русский"),()->{
             rememberFallbackLanguage(fallbackEnglish?"ru":"en");
+            nativeLanguagePending=true;
+            getSharedPreferences("puls_emergency", MODE_PRIVATE).edit().putBoolean("native_lang_pending",true).apply();
             renderNativeFallback();
         });
     }
@@ -805,7 +827,7 @@ public final class MainActivity extends Activity {
     @Override public void onBackPressed() {
         stopGuideSpeech();
         if (nativeFallback && !fallbackTopic.isEmpty()) { fallbackTopic = ""; renderNativeFallback(); return; }
-        if (nativeFallback && !fallbackQuery.isEmpty()) { fallbackQuery = ""; fallbackPage = 0; renderNativeFallback(); return; }
+        if (nativeFallback && (!fallbackQuery.isEmpty() || fallbackPage > 0)) { fallbackQuery = ""; fallbackPage = 0; renderNativeFallback(); return; }
         if (web != null && web.canGoBack()) web.goBack(); else super.onBackPressed();
     }
     @Override protected void onDestroy() {

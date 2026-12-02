@@ -269,6 +269,27 @@ def verify_interactive_search(nodes):
     print("PASS: real offline query, child guide navigation, back, clear, no false matches")
 
 
+def verify_language_recovery():
+    """Change language in native UI and retry the WebView, with no network."""
+    start("puls_qa_hold_startup")
+    wait_log("STARTUP_EMERGENCY_READY", "native-language-start.txt")
+    nodes = dump("native-language-start", lambda n: button(n, OPEN) is not None, timeout=35)
+    tap(require_button(nodes, OPEN))
+    wait_log("NATIVE_PHRASES_READY:", "native-language-index.txt")
+    nodes = dump("native-language-ru", lambda n: button(n, DIAL) is not None)
+    toggle = seek_control(nodes, "English", "native-language-toggle")
+    tap(toggle)
+    nodes = dump("native-language-en", lambda n: button(n, ("112 · Open dialer",)) is not None)
+    retry = seek_control(nodes, "Retry main screen", "native-language-retry")
+    tap(retry)
+    wait_log("NATIVE_LANGUAGE_SYNC:en", "native-language-sync.txt")
+    wait_log("UI_READY:true", "native-language-web.txt")
+    dump("native-language-web", lambda n: any(
+        x.get("text") == "Emergency help" or x.get("content-desc") == "Emergency help" for x in n),
+        timeout=45)
+    print("PASS: native English choice survives WebView recovery", flush=True)
+
+
 def main():
     disable_network()
     adb("install", "-r", APK, timeout=120)
@@ -303,6 +324,7 @@ def main():
     start()
     wait_log("UI_READY:true", "native-restart.txt")
     dump("native-restart")
+    verify_language_recovery()
     verify_offline(evidence_path="native-network-final.txt")
     print("PASS: offline launch, manual recovery, exact guide count, fixed dialer, narration controls, main UI restart")
 
