@@ -79,6 +79,7 @@ jobs:
           command -v ffmpeg
           command -v ffprobe
           python3 -m unittest discover -s tools -p 'test_video_candidate.py' -v
+          python3 -m unittest discover -s tools -p 'test_video_quality_gate.py' -v
       - name: Test offline rhythm training policy
         run: node --test tools/rhythm_practice.test.cjs tools/family_plan.test.cjs tools/water_plan.test.cjs tools/evac_checklist.test.cjs tools/title_typo.test.cjs tools/search_corpus.test.cjs tools/child_navigation.test.cjs tools/body_browser.test.cjs
       - name: Test every canonical native search phrase and target
