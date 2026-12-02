@@ -160,4 +160,38 @@ try{
   console.log("PASS: missing thumbnail with healthy original never shows false error",lang);
   await ctx.close();
  }
+
+ // Entering the gallery during a delayed preview index must not expose a partial snapshot.
+ {
+  const ctx=await browser.newContext({viewport:{width:320,height:568},isMobile:true,hasTouch:true});
+  const p=await ctx.newPage(),issues=[];p.on("pageerror",e=>issues.push(e.message));
+  const file="d".repeat(40)+".jpg";
+  const original={file,title:"Atomic gallery QA",author:"QA",license:"CC BY-SA 3.0",license_url:"https://creativecommons.org/licenses/by-sa/3.0/",source:"https://commons.wikimedia.org/wiki/File:QA.jpg",clinical_approval:false,rights_review:"pending",visual_review:"pending",sha256:"a".repeat(64),labels:[]};
+  const preview={...original,original_sha256:original.sha256,sha256:"b".repeat(64),bytes:900,width:200,height:100};
+  let release,requested;
+  const gate=new Promise(r=>release=r),waiting=new Promise(r=>requested=r);
+  let manifests=0,previews=0,originalRequests=0;
+  await p.route("**/media/review/manifest.json",r=>{manifests++;return r.fulfill({json:{schema:1,review_only:[original]}})});
+  await p.route("**/media/review-previews/manifest.json",async r=>{requested();await gate;await r.fulfill({json:{schema:1,items:[preview]}})});
+  const svg='<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><rect width="200" height="100" fill="gray"/></svg>';
+  await p.route("**/media/review-previews/"+file,r=>{previews++;return r.fulfill({contentType:"image/svg+xml",body:svg})});
+  await p.route("**/media/review/"+file,r=>{originalRequests++;return r.fulfill({contentType:"image/svg+xml",body:svg})});
+  try{
+   await p.goto("http://127.0.0.1:"+server.address().port+"/index.html#/more");
+   await waiting;
+   await p.evaluate(()=>{location.hash="#/review"});
+   await p.waitForFunction(()=>renderedHash==="#/review");
+   assert.equal(await p.evaluate(()=>reviewMedia===null&&reviewLoading),true,"partially loaded gallery must not expose cards");
+   assert.equal(await p.locator(".review-card").count(),0);
+   assert.equal(manifests,1);
+  }finally{release()}
+  await p.locator(".review-card").waitFor();
+  await p.locator(".review-card img").scrollIntoViewIfNeeded();
+  await p.waitForFunction(()=>document.querySelector(".review-card img")?.naturalWidth===200);
+  assert.equal(await p.locator(".review-card img").getAttribute("src"),"media/review-previews/"+file);
+  assert.equal(previews,1);assert.equal(originalRequests,0);
+  assert.deepEqual(issues,[]);
+  console.log("PASS: delayed optional manifest publishes one complete gallery snapshot");
+  await ctx.close();
+ }
 }finally{await browser?.close();await new Promise(r=>server.close(r))}
