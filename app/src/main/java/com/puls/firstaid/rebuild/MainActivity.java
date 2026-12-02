@@ -482,7 +482,7 @@ public final class MainActivity extends Activity {
                 ArrayList<FallbackGuideIndex.Entry> entries=new ArrayList<>();
                 for(int i=0;i<pages.length();i++){
                     JSONObject p=pages.optJSONObject(i);
-                    if(p!=null)entries.add(new FallbackGuideIndex.Entry(p.optString("id"),p.optString("ru"),p.optString("en"),p.optString("aliases"),"critical".equals(p.optString("level"))));
+                    if(p!=null)entries.add(new FallbackGuideIndex.Entry(p.optString("id"),p.optString("ru"),p.optString("en"),p.optString("aliases"),p.optString("level")));
                 }
                 fallbackIndex=new FallbackGuideIndex(entries);
             }
@@ -504,7 +504,7 @@ public final class MainActivity extends Activity {
                 prev.setEnabled(fallbackPage>0);
                 next.setEnabled(fallbackPage+1<total);
                 for(FallbackGuideIndex.Entry entry:FallbackGuideIndex.page(matches,fallbackPage)){
-                    nativeButton(list,(entry.critical?"SOS · ":"")+(fallbackEnglish?entry.en:entry.ru),()->{fallbackTopic=entry.id;renderNativeFallback();});
+                    nativeButton(list,(entry.critical?"SOS · ":entry.priority==1?tr("Срочно · ","Urgent · "):"")+(fallbackEnglish?entry.en:entry.ru),()->{fallbackTopic=entry.id;renderNativeFallback();});
                 }
             };
             search.addTextChangedListener(new TextWatcher(){
