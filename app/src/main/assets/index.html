@@ -760,15 +760,14 @@ document.addEventListener("click",ev=>{
  if(!b||!ev.isTrusted||document.hidden||!currentRouteKey().startsWith("#/more")||!b.closest(".rhythm-practice[open]"))return;
  if(b.id==="rhythm-reset"){resetRhythmPractice();return}
  const now=performance.now(),last=rhythmTaps[rhythmTaps.length-1];
- if(last!==undefined&&now-last<200)return;
- if(last!==undefined&&now-last>2000)rhythmTaps=[];
+ if(last!==undefined&&(now-last<200||now-last>2000))rhythmTaps=[];
  rhythmTaps.push(now);
  if(rhythmTaps.length>21)rhythmTaps.shift();
  const r=rhythmReading(rhythmTaps),ru=state.lang==="ru",out=document.getElementById("rhythm-result");
  if(!out)return;
  out.textContent=r?(ru?"Темп касаний: "+r.bpm+" в минуту · "+(r.within?"в диапазоне":"вне диапазона"):"Tap rate: "+r.bpm+"/min · "+(r.within?"in range":"outside range")):(ru?"Касаний: ":"Taps: ")+rhythmTaps.length;
 });
-document.addEventListener("toggle",ev=>{if(ev.target.matches?.(".rhythm-practice")&&!ev.target.open)resetRhythmPractice()},true);
+document.addEventListener("toggle",ev=>{if(ev.target.matches?.(".rhythm-practice,.study-section")&&!ev.target.open)resetRhythmPractice()},true);
 function renderStudy(){
  const ru=state.lang==="ru",pages=STUDY_IDS.map(id=>PAGES.find(p=>p.id===id)).filter(Boolean),open=typeof location!=="undefined"&&memoryIsStudyRoute(location.hash);
  return '<details class="panel secondary study-section" '+(open?"open":"")+'><summary>'+(ru?"Самоподготовка":"Self-study")+' · '+studyProgress.length+'/'+pages.length+'</summary><p class="minor">'+(ru?"Только для спокойной обстановки. Прочтение не подтверждает квалификацию. Инструкции требуют независимой клинической экспертизы.":"For non-emergency use only. Reading does not establish competence. Guides await independent clinical review.")+'</p>'+renderRhythmPractice()+renderMemoryTrainer()+'<details class="memory-manual"><summary>'+(ru?"Выбрать тему вручную":"Choose a topic manually")+'</summary>'+renderRecall()+'</details><details class="study-checklist"><summary>'+(ru?"План чтения":"Reading plan")+'</summary><div class="study-list">'+pages.map(p=>'<div class="study-row"><a class="link" href="#/topic/'+esc(p.id)+'">'+esc(p[state.lang])+'</a><label><input type="checkbox" data-study-read="'+esc(p.id)+'" '+(studyProgress.includes(p.id)?"checked":"")+'>'+(ru?"Прочитано":"Read")+'</label></div>').join("")+'</div></details><p class="minor" id="study-message" role="status"></p></details>';
