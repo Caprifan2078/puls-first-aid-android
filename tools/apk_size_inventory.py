@@ -14,7 +14,7 @@ def category(name):
     return "other package entries"
 
 def inspect(apk):
-    groups={}; entries=[]; names=set()
+    groups={}; entries=[]; names=set(); media_formats={}
     with zipfile.ZipFile(apk) as z:
         for i in z.infolist():
             name=i.filename
@@ -25,10 +25,14 @@ def inspect(apk):
             group=category(name)
             row=groups.setdefault(group,{"entries":0,"compressed_bytes":0,"uncompressed_bytes":0})
             row["entries"]+=1;row["compressed_bytes"]+=i.compress_size;row["uncompressed_bytes"]+=i.file_size
+            if name.startswith("assets/media/"):
+                ext=PurePosixPath(name).suffix.lower() or "(none)"
+                fmt=media_formats.setdefault(ext,{"entries":0,"compressed_bytes":0,"uncompressed_bytes":0})
+                fmt["entries"]+=1;fmt["compressed_bytes"]+=i.compress_size;fmt["uncompressed_bytes"]+=i.file_size
             entries.append({"name":name,"compressed_bytes":i.compress_size,"uncompressed_bytes":i.file_size})
     payload=sum(r["compressed_bytes"] for r in groups.values())
     total=apk.stat().st_size
-    return {"apk_bytes":total,"zip_payload_bytes":payload,"zip_overhead_bytes":total-payload,"groups":dict(sorted(groups.items(),key=lambda x:-x[1]["compressed_bytes"])),"largest_entries":sorted(entries,key=lambda x:-x["compressed_bytes"])[:25]}
+    return {"apk_bytes":total,"zip_payload_bytes":payload,"zip_overhead_bytes":total-payload,"groups":dict(sorted(groups.items(),key=lambda x:-x[1]["compressed_bytes"])),"media_formats":dict(sorted(media_formats.items(),key=lambda x:-x[1]["compressed_bytes"])),"largest_entries":sorted(entries,key=lambda x:-x["compressed_bytes"])[:25]}
 
 def main():
     p=argparse.ArgumentParser();p.add_argument("--apk",required=True,type=Path);p.add_argument("--out",required=True,type=Path);a=p.parse_args()
