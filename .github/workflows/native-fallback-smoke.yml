@@ -1,10 +1,12 @@
 name: PULS native recovery diagnostic
 on:
   pull_request:
-    branches: [qa/puls-human-factors-20261130]
+    branches: [qa/puls-human-factors-20261130, qa/puls-native-recovery-20261202]
     paths:
       - 'app/src/main/java/**'
       - 'app/build.gradle'
+      - 'tools/*Test.java'
+      - 'app/src/main/assets/index.html'
       - '.github/workflows/native-fallback-smoke.yml'
   push:
     branches: [qa/puls-native-search-regression-20261202]
@@ -30,11 +32,14 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.13'
-      - name: Run native search JVM regression tests
+      - name: Run native search, routing and media JVM regression tests
         run: |
           TMP="$(mktemp -d)"
           javac -d "$TMP" app/src/main/java/com/puls/firstaid/rebuild/FallbackGuideIndex.java tools/FallbackGuideIndexTest.java
           java -cp "$TMP" com.puls.firstaid.rebuild.FallbackGuideIndexTest
+          javac -d "$TMP" app/src/main/java/com/puls/firstaid/rebuild/AppRoute.java tools/AppRouteTest.java app/src/main/java/com/puls/firstaid/rebuild/MediaByteRange.java tools/MediaByteRangeTest.java
+          java -cp "$TMP" com.puls.firstaid.rebuild.AppRouteTest
+          java -cp "$TMP" com.puls.firstaid.rebuild.MediaByteRangeTest
       - name: Compile internal diagnostic only (not a distribution build)
         run: gradle --no-daemon :app:assembleDebug
       - name: Verify native asset equals exact canonical source
@@ -68,6 +73,27 @@ jobs:
             adb shell svc wifi disable
             adb shell svc data disable
             adb install -r app/build/outputs/apk/debug/app-debug.apk
+            adb logcat -c
+            adb shell am start -W -n com.puls.firstaid.rebuild.ui83/com.puls.firstaid.rebuild.MainActivity --ez puls_qa_hold_startup true
+            for i in $(seq 1 15); do adb logcat -d -s PULS_QA:I -v brief > native-startup.txt; grep -q 'STARTUP_EMERGENCY_READY' native-startup.txt && break; sleep 1; done
+            grep -q 'STARTUP_EMERGENCY_READY' native-startup.txt
+            adb shell uiautomator dump /sdcard/native-startup.xml
+            adb pull /sdcard/native-startup.xml native-startup.xml
+            adb exec-out screencap -p > native-startup.png
+            python3 - <<'PY'
+            import re, subprocess, xml.etree.ElementTree as ET
+            nodes=list(ET.parse('native-startup.xml').getroot().iter('node'))
+            def visible(node):
+                x1,y1,x2,y2=map(int,re.findall(r'\d+',node.attrib['bounds']))
+                return x2>x1 and y2>y1
+            assert any(n.get('text','').startswith('112 ·') and n.get('clickable')=='true' and visible(n) for n in nodes)
+            button=next(n for n in nodes if n.get('text') in ('Открыть офлайн-инструкции сейчас','Open offline guides now') and n.get('clickable')=='true' and visible(n))
+            x1,y1,x2,y2=map(int,re.findall(r'\d+',button.attrib['bounds']))
+            subprocess.run(['adb','shell','input','tap',str((x1+x2)//2),str((y1+y2)//2)],check=True)
+            PY
+            for i in $(seq 1 15); do adb logcat -d -s PULS_QA:I -v brief > native-manual-recovery.txt; grep -q 'NATIVE_DATABASE_READY:' native-manual-recovery.txt && break; sleep 1; done
+            grep -q 'NATIVE_DATABASE_READY:' native-manual-recovery.txt
+            adb shell am force-stop com.puls.firstaid.rebuild.ui83
             adb logcat -c
             adb shell am start -W -n com.puls.firstaid.rebuild.ui83/com.puls.firstaid.rebuild.MainActivity --ez puls_qa_native_fallback true
             for i in $(seq 1 30); do adb logcat -d -s PULS_QA:I AndroidRuntime:E -v brief > native-log.txt; grep -q 'NATIVE_GUIDE_READY:cpr:5' native-log.txt && break; sleep 1; done
