@@ -577,7 +577,7 @@ test('medicine disclosure snapshot restores exact record and section only',()=>{
 
 test('local review manifest isolates corrupt labels, duplicate files and excluded associations',()=>{
  const ctx=createSliceContext({});
- vm.runInContext(js.slice(js.indexOf("function sanitizeReviewRows("),js.indexOf("function loadReviewMedia()")),ctx);
+ vm.runInContext(js.slice(js.indexOf("function sanitizeReviewRows("),js.indexOf("async function fetchReviewManifest(")),ctx);
  const base={file:"a".repeat(40)+".jpg",clinical_approval:false,rights_review:"pending",visual_review:"pending",author:"QA",license:"CC0",source:"https://commons.wikimedia.org/wiki/File:QA.jpg"};
  const excluded="82689bebfa6a3c2fa9d6c7efbf78a5c542d60cb2.mp4";
  ctx.rows=[null,{...base,file:123},{...base,file:"../bad.jpg"},{...base,labels:[null,{}, {group:"guide",id:"medicine:cpr"},{group:"guide",id:"guide:cpr",ru:"СЛР",en:"CPR"},{group:"guide",id:"guide:cpr"},{group:"kit",id:"kit:home"}]},base,{...base,file:"b".repeat(40)+".jpg",labels:[{group:"equipment",id:"equipment:home:12"},{group:"equipment",id:"guide:equipment"},{group:"equipment",id:"equipment:home:bad"}]},{...base,file:excluded,labels:[{group:"guide",id:"guide:unconscious"},{group:"guide",id:"guide:other"}]},{...base,file:"c".repeat(40)+".jpg",clinical_approval:true}];
@@ -607,7 +607,7 @@ test('study navigation snapshot restores independent session, answer and exercis
 
 test('preview selection rejects unbound hashes, duplicates and altered provenance; originals remain available',()=>{
  const ctx=createSliceContext({});
- vm.runInContext(js.slice(js.indexOf("function selectReviewPreviews("),js.indexOf("function loadReviewMedia()")),ctx);
+ vm.runInContext(js.slice(js.indexOf("function selectReviewPreviews("),js.indexOf("async function fetchReviewManifest(")),ctx);
  const file="a".repeat(40)+".jpg";
  const original={file,sha256:"b".repeat(64),author:"QA",source:"https://commons.wikimedia.org/wiki/File:QA.jpg",license:"CC BY-SA 3.0",license_url:"https://creativecommons.org/licenses/by-sa/3.0/"};
  const preview={...original,original_sha256:original.sha256,sha256:"c".repeat(64),bytes:1024,width:640,height:480,clinical_approval:false,rights_review:"pending",visual_review:"pending"};

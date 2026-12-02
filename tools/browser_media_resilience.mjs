@@ -97,4 +97,39 @@ try{
   console.log("PASS: real gallery missing thumbnail/original, retry, repeated error, video failure, no re-request",lang,requests);
   await ctx.close();
  }
+
+ // A transient manifest failure must not lock the gallery until app restart.
+ for(const lang of ["ru","en"]){
+  const ctx=await browser.newContext({viewport:{width:320,height:568},isMobile:true,hasTouch:true});
+  await ctx.addInitScript(lang=>localStorage.setItem("puls3.lang",JSON.stringify(lang)),lang);
+  const p=await ctx.newPage(),issues=[];let calls=0,previews=0;
+  p.on("pageerror",e=>issues.push(e.message));
+  const file="c".repeat(40)+".jpg";
+  const original={file,title:"Manifest retry QA",author:"QA",license:"CC BY-SA 3.0",license_url:"https://creativecommons.org/licenses/by-sa/3.0/",source:"https://commons.wikimedia.org/wiki/File:QA.jpg",clinical_approval:false,rights_review:"pending",visual_review:"pending",sha256:"d".repeat(64),labels:[]};
+  await p.route("**/media/review/manifest.json",r=>{calls++;return calls===1?r.fulfill({status:503,body:"temporary error"}):r.fulfill({json:{schema:1,review_only:[original]}})});
+  await p.route("**/media/review-previews/manifest.json",r=>{previews++;return r.fulfill({status:404,body:"optional index absent"})});
+  await p.route("**/media/review/"+file,r=>r.fulfill({contentType:"image/svg+xml",body:'<svg xmlns="http://www.w3.org/2000/svg" width="160" height="90"><rect width="160" height="90" fill="gray"/></svg>'}));
+  await p.goto("http://127.0.0.1:"+server.address().port+"/index.html#/review");
+  const retry=p.locator("#review-retry");
+  await retry.waitFor({state:"visible"});
+  assert.equal(calls,1);
+  assert.match(await retry.innerText(),lang==="ru"?/Повторить/:/Retry/);
+  assert.doesNotMatch(await p.locator("#app").innerText(),/доступны офлайн|available offline/);
+  // A normal rerender must not trigger an automatic retry storm.
+  await p.evaluate(()=>route(true));
+  assert.equal(calls,1);
+  await retry.click();
+  await p.locator(".review-card").waitFor();
+  await p.locator(".review-card img").scrollIntoViewIfNeeded();
+  await p.waitForFunction(()=>document.querySelector(".review-card img")?.naturalWidth===160);
+  assert.equal(calls,2);assert.equal(previews,1);
+  assert.equal(await retry.count(),0);
+  assert.equal(await p.locator(".review-card img").getAttribute("src"),"media/review/"+file);
+  // Test actual AbortController handling without waiting for the production timeout.
+  await p.route("**/qa-hung-manifest",async r=>{try{await new Promise(resolve=>setTimeout(resolve,200));await r.fulfill({json:{}})}catch{}});
+  assert.equal(await p.evaluate(async()=>{try{await fetchReviewManifest("qa-hung-manifest",20);return "unexpected success"}catch(e){return e.name}}),"AbortError");
+  assert.deepEqual(issues,[]);
+  console.log("PASS: explicit gallery manifest retry, optional index failure, bounded request",lang);
+  await ctx.close();
+ }
 }finally{await browser?.close();await new Promise(r=>server.close(r))}
