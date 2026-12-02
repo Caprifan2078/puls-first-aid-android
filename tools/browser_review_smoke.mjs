@@ -31,8 +31,21 @@ try{
  const external=[],errors=[];
  await context.route("**/*",route=>{if(route.request().url().startsWith(url+"/"))return route.continue();external.push(route.request().url());return route.abort()});
  const page=await context.newPage();page.on("pageerror",e=>errors.push(e.message));
+ // A slow local media inventory must not rebuild the study UI.
+ let releaseManifest;
+ const manifestGate=new Promise(resolve=>{releaseManifest=resolve});
+ await page.route("**/media/review/manifest.json",async route=>{await manifestGate;await route.continue()});
  await page.goto(url+"/index.html#/more");
- await page.locator('a[href="#/review"]').click();
+ await page.locator(".study-section > summary").click();
+ await page.locator("#memory-card").waitFor();
+ await page.evaluate(()=>{window.studyBeforeMedia=document.querySelector("#memory-card")});
+ releaseManifest();
+ const gallery=page.locator('a[href="#/review"]');
+ await gallery.waitFor();
+ assert.equal(await page.evaluate(()=>window.studyBeforeMedia===document.querySelector("#memory-card")),true,"media arrival must not replace the active study card");
+ assert.match(await gallery.innerText(),/фото|photos/);
+ assert.match(await gallery.innerText(),/видео|videos/);
+ await gallery.click();
  await page.locator("#review-results").waitFor();
  assert.equal(await page.locator(".review-card").count(),Math.min(12,rows.length));
  await page.locator("#review-kind").selectOption("photo");
