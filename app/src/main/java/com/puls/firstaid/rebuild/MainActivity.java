@@ -96,7 +96,13 @@ public final class MainActivity extends Activity {
         String saved = state == null ? null : state.getString("puls_route");
         lastAppUrl = safeAppRoute(saved);
         fallbackEnglish = state == null ? !"ru".equals(Locale.getDefault().getLanguage()) : state.getBoolean("fallback_en");
-        if (state != null && state.getBoolean("native_fallback")) {
+        // Debug-only emulator hook; production builds cannot activate it via intents.
+        if ((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+                && getIntent().getBooleanExtra("puls_qa_native_fallback", false)) {
+            fallbackEnglish = false;
+            fallbackTopic = "cpr";
+            showNativeFallback();
+        } else if (state != null && state.getBoolean("native_fallback")) {
             fallbackTopic = state.getString("fallback_topic", "");
             showNativeFallback();
         } else startWeb(lastAppUrl);
@@ -245,6 +251,7 @@ public final class MainActivity extends Activity {
 
     private void startWeb(String url) {
         nativeFallback = false;
+        fallbackTopic = "";
         uiReady = false;
         final int generation = ++readyGeneration;
         try {
@@ -335,11 +342,16 @@ public final class MainActivity extends Activity {
             catch (ActivityNotFoundException ex) { nativeText(box, tr("Открой телефон вручную.","Open your phone dialer manually."), 18); }
         });
         nativeText(box, tr("112 — где этот номер действует; иначе используй местный экстренный номер. Не откладывай вызов помощи.","Use 112 where supported; otherwise use the local emergency number. Do not delay calling for help."), 16);
-        nativeButton(box, tr("Повторить запуск основного экрана","Retry main screen"), () -> {
+        LinearLayout tools = new LinearLayout(this);
+        tools.setOrientation(LinearLayout.HORIZONTAL);
+        box.addView(tools, new LinearLayout.LayoutParams(-1,-2));
+        Button retry = nativeButton(tools, tr("Повторить запуск","Retry main screen"), () -> {
             recoveredRenderer = false;
             startWeb(fallbackTopic.isEmpty() ? START_URL+"#/sos" : START_URL+"#/topic/"+fallbackTopic);
         });
-        nativeButton(box, tr("English","Русский"), () -> { fallbackEnglish = !fallbackEnglish; renderNativeFallback(); });
+        retry.setLayoutParams(new LinearLayout.LayoutParams(0,-2,2f));
+        Button language = nativeButton(tools, tr("English","Русский"), () -> { fallbackEnglish = !fallbackEnglish; renderNativeFallback(); });
+        language.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1f));
         try {
             JSONArray pages = localFallbackPages();
             JSONObject selected = null;
