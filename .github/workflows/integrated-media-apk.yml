@@ -385,6 +385,23 @@ jobs:
             adb shell pidof com.puls.firstaid.rebuild.ui83
             adb exec-out screencap -p > puls-api35-home.png
             adb logcat -d -s AndroidRuntime:E chromium:E PULS_QA:I -v brief > puls-api35-runtime.txt
+            # Native fallback is deliberately tested without WebView and without data connectivity.
+            adb shell am force-stop com.puls.firstaid.rebuild.ui83
+            adb logcat -c
+            adb shell am start -W -n com.puls.firstaid.rebuild.ui83/com.puls.firstaid.rebuild.MainActivity --ez puls_qa_native_fallback true
+            for i in $(seq 1 30); do adb logcat -d -s PULS_QA:I -v brief > puls-api35-native-fallback.txt; grep -q "NATIVE_GUIDE_READY:cpr:5" puls-api35-native-fallback.txt && break; sleep 1; done
+            grep -q "NATIVE_FALLBACK" puls-api35-native-fallback.txt
+            grep -q "NATIVE_GUIDE_READY:cpr:5" puls-api35-native-fallback.txt
+            adb shell uiautomator dump /sdcard/puls-native.xml
+            adb pull /sdcard/puls-native.xml puls-api35-native.xml
+            grep -q "112" puls-api35-native.xml
+            grep -q "Резервный режим" puls-api35-native.xml
+            adb exec-out screencap -p > puls-api35-native.png
+            adb shell am force-stop com.puls.firstaid.rebuild.ui83
+            adb logcat -c
+            adb shell am start -W -n com.puls.firstaid.rebuild.ui83/com.puls.firstaid.rebuild.MainActivity
+            for i in $(seq 1 45); do adb logcat -d -s PULS_QA:I -v brief > puls-api35-restart.txt; grep -q "UI_READY:true" puls-api35-restart.txt && break; sleep 2; done
+            grep -q "UI_READY:true" puls-api35-restart.txt
             (cd apk && sha256sum app-debug.apk > apk.sha256)
       - name: Publish API 30 and 35 installation-tested APK
         uses: actions/upload-artifact@v4
