@@ -285,6 +285,17 @@ def verify_interactive_search(nodes):
     print("PASS: real offline query, child guide navigation, back, clear, no false matches")
 
 
+def check_browse_layout(nodes, english=False):
+    search = visible_search(nodes)
+    retry = button(nodes, ("Retry main screen",) if english else ("Повторить запуск",))
+    language = button(nodes, ("Русский",) if english else ("English",))
+    if search is None or retry is None or language is None:
+        return False
+    return (search.get("content-desc") == ("Search guides" if english else "Поиск инструкций")
+            and bounds(search)[3] <= bounds(retry)[1]
+            and bounds(search)[3] <= bounds(language)[1])
+
+
 def verify_language_recovery():
     """Change language in native UI and retry the WebView, with no network."""
     start("puls_qa_hold_startup")
@@ -292,10 +303,10 @@ def verify_language_recovery():
     nodes = dump("native-language-start", lambda n: button(n, OPEN) is not None, timeout=35)
     tap(require_button(nodes, OPEN))
     wait_log("NATIVE_PHRASES_READY:", "native-language-index.txt")
-    nodes = dump("native-language-ru", lambda n: button(n, DIAL) is not None)
+    nodes = dump("native-language-ru", lambda n: button(n, DIAL) is not None and check_browse_layout(n))
     toggle = seek_control(nodes, "English", "native-language-toggle")
     tap(toggle)
-    nodes = dump("native-language-en", lambda n: button(n, ("112 · Open dialer",)) is not None)
+    nodes = dump("native-language-en", lambda n: button(n, ("112 · Open dialer",)) is not None and check_browse_layout(n, True))
     retry = seek_control(nodes, "Retry main screen", "native-language-retry")
     tap(retry)
     wait_log("NATIVE_LANGUAGE_SYNC:en", "native-language-sync.txt")
