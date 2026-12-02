@@ -132,4 +132,32 @@ try{
   console.log("PASS: explicit gallery manifest retry, optional index failure, bounded request",lang);
   await ctx.close();
  }
+
+ // Missing thumbnail alone must never show an error for a healthy original.
+ for(const lang of ["ru","en"]){
+  const ctx=await browser.newContext({viewport:{width:320,height:568},isMobile:true,hasTouch:true});
+  await ctx.addInitScript(lang=>localStorage.setItem("puls3.lang",JSON.stringify(lang)),lang);
+  const p=await ctx.newPage(),issues=[];let thumbnails=0,originals=0;
+  p.on("pageerror",e=>issues.push(e.message));
+  const file="f".repeat(40)+".jpg";
+  const original={file,title:"Healthy original QA",author:"QA",license:"CC BY-SA 3.0",license_url:"https://creativecommons.org/licenses/by-sa/3.0/",source:"https://commons.wikimedia.org/wiki/File:QA.jpg",clinical_approval:false,rights_review:"pending",visual_review:"pending",sha256:"a".repeat(64),labels:[]};
+  const preview={...original,original_sha256:original.sha256,sha256:"b".repeat(64),bytes:900,width:200,height:100};
+  await p.route("**/media/review/manifest.json",r=>r.fulfill({json:{schema:1,review_only:[original]}}));
+  await p.route("**/media/review-previews/manifest.json",r=>r.fulfill({json:{schema:1,items:[preview]}}));
+  await p.route("**/media/review-previews/"+file,r=>{thumbnails++;return r.fulfill({status:404,body:"missing thumbnail"})});
+  await p.route("**/media/review/"+file,r=>{originals++;return r.fulfill({contentType:"image/svg+xml",body:'<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180"><rect width="320" height="180" fill="gray"/></svg>'})});
+  await p.goto("http://127.0.0.1:"+server.address().port+"/index.html#/review");
+  const card=p.locator(".review-card"),img=card.locator("img");
+  await img.scrollIntoViewIfNeeded();
+  await p.waitForFunction(()=>document.querySelector(".review-card img")?.naturalWidth===320);
+  assert.equal(await img.getAttribute("src"),"media/review/"+file);
+  assert.ok(await img.isVisible(),"healthy original was hidden by a second error handler");
+  assert.equal(await card.locator(".media-recovery").count(),0);
+  assert.ok(await card.locator("[data-review-original]").isVisible());
+  assert.equal(thumbnails,1);assert.equal(originals,1);
+  assert.deepEqual(issues,[]);
+  await p.screenshot({path:"puls-media-gallery-original-"+lang+".png",animations:"disabled"});
+  console.log("PASS: missing thumbnail with healthy original never shows false error",lang);
+  await ctx.close();
+ }
 }finally{await browser?.close();await new Promise(r=>server.close(r))}
