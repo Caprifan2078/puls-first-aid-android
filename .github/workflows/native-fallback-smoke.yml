@@ -112,13 +112,22 @@ jobs:
             grep -q 'NATIVE_GUIDE_READY:cpr:5' native-log.txt
             grep -q '112' native-screen.xml
             grep -q 'Резервный режим' native-screen.xml
-            grep -q 'Озвучить шаг 1' native-screen.xml
             grep -q 'Остановить озвучивание' native-screen.xml
             # The emergency dialer must remain reachable after scrolling a guide.
             adb shell input swipe 500 1700 500 500 450
             adb shell uiautomator dump /sdcard/native-scrolled.xml
             adb pull /sdcard/native-scrolled.xml native-scrolled.xml
             grep -q '112 · Открыть набор номера' native-scrolled.xml
+            grep -q 'Остановить озвучивание' native-scrolled.xml
+            # Locate any per-step narration control without assuming initial viewport height.
+            found=0
+            for i in $(seq 1 5); do
+              adb shell uiautomator dump /sdcard/native-speech.xml
+              adb pull /sdcard/native-speech.xml native-speech.xml
+              if grep -Eq 'Озвучить шаг [0-9]+' native-speech.xml; then found=1; break; fi
+              adb shell input swipe 500 1700 500 500 450
+            done
+            test "$found" = 1
             adb exec-out screencap -p > native-scrolled.png
             adb shell pidof com.puls.firstaid.rebuild.ui83
             adb shell am force-stop com.puls.firstaid.rebuild.ui83
