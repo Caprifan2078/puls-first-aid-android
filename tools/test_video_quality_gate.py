@@ -42,6 +42,29 @@ class VideoQualityGateTest(unittest.TestCase):
             self.assertEqual(digest(source), sha)
             print('QA synthetic only: reduction %.2f%%, SSIM %.6f' % (report['reduction_pct'], report['ssim']))
 
+    def test_invalid_crf_rejected_before_io(self):
+        for crf in (17, 31, 23.0, True, '26', None):
+            with self.subTest(crf=crf), self.assertRaisesRegex(ValueError, 'CRF'):
+                candidate('not-a-file.mp4', 'unused', crf)
+
+    def test_explicit_profile_retains_quality_gate(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            source = root / 'source.mp4'
+            run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=160x120:rate=25',
+                 '-t', '2', '-c:v', 'libx264', '-crf', '0', '-pix_fmt', 'yuv420p', str(source)])
+            sha = digest(source)
+            report = candidate(source, root / 'qa', crf=26)
+            self.assertEqual(report['crf'], 26)
+            self.assertEqual(report['ssim_frames'], 50)
+            self.assertEqual(digest(source), sha)
+            if report['accepted_candidate']:
+                self.assertGreaterEqual(report['ssim'], 0.98)
+                self.assertGreaterEqual(report['ssim_min'], 0.95)
+                self.assertGreaterEqual(report['reduction_pct'], 10)
+            else:
+                self.assertEqual(list((root / 'qa').glob('*.mp4')), [])
+
     def test_one_damaged_frame_hidden_by_mean(self):
         with tempfile.TemporaryDirectory() as d:
             source, damaged = Path(d) / 'source.mp4', Path(d) / 'damaged.mp4'
