@@ -1,7 +1,7 @@
 name: PULS human factors fast UI gate
 on:
   pull_request:
-    branches: [qa/puls-clean-emergency-ui-20261130, qa/puls-human-factors-20261130, qa/puls-native-search-regression-20261202, qa/puls-ci-repair-20261202]
+    branches: [qa/puls-clean-emergency-ui-20261130, qa/puls-human-factors-20261130, qa/puls-native-search-regression-20261202, qa/puls-ci-repair-20261202, qa/puls-recovery-ui-hardening-20261202]
 permissions:
   contents: read
 jobs:
@@ -24,8 +24,9 @@ jobs:
         run: |
           TMP="$(mktemp -d)"
           trap 'rm -rf "$TMP"' EXIT
-          javac -d "$TMP" app/src/main/java/com/puls/firstaid/rebuild/FallbackGuideIndex.java tools/FallbackGuideIndexTest.java
+          javac -d "$TMP" app/src/main/java/com/puls/firstaid/rebuild/FallbackGuideIndex.java tools/FallbackGuideIndexTest.java tools/FallbackWordRankTest.java
           java -cp "$TMP" com.puls.firstaid.rebuild.FallbackGuideIndexTest
+          java -cp "$TMP" com.puls.firstaid.rebuild.FallbackWordRankTest
       - run: node --test tools/ui_media.test.cjs
       - run: |
           npm install --no-save --ignore-scripts playwright@1.56.1
