@@ -210,6 +210,24 @@ try{
   }
  }
  console.log("PASS: "+emergencyChecks+" critical guide checks at 320px, 200% text, high contrast, Russian/English; emergency startup fallback without JavaScript.");
+ // Re-tapping SOS must escape stale search and deep scroll immediately.
+ for(const lang of ["ru","en"]){
+  await page.goto(base+"/index.html#/sos");
+  await page.evaluate(lang=>{state.lang=lang;route(true)},lang);
+  const input=page.locator("#sos-search");
+  await input.fill("zznotfound123");
+  assert.ok(await page.locator("#sos-browse").isHidden());
+  await page.locator("#nav a[href='#/sos']").click();
+  assert.equal(await input.inputValue(),"");
+  assert.ok(await page.locator("#sos-browse").isVisible());
+  assert.equal(await page.evaluate(()=>window.scrollY),0);
+  assert.notEqual(await page.evaluate(()=>document.activeElement?.id),"sos-search");
+  await page.evaluate(()=>window.scrollTo(0,document.documentElement.scrollHeight));
+  assert.ok(await page.evaluate(()=>window.scrollY>0));
+  await page.locator("#nav a[href='#/sos']").click();
+  assert.equal(await page.evaluate(()=>window.scrollY),0);
+ }
+ console.log("PASS: SOS re-entry clears stale search and returns to top in both languages.");
  assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
  console.log("PASS: breathing decision tiles, no emergency study clutter, safe cross-links, recall, 12 mobile/theme/language/200% font combinations, step number contrast, no external calls.");
 }finally{await browser?.close();await new Promise(r=>server.close(r))}
