@@ -605,9 +605,12 @@ function supplyPlan(raw){
  const n=raw.people,d=raw.days,rate=raw.rate,stock=raw.stock;
  if(!Number.isInteger(n)||n<1||n>50||!Number.isInteger(d)||d<1||d>30||
     !Number.isFinite(rate)||rate<=0||rate>50||!Number.isFinite(stock)||stock<0||stock>100000)return null;
- const target=Math.ceil(n*d*rate*100)/100;
- return {target,stock,missing:Math.max(0,Math.ceil((target-stock)*100-1e-8)/100),
-  daysCovered:Math.floor(stock/(n*rate)*10+1e-8)/10};
+ // Work in integer centilitres to avoid floating-point rounding errors.
+ const rateCl=Math.round(rate*100),stockCl=Math.round(stock*100);
+ if(rateCl<1||Math.abs(rate*100-rateCl)>1e-7||Math.abs(stock*100-stockCl)>1e-7)return null;
+ const targetCl=n*d*rateCl;
+ return {target:targetCl/100,stock:stockCl/100,missing:Math.max(0,targetCl-stockCl)/100,
+  daysCovered:Math.floor(stockCl*10/(n*rateCl))/10};
 }
 /* PULS_SUPPLY_PLAN_POLICY_END */
 function readSupplyPlan(form){
