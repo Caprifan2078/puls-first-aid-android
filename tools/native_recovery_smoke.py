@@ -45,7 +45,7 @@ def checked_command(args, attempts, delay):
         time.sleep(delay)
 
 
-def verify_offline(attempts=12, delay=2, evidence_path="native-network-state.txt"):
+def verify_offline(attempts=12, delay=2, evidence_path="native-network-state.txt", repair_setup=False):
     """Check actual connectivity plus airplane and Wi-Fi state, not a legacy SIM key."""
     if attempts < 1:
         raise ValueError("At least one offline verification attempt is required")
@@ -66,7 +66,7 @@ def verify_offline(attempts=12, delay=2, evidence_path="native-network-state.txt
                 observations[name] = None
         connectivity = observations["connectivity"]
         valid = (observations["airplane_mode_on"] == "1"
-                 and observations["wifi_on"] == "0"
+                 and observations["wifi_on"] in ("0", "3")
                  and connectivity is not None
                  and no_default_network(connectivity))
         consecutive = consecutive + 1 if valid else 0
@@ -79,6 +79,13 @@ def verify_offline(attempts=12, delay=2, evidence_path="native-network-state.txt
             print("PASS: airplane mode, Wi-Fi off, no default network (two consecutive observations)", flush=True)
             return
         if attempt + 1 < attempts:
+            # Android may asynchronously restore Wi-Fi after airplane-mode entry.
+            # Only setup may repair this. The post-test verifier is read-only.
+            if repair_setup and not valid:
+                if observations["airplane_mode_on"] != "1":
+                    checked_command(("shell", "cmd", "connectivity", "airplane-mode", "enable"), 2, delay)
+                checked_command(("shell", "svc", "wifi", "disable"), 2, delay)
+                checked_command(("shell", "svc", "data", "disable"), 2, delay)
             time.sleep(delay)
     raise RuntimeError("Offline state not confirmed: " + last)
 
@@ -93,7 +100,7 @@ def disable_network(attempts=12, delay=2):
         ("shell", "svc", "data", "disable"),
     ):
         checked_command(args, attempts, delay)
-    verify_offline(attempts, delay)
+    verify_offline(attempts, delay, repair_setup=True)
 
 
 def screenshot(name):
@@ -296,6 +303,13 @@ def check_browse_layout(nodes, english=False):
             and bounds(search)[3] <= bounds(language)[1])
 
 
+def english_sos_visible(nodes):
+    # Actual accessible labels from the SOS route, not a generic startup caption.
+    # Require independent markers for the heading, locale switch, and call link.
+    labels = {n.get(key, "") for n in nodes for key in ("text", "content-desc")}
+    return {"Emergency first aid", "Switch to Russian", "Call emergency"} <= labels
+
+
 def verify_language_recovery():
     """Change language in native UI and retry the WebView, with no network."""
     start("puls_qa_hold_startup")
@@ -311,9 +325,7 @@ def verify_language_recovery():
     tap(retry)
     wait_log("NATIVE_LANGUAGE_SYNC:en", "native-language-sync.txt")
     wait_log("UI_READY:true", "native-language-web.txt")
-    dump("native-language-web", lambda n: any(
-        x.get("text") == "Emergency help" or x.get("content-desc") == "Emergency help" for x in n),
-        timeout=45)
+    dump("native-language-web", english_sos_visible, timeout=45)
     print("PASS: native English choice survives WebView recovery", flush=True)
 
 
