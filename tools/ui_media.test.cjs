@@ -603,3 +603,24 @@ test('study navigation snapshot restores independent session, answer and exercis
  assert.deepEqual(Array.from(ctx.memorySkipped),["burn"]);assert.deepEqual(Array.from(ctx.memoryOrder.picked),[2]);assert.equal(ctx.memorySession.again,1);
  vm.runInContext("memoryOrder.picked.push(0);restoreStudyNav(saved)",ctx);assert.deepEqual(Array.from(ctx.memoryOrder.picked),[2]);
 });
+
+
+test('preview selection rejects unbound hashes, duplicates and altered provenance; originals remain available',()=>{
+ const ctx=createSliceContext({});
+ vm.runInContext(js.slice(js.indexOf("function selectReviewPreviews("),js.indexOf("function loadReviewMedia()")),ctx);
+ const file="a".repeat(40)+".jpg";
+ const original={file,sha256:"b".repeat(64),author:"QA",source:"https://commons.wikimedia.org/wiki/File:QA.jpg",license:"CC BY-SA 3.0",license_url:"https://creativecommons.org/licenses/by-sa/3.0/"};
+ const preview={...original,original_sha256:original.sha256,sha256:"c".repeat(64),bytes:1024,width:640,height:480,clinical_approval:false,rights_review:"pending",visual_review:"pending"};
+ const result=(rows,items)=>{ctx.rows=rows;ctx.items=items;return JSON.parse(vm.runInContext("JSON.stringify([...selectReviewPreviews(rows,items)])",ctx))};
+ assert.deepEqual(result([{file}],[{file}]),[]);
+ assert.deepEqual(result([original],[preview]),[[file,{width:640,height:480}]]);
+ for(const change of [{original_sha256:undefined},{sha256:"bad"},{original_sha256:"d".repeat(64)},{author:"other"},{source:"https://example.invalid"},{license:"unknown"},{license_url:"bad"},{clinical_approval:true},{rights_review:"approved"},{visual_review:"approved"},{width:641},{height:0},{bytes:0},{bytes:NaN},{width:12.5},{file:"../"+file}]){
+  assert.deepEqual(result([original],[{...preview,...change}]),[],JSON.stringify(change));
+ }
+ assert.deepEqual(result([original],[preview,preview]),[]);
+ assert.deepEqual(result([original],[preview,{...preview,sha256:"bad"},preview]),[]);
+ const rows=Array.from({length:5000},(_,i)=>({...original,file:i.toString(16).padStart(40,"0")+".jpg"}));
+ const items=rows.map(r=>({...preview,file:r.file}));
+ assert.equal(result(rows,items).length,5000);
+ assert.equal(rows.length,5000);
+});
