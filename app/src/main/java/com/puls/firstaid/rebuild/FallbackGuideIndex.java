@@ -48,7 +48,13 @@ final class FallbackGuideIndex {
         }
     }
 
+    // Must match the main screen SOS_ORDER + CHILD_FAST_IDS; the corpus test
+    // verifies parity against the canonical HTML. Only critical entries qualify.
+    private static final List<String> QUICK_IDS=java.util.Arrays.asList(
+            "cpr","unconscious","bleeding","choking","stroke","heart",
+            "anaphylaxis","seizure","child-cpr","infant-choking");
     private final List<Entry> ordered;
+    private final List<Entry> browseOrdered;
     private final List<Phrase> phrases;
 
     FallbackGuideIndex(List<Entry> entries) {
@@ -60,6 +66,19 @@ final class FallbackGuideIndex {
         for (int priority=0;priority<3;priority++)
             for (Entry entry:entries) if (entry.priority==priority) rows.add(entry);
         ordered=Collections.unmodifiableList(rows);
+        ArrayList<Entry> browse=new ArrayList<>(rows.size());
+        for(String id:QUICK_IDS) {
+            for(Entry entry:rows) {
+                if(entry.critical && id.equals(entry.id)) {
+                    browse.add(entry);
+                    break;
+                }
+            }
+        }
+        // Keep every other guide and its original urgency ordering.
+        java.util.HashSet<Entry> quick=new java.util.HashSet<>(browse);
+        for(Entry entry:rows) if(!quick.contains(entry)) browse.add(entry);
+        browseOrdered=Collections.unmodifiableList(browse);
         this.phrases=Collections.unmodifiableList(new ArrayList<>(phrases));
     }
 
@@ -110,7 +129,7 @@ final class FallbackGuideIndex {
 
     List<Entry> find(String query) {
         // Blank input is browsing; a nonblank input with no words is not a match.
-        if(query==null || query.trim().isEmpty()) return ordered;
+        if(query==null || query.trim().isEmpty()) return browseOrdered;
         String q=normalize(query);
         if(q.isEmpty()) return Collections.emptyList();
         String[] terms=q.split(" ");
