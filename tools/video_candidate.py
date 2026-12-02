@@ -7,6 +7,7 @@ import math
 import os
 import re
 import statistics
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 import subprocess
 import tempfile
@@ -44,6 +45,40 @@ def probe(path):
             'audio_properties': {k: audio[0].get(k) for k in
                                  ('codec_name', 'sample_rate', 'channels', 'channel_layout')} if audio else {},
             'color': {k: v.get(k) for k in ('color_range', 'color_space', 'color_transfer', 'color_primaries')}}
+
+
+def parse_frame_timestamps(output, expected_frames):
+    """Require one finite, strictly increasing presentation time per decoded frame."""
+    rows = json.loads(output).get('frames')
+    if not isinstance(rows, list) or not rows or len(rows) != expected_frames:
+        raise ValueError('timestamp count does not match decoded frames')
+    times = []
+    for frame in rows:
+        try:
+            value = Decimal(str(frame['best_effort_timestamp_time']))
+        except (InvalidOperation, KeyError, TypeError) as exc:
+            raise ValueError('missing or invalid frame timestamp') from exc
+        if not value.is_finite() or (times and value <= times[-1]):
+            raise ValueError('nonfinite or nonmonotonic frame timestamp')
+        times.append(value)
+    return times
+
+
+def frame_timestamps(path, expected_frames):
+    output = run(['ffprobe', '-v', 'error', '-select_streams', 'v:0',
+                  '-show_frames', '-show_entries', 'frame=best_effort_timestamp_time',
+                  '-of', 'json', str(path)]).stdout
+    return parse_frame_timestamps(output, expected_frames)
+
+
+def compare_timestamps(before, after):
+    """Reject presentation timing changes even when FPS and frame count match."""
+    if not before or len(before) != len(after):
+        raise ValueError('frame timing count changed')
+    drift = max(abs(a - b) for a, b in zip(before, after))
+    if drift > Decimal('0.001'):
+        raise ValueError('frame presentation timing changed')
+    return float(drift * 1000)
 
 
 def audio_packet_hash(path):
@@ -94,13 +129,14 @@ def candidate(source, out_dir, crf=23):
         raise ValueError('use a separate candidate directory')
     original_hash = digest(source)
     before = probe(source)
+    before_timestamps = frame_timestamps(source, before['frames'])
     out_dir.mkdir(parents=True, exist_ok=True)
     dest = out_dir / (original_hash + '.mp4')
     if dest.exists() or dest.is_symlink():
         raise FileExistsError(dest)
     with tempfile.TemporaryDirectory(dir=out_dir) as d:
         tmp = Path(d) / 'candidate.mp4'
-        args = ['ffmpeg', '-nostdin', '-v', 'error', '-i', str(source), '-map', '0:v:0', '-map', '0:a:0?',
+        args = ['ffmpeg', '-nostdin', '-v', 'error', '-xerror', '-i', str(source), '-map', '0:v:0', '-map', '0:a:0?',
                 '-c:v', 'libx264', '-preset', 'medium', '-crf', str(crf), '-pix_fmt', 'yuv420p',
                 '-fps_mode', 'passthrough', '-c:a', 'copy', '-movflags', '+faststart']
         for key, option in [('color_range', '-color_range'), ('color_space', '-colorspace'),
@@ -114,6 +150,7 @@ def candidate(source, out_dir, crf=23):
                                                  'sample_aspect_ratio', 'audio_properties')) or abs(before['duration'] - after['duration']) > 0.1:
             raise ValueError('candidate stream properties changed')
         run(['ffmpeg', '-nostdin', '-v', 'error', '-xerror', '-i', str(tmp), '-f', 'null', '-'])
+        timing_drift_ms = compare_timestamps(before_timestamps, frame_timestamps(tmp, after['frames']))
         audio_match = not before['audio'] or audio_packet_hash(source) == audio_packet_hash(tmp)
         if not audio_match:
             raise ValueError('encoded audio payload changed')
@@ -128,7 +165,8 @@ def candidate(source, out_dir, crf=23):
                   'publication': 'qa-only', 'crf': crf, 'ssim': ssim['mean'], 'ssim_threshold': 0.98,
                   'ssim_min': ssim['min'], 'ssim_min_threshold': 0.95,
                   'ssim_worst_frame': ssim['worst_frame'], 'ssim_frames': ssim['frames'],
-                  'audio_packet_hash_match': audio_match, 'quality_gate_passed': quality_passed,
+                  'audio_packet_hash_match': audio_match, 'frame_timing_max_drift_ms': timing_drift_ms,
+                  'frame_timing_limit_ms': 1.0, 'quality_gate_passed': quality_passed,
                   'accepted_candidate': quality_passed and new_size <= old_size * 0.9}
         if report['accepted_candidate']:
             # Publish the completed file atomically, on the same filesystem, without overwrite.

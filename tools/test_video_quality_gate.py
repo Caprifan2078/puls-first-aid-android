@@ -1,9 +1,11 @@
 import shutil
+import json
+from decimal import Decimal
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
-from video_candidate import candidate, digest, probe, run, structural_similarity, parse_frame_similarity
+from video_candidate import candidate, digest, probe, run, structural_similarity, parse_frame_similarity, parse_frame_timestamps, compare_timestamps
 
 
 @unittest.skipUnless(shutil.which('ffmpeg') and shutil.which('ffprobe'), 'ffmpeg required')
@@ -33,6 +35,7 @@ class VideoQualityGateTest(unittest.TestCase):
             self.assertEqual(report['properties']['frames'], before['frames'])
             self.assertEqual(report['properties']['sample_aspect_ratio'], before['sample_aspect_ratio'])
             self.assertTrue(report['audio_packet_hash_match'])
+            self.assertLessEqual(report['frame_timing_max_drift_ms'], 1.0)
             self.assertGreaterEqual(report['ssim'], 0.98)
             self.assertGreaterEqual(report['ssim_min'], 0.95)
             self.assertEqual(report['ssim_frames'], before['frames'])
@@ -88,6 +91,40 @@ class VideoQualityGateTest(unittest.TestCase):
                             (row.replace('All:1.0', 'All:1.1'), 1)):
             with self.subTest(data=data, count=count), self.assertRaises(ValueError):
                 parse_frame_similarity(data, count)
+
+    def test_timestamp_integrity_rejects_retimed_frames(self):
+        def parse(values, count=None):
+            return parse_frame_timestamps(json.dumps({'frames': [
+                {'best_effort_timestamp_time': v} for v in values
+            ]}), len(values) if count is None else count)
+        before = parse(['0', '0.040', '0.080', '0.120'])
+        self.assertEqual(compare_timestamps(before, before), 0.0)
+        self.assertEqual(compare_timestamps(before, parse(['0', '0.040', '0.0805', '0.120'])), 0.5)
+        # Identical first/last timestamps, duration and frame count are insufficient.
+        with self.assertRaisesRegex(ValueError, 'timing changed'):
+            compare_timestamps(before, parse(['0', '0.040', '0.090', '0.120']))
+        for bad in (['0', '0'], ['0', '-0.04'], ['0', 'NaN'], ['0', 'Infinity'], ['0', 'N/A'], []):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                parse(bad)
+        with self.assertRaises(ValueError):
+            parse(['0'], 2)
+        with self.assertRaises(ValueError):
+            parse_frame_timestamps('{"frames":[{}]}', 1)
+        with self.assertRaises(ValueError):
+            compare_timestamps(before, [Decimal('0')])
+
+    def test_retimed_candidate_is_not_published(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            source = root / 'source.mp4'
+            run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=160x120:rate=25',
+                 '-t', '1', '-c:v', 'libx264', '-crf', '0', '-pix_fmt', 'yuv420p', str(source)])
+            sha = digest(source)
+            with patch('video_candidate.compare_timestamps', side_effect=ValueError('frame presentation timing changed')):
+                with self.assertRaisesRegex(ValueError, 'timing changed'):
+                    candidate(source, root / 'qa')
+            self.assertEqual(list((root / 'qa').glob('*.mp4')), [])
+            self.assertEqual(digest(source), sha)
 
     def test_low_metric_never_publishes(self):
         with tempfile.TemporaryDirectory() as d:
