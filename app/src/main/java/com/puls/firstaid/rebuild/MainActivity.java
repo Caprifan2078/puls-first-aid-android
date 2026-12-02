@@ -481,7 +481,7 @@ public final class MainActivity extends Activity {
                 JSONArray steps=selected.optJSONArray(tr("stepsRu","stepsEn"));
                 if (steps!=null && steps.length()>0) {
                     nativeText(box,tr("Озвучивание: только при наличии установленного офлайн-голоса Android. Не откладывай помощь ради аудио.","Speech requires an installed offline Android voice. Do not delay assistance for audio."),16);
-                    nativeButton(box,tr("Остановить озвучивание","Stop speech"),this::stopGuideSpeech);
+                    nativeButton(emergencyBar,tr("Остановить озвучивание","Stop speech"),this::stopGuideSpeech);
                     for(int i=0;i<steps.length();i++) {
                         final String exactStep = steps.optString(i);
                         nativeText(box,(i+1)+". "+exactStep,20);
