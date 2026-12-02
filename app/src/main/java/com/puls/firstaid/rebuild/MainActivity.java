@@ -250,13 +250,15 @@ public final class MainActivity extends Activity {
 
 
     private void startWeb(String url) {
+        // Record the requested route before WebView construction can fail.
+        lastAppUrl = safeAppRoute(url);
         nativeFallback = false;
         fallbackTopic = "";
         uiReady = false;
         final int generation = ++readyGeneration;
         try {
             createWebView();
-            web.loadUrl(safeAppRoute(url));
+            web.loadUrl(lastAppUrl);
             // Covers a hung renderer that never invokes onPageFinished or evaluateJavascript.
             uiHandler.postDelayed(() -> {
                 if (generation == readyGeneration && !uiReady && !isFinishing() && !isDestroyed()) showNativeFallback();
@@ -501,7 +503,12 @@ public final class MainActivity extends Activity {
         foreground = false;
         emergencyAwake = false;
         updateScreenAwake();
-        if (web != null) { web.destroy(); web = null; }
+        WebView old = web;
+        web = null;
+        if (old != null) {
+            if (old.getParent() instanceof ViewGroup) ((ViewGroup) old.getParent()).removeView(old);
+            old.destroy();
+        }
         super.onDestroy();
     }
 }
