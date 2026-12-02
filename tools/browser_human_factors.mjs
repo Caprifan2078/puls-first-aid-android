@@ -184,6 +184,32 @@ try{
    const a=colors.map(luminance);assert.ok((Math.max(...a)+.05)/(Math.min(...a)+.05)>=4.5,"step number contrast");
   }
  }
+ // Startup failure must not remove access to the emergency dialer.
+ const fallbackContext=await browser.newContext({javaScriptEnabled:false,viewport:{width:320,height:568},isMobile:true,hasTouch:true});
+ const fallback=await fallbackContext.newPage();
+ await fallback.goto(base+"/index.html");
+ assert.ok(await fallback.locator("#startup-fallback a[href='tel:112']").isVisible());
+ assert.ok((await fallback.locator("#startup-fallback a").boundingBox()).height>=44);
+ await fallbackContext.close();
+ // Traverse all critical guides in both languages on a small display.
+ const critical=await page.evaluate(()=>PAGES.filter(p=>p.level==="critical").map(p=>({id:p.id,ru:p.stepsRu.length,en:p.stepsEn.length})));
+ await page.setViewportSize({width:320,height:568});
+ let emergencyChecks=0;
+ for(const lang of ["ru","en"]){
+  for(const topic of critical){
+   await page.goto(base+"/index.html#/topic/"+topic.id);
+   await page.waitForFunction(id=>renderedHash==="#/topic/"+id,topic.id);
+   await page.evaluate(lang=>{state.lang=lang;state.large=true;state.readingScale=200;state.hicontrast=true;route(true)},lang);
+   assert.equal(await page.locator("#startup-fallback").count(),0);
+   assert.equal(await page.locator(".step-list .step").count(),topic[lang],topic.id+" missing steps");
+   assert.ok(await page.locator(".emergency-bar a[href^='tel:']").isVisible(),topic.id+" missing dialer");
+   assert.ok(await page.locator("#nav a[href='#/sos']").isVisible(),topic.id+" missing SOS");
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),topic.id+" overflow "+lang);
+   assert.equal(await page.locator(".guide-options").evaluate(d=>d.open),false);
+   emergencyChecks++;
+  }
+ }
+ console.log("PASS: "+emergencyChecks+" critical guide checks at 320px, 200% text, high contrast, Russian/English; emergency startup fallback without JavaScript.");
  assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
  console.log("PASS: breathing decision tiles, no emergency study clutter, safe cross-links, recall, 12 mobile/theme/language/200% font combinations, step number contrast, no external calls.");
 }finally{await browser?.close();await new Promise(r=>server.close(r))}
