@@ -17,6 +17,37 @@ jobs:
       actions: read
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - name: Install Android SDK
+        run: sdkmanager 'platforms;android-36' 'build-tools;35.0.0' 'platform-tools'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+      - name: Preflight Android compiler before preparing large media archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            log="$(mktemp)"
+            if gradle --no-daemon :app:compileDebugJavaWithJavac --stacktrace 2>&1 | tee "$log"; then
+              rm -f "$log"
+              exit 0
+            fi
+            if [[ "$attempt" -eq 3 ]] || ! grep -Eq 'Received status code 429|Too Many Requests' "$log"; then
+              rm -f "$log"
+              exit 1
+            fi
+            rm -f "$log"
+            echo "::warning::Dependency rate limit during preflight; retry $attempt"
+            sleep "$((attempt * 45))"
+          done
+          exit 1
       - name: Import full offline assets if uploaded
         shell: bash
         run: |
@@ -57,18 +88,6 @@ jobs:
           name: PULS-Medicine-Photo-QA-Report
           path: medicine-photo-qa-report.json
           if-no-files-found: warn
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-      - uses: android-actions/setup-android@v3
-        with:
-          packages: platform-tools
-      - name: Install Android SDK
-        run: sdkmanager 'platforms;android-36' 'build-tools;35.0.0' 'platform-tools'
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.13'
       - name: Validate WebView JavaScript syntax and offline assets
         run: |
           python3 - <<'PY'
