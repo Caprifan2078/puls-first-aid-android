@@ -47,13 +47,31 @@ class RecoveryHarnessTest(unittest.TestCase):
             self.assertFalse(app_crash_detected(output), output)
 
     def test_english_sos_requires_independent_visible_markers(self):
-        labels = ("Emergency first aid", "Switch to Russian", "Call emergency")
-        self.assertTrue(english_sos_visible(app_nodes(fixture(labels=labels))))
-        for omitted in labels:
-            self.assertFalse(english_sos_visible(app_nodes(fixture(labels=tuple(x for x in labels if x != omitted)))))
-        self.assertFalse(english_sos_visible(app_nodes(fixture(labels=("Emergency help",)))))
-        self.assertFalse(english_sos_visible(app_nodes(fixture(package="com.android.settings", labels=labels))))
-        self.assertFalse(english_sos_visible(app_nodes(fixture(labels=labels, rect="[0,0][0,0]"))))
+        # Actual accessibility roles captured in run 46979296133.
+        root = ET.fromstring(fixture(labels=("Emergency first aid", "What happened?", "Switch to Russian")))
+        call = ET.SubElement(root, "node", package=PACKAGE, text="", **{
+            "content-desc": "Call emergency", "bounds": "[0,50][100,100]",
+            "clickable": "true", "enabled": "true"})
+        check = lambda: english_sos_visible(app_nodes(ET.tostring(root)))
+        self.assertTrue(check())
+        for node in list(root):
+            old = node.get("bounds")
+            node.set("bounds", "[0,0][0,0]")
+            self.assertFalse(check())
+            node.set("bounds", old)
+        for node in (call, root.findall("node")[2]):
+            for attr in ("enabled", "clickable"):
+                node.set(attr, "false")
+                self.assertFalse(check())
+                node.set(attr, "true")
+        call.set("package", "com.android.systemui")
+        self.assertFalse(check())
+        call.set("package", PACKAGE)
+        root.find("node").set("text", "Emergency help")
+        self.assertFalse(check())
+        root.find("node").set("text", "Emergency first aid")
+        root.findall("node")[2].set("text", "Switch to English")
+        self.assertFalse(check())
 
     def test_no_fake_bounds(self):
         self.assertIsNone(bounds(ET.Element("node", bounds="garbage")))
