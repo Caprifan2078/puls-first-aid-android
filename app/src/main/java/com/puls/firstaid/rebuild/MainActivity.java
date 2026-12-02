@@ -54,6 +54,7 @@ public final class MainActivity extends Activity {
     private static final int PICK_FILE = 2049;
     private WebView web;
     private View startupPanel;
+    private boolean qaHoldStartup;
     private ValueCallback<Uri[]> uploadCallback;
     private WebViewAssetLoader loader;
     private int readyGeneration;
@@ -82,7 +83,7 @@ public final class MainActivity extends Activity {
     }
 
     private void checkUiReady(WebView view, int generation, int attempt) {
-        if (view != web || generation != readyGeneration || isFinishing() || isDestroyed()) return;
+        if (qaHoldStartup || view != web || generation != readyGeneration || isFinishing() || isDestroyed()) return;
         view.evaluateJavascript("document.readyState !== 'loading' && !!document.querySelector('#app h1') && !!document.querySelector('#nav a')", result -> {
             if (view != web || generation != readyGeneration || isFinishing() || isDestroyed()) return;
             if ("true".equals(result)) {
@@ -103,7 +104,9 @@ public final class MainActivity extends Activity {
         String saved = state == null ? null : state.getString("puls_route");
         lastAppUrl = safeAppRoute(saved);
         fallbackEnglish = state == null ? !"ru".equals(Locale.getDefault().getLanguage()) : state.getBoolean("fallback_en");
-        // Debug-only emulator hook; production builds cannot activate it via intents.
+        // Debug-only emulator hooks; production builds cannot activate them via intents.
+        qaHoldStartup = (getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+                && getIntent().getBooleanExtra("puls_qa_hold_startup", false);
         if ((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
                 && getIntent().getBooleanExtra("puls_qa_native_fallback", false)) {
             fallbackEnglish = false;
@@ -163,6 +166,7 @@ public final class MainActivity extends Activity {
         web.setBackgroundColor(0xFF091923);
         FrameLayout host = new FrameLayout(this);
         host.addView(web, new FrameLayout.LayoutParams(-1, -1));
+        web.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         ScrollView startupScroll = new ScrollView(this);
         startupScroll.setFillViewport(true);
         startupScroll.setBackgroundColor(0xFF091923);
@@ -177,6 +181,7 @@ public final class MainActivity extends Activity {
         nativeText(panel,tr("112 — где этот номер действует; иначе используй местный экстренный номер.","Use 112 where supported; otherwise use the local emergency number."),16);
         nativeButton(panel,tr("Открыть офлайн-инструкции сейчас","Open offline guides now"),this::showNativeFallback);
         nativeText(panel,tr("Загрузка основного справочника…","Loading the main guide…"),18);
+        startupScroll.setClickable(true);
         startupPanel = startupScroll;
         host.addView(startupScroll,new FrameLayout.LayoutParams(-1,-1));
         setSafeContent(host);
@@ -285,6 +290,7 @@ public final class MainActivity extends Activity {
         startupPanel = null;
         if (panel != null && panel.getParent() instanceof ViewGroup)
             ((ViewGroup) panel.getParent()).removeView(panel);
+        if (web != null) web.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
     }
 
     private void startWeb(String url) {
@@ -300,7 +306,7 @@ public final class MainActivity extends Activity {
             // Covers a hung renderer that never invokes onPageFinished or evaluateJavascript.
             uiHandler.postDelayed(() -> {
                 if (generation == readyGeneration && !uiReady && !isFinishing() && !isDestroyed()) showNativeFallback();
-            }, 15000);
+            }, qaHoldStartup ? 60000 : 15000);
         } catch (RuntimeException ex) {
             Log.e("PULS_QA", "WebView startup failed", ex);
             showNativeFallback();
@@ -310,6 +316,7 @@ public final class MainActivity extends Activity {
     private void showNativeFallback() {
         if (isFinishing() || isDestroyed()) return;
         ++readyGeneration;
+        qaHoldStartup = false;
         dismissStartupPanel();
         if (uploadCallback != null) { uploadCallback.onReceiveValue(null); uploadCallback = null; }
         WebView old = web;
