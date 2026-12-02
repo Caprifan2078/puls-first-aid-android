@@ -1,0 +1,40 @@
+package com.puls.firstaid.rebuild;
+import java.util.ArrayList;
+import java.util.List;
+
+public final class FallbackGuideIndexTest {
+    private static void check(boolean value, String message) { if (!value) throw new AssertionError(message); }
+    public static void main(String[] args) {
+        ArrayList<FallbackGuideIndex.Entry> entries=new ArrayList<>();
+        entries.add(new FallbackGuideIndex.Entry("burn","Ожог","Burn","горячая вода",false));
+        entries.add(new FallbackGuideIndex.Entry("child","Ребёнок не дышит","Child not breathing","младенец",true));
+        entries.add(new FallbackGuideIndex.Entry("other","Другая тема","Other","",false));
+        FallbackGuideIndex idx=new FallbackGuideIndex(entries);
+        check(idx.find("").size()==3,"all");
+        check(idx.find("").get(0).id.equals("child"),"critical first");
+        check(idx.find("РЕБЕНОК,  ДЫШИТ").size()==1,"Russian normalization");
+        check(idx.find("breathing child").size()==1,"English multiword");
+        check(idx.find("младенец").size()==1,"aliases");
+        check(idx.find("unknown xyz").isEmpty(),"empty");
+        check(idx.find("горячая вода").get(0).id.equals("burn"),"multiword alias");
+        check(FallbackGuideIndex.page(idx.find(""),99).size()==3,"clamp");
+        check(FallbackGuideIndex.page(idx.find("missing"),-1).isEmpty(),"empty page");
+        entries.clear();
+        for(int i=0;i<10000;i++)entries.add(new FallbackGuideIndex.Entry("g"+i,"Тема "+i,"Guide "+i,"общий",i%2==0));
+        idx=new FallbackGuideIndex(entries);
+        long start=System.nanoTime();
+        int hits=0;
+        for(int i=0;i<300;i++)hits+=idx.find("guide "+i).size();
+        long elapsed=System.nanoTime()-start;
+        List<FallbackGuideIndex.Entry> all=idx.find("");
+        check(all.size()==10000,"all 10000");
+        check(FallbackGuideIndex.pageCount(all.size())==417,"page count");
+        check(FallbackGuideIndex.page(all,0).size()==24,"bounded first page");
+        check(FallbackGuideIndex.page(all,416).size()==16,"last page");
+        check(FallbackGuideIndex.page(all,9999).size()==16,"bounded invalid page");
+        check(FallbackGuideIndex.page(all,-99).get(0).id.equals("g0"),"negative page");
+        check(idx.find("общий").size()==10000,"all aliases");
+        check(hits>0,"queries executed");
+        System.out.println("PASS: native search normalization, ordering, pagination; 10000 entries, 300 queries in "+(elapsed/1000000.0)+" ms");
+    }
+}
