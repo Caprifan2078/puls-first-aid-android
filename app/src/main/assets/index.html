@@ -808,8 +808,9 @@ function loadReviewMedia(retry=false){
  reviewFailed=false;reviewLoading=true;
  fetchReviewManifest("media/review/manifest.json").then(data=>{
  if(data.schema!==1||!Array.isArray(data.review_only))throw Error("invalid");
- reviewMedia=sanitizeReviewRows(data.review_only);
- return fetchReviewManifest("media/review-previews/manifest.json").then(p=>{if(p.schema!==1||!Array.isArray(p.items))throw Error("bad previews");reviewPreviewDimensions=selectReviewPreviews(reviewMedia,p.items);reviewPreviewFiles=new Set(reviewPreviewDimensions.keys())}).catch(()=>{reviewPreviewFiles=new Set();reviewPreviewDimensions=new Map()});
+ // Publish a complete snapshot once both manifests have resolved (or preview fallback is known).
+ const rows=sanitizeReviewRows(data.review_only);
+ return fetchReviewManifest("media/review-previews/manifest.json").then(p=>{if(p.schema!==1||!Array.isArray(p.items))throw Error("bad previews");reviewPreviewDimensions=selectReviewPreviews(rows,p.items);reviewPreviewFiles=new Set(reviewPreviewDimensions.keys())}).catch(()=>{reviewPreviewFiles=new Set();reviewPreviewDimensions=new Map()}).then(()=>{reviewMedia=rows});
  }).catch(()=>{reviewFailed=true}).finally(()=>{reviewLoading=false;if(isReviewRoute(location.hash))route(true);else if(location.hash.startsWith("#/more")){const slot=$("#review-link-slot");if(slot)slot.innerHTML=reviewLink();refreshLibraryStatus();if(memoryRevealed)refreshMemoryMedia()}else if(location.hash==="#/topic/unconscious"){const p=PAGES.find(x=>x.id==="unconscious");if(p)refreshTopicMedia(p)}})
 }
 function reviewLink(){
