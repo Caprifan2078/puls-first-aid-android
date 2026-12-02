@@ -616,13 +616,12 @@ public final class MainActivity extends Activity {
                 avoid.setTextColor(0xFFFFA9AE);
                 nativeText(box,selected.optString(tr("avoidRu","avoidEn")),20);
                 nativeText(box,tr("Озвучивание: только при наличии установленного офлайн-голоса Android. Не откладывай помощь ради аудио.","Speech requires an installed offline Android voice. Do not delay assistance for audio."),16);
-                addNativeModeTools(box);
+                addNativeModeTools(box,false);
                 Log.i("PULS_QA","NATIVE_GUIDE_READY:"+selected.optString("id")+":"+(steps==null?0:steps.length()));
                 return;
             }
             fallbackTopic="";
             nativeText(box,tr("Текст доступен офлайн. Фото и видео — в основном режиме.","Text is available offline. Photos and videos are in the main mode."),16);
-            addNativeModeTools(box);
             EditText search = new EditText(this);
             search.setSingleLine(true);
             search.setTextColor(0xFFF1F6F8);
@@ -651,6 +650,7 @@ public final class MainActivity extends Activity {
                 search.clearFocus();
                 return true;
             });
+            addNativeModeTools(box,true);
             TextView results = nativeText(box,"",16);
             results.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
             nativeText(box,tr("Поиск не ставит диагноз.","Search is not a diagnosis."),16);
@@ -705,18 +705,28 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private void addNativeModeTools(LinearLayout box) {
+    private void addNativeModeTools(LinearLayout box, boolean compactBrowse) {
         LinearLayout tools=new LinearLayout(this);
-        // Full-width controls reflow at large system font sizes.
-        tools.setOrientation(LinearLayout.VERTICAL);
+        android.content.res.Configuration config=getResources().getConfiguration();
+        // Keep full-width controls on narrow screens and at enlarged system text sizes.
+        boolean horizontal=compactBrowse && config.screenWidthDp>=360 && config.fontScale<=1.2f;
+        tools.setOrientation(horizontal?LinearLayout.HORIZONTAL:LinearLayout.VERTICAL);
         box.addView(tools,new LinearLayout.LayoutParams(-1,-2));
-        nativeButton(tools,tr("Повторить запуск","Retry main screen"),()->{
+        Button retry=nativeButton(tools,tr("Повторить запуск","Retry main screen"),()->{
             startWeb(fallbackTopic.isEmpty()?START_URL+"#/sos":START_URL+"#/topic/"+fallbackTopic);
         });
-        nativeButton(tools,tr("English","Русский"),()->{
+        Button language=nativeButton(tools,tr("English","Русский"),()->{
             rememberFallbackLanguage(fallbackEnglish?"ru":"en");
             renderNativeFallback();
         });
+        if(horizontal) {
+            LinearLayout.LayoutParams retryParams=new LinearLayout.LayoutParams(0,-2,2f);
+            retryParams.setMargins(0,dp(3),dp(4),dp(3));
+            retry.setLayoutParams(retryParams);
+            LinearLayout.LayoutParams languageParams=new LinearLayout.LayoutParams(0,-2,1f);
+            languageParams.setMargins(dp(4),dp(3),0,dp(3));
+            language.setLayoutParams(languageParams);
+        }
     }
 
     private static WebResourceResponse emptyVideoResponse(int status, String reason, Map<String,String> headers) {
