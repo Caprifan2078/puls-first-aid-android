@@ -53,16 +53,19 @@ public final class MainActivity extends Activity {
     private static final String START_URL = "https://appassets.androidplatform.net/assets/index.html";
     private static final int PICK_FILE = 2049;
     private WebView web;
+    private View startupPanel;
+    private OfflineGuideSpeech guideSpeech;
+    private boolean qaHoldStartup;
     private ValueCallback<Uri[]> uploadCallback;
     private WebViewAssetLoader loader;
     private int readyGeneration;
     private boolean foreground;
     private boolean emergencyAwake;
     private String lastAppUrl = START_URL;
-    private boolean recoveredRenderer;
     private boolean uiReady;
     private boolean nativeFallback;
     private boolean fallbackEnglish = false;
+    private String fallbackNumber = "112";
     private final Handler uiHandler = new Handler(Looper.getMainLooper());
     private JSONArray fallbackPages;
     private String fallbackTopic = "";
@@ -82,10 +85,14 @@ public final class MainActivity extends Activity {
     }
 
     private void checkUiReady(WebView view, int generation, int attempt) {
-        if (view != web || generation != readyGeneration || isFinishing() || isDestroyed()) return;
+        if (qaHoldStartup || view != web || generation != readyGeneration || isFinishing() || isDestroyed()) return;
         view.evaluateJavascript("document.readyState !== 'loading' && !!document.querySelector('#app h1') && !!document.querySelector('#nav a')", result -> {
             if (view != web || generation != readyGeneration || isFinishing() || isDestroyed()) return;
-            if ("true".equals(result)) { uiReady = true; Log.i("PULS_QA", "UI_READY:true"); }
+            if ("true".equals(result)) {
+                uiReady = true;
+                dismissStartupPanel();
+                Log.i("PULS_QA", "UI_READY:true");
+            }
             else if (attempt < 30) view.postDelayed(() -> checkUiReady(view, generation, attempt + 1), 1000);
             else { Log.e("PULS_QA", "UI_READY:false"); showNativeFallback(); }
         });
@@ -98,8 +105,12 @@ public final class MainActivity extends Activity {
                 .build();
         String saved = state == null ? null : state.getString("puls_route");
         lastAppUrl = safeAppRoute(saved);
-        fallbackEnglish = state == null ? !"ru".equals(Locale.getDefault().getLanguage()) : state.getBoolean("fallback_en");
-        // Debug-only emulator hook; production builds cannot activate it via intents.
+        android.content.SharedPreferences prefs = getSharedPreferences("puls_emergency", MODE_PRIVATE);
+        fallbackEnglish = state == null ? "en".equals(prefs.getString("lang","ru")) : state.getBoolean("fallback_en");
+        fallbackNumber = EmergencySettings.safeNumber(prefs.getString("num","112"));
+        // Debug-only emulator hooks; production builds cannot activate them via intents.
+        qaHoldStartup = (getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+                && getIntent().getBooleanExtra("puls_qa_hold_startup", false);
         if ((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
                 && getIntent().getBooleanExtra("puls_qa_native_fallback", false)) {
             fallbackEnglish = false;
@@ -138,11 +149,11 @@ public final class MainActivity extends Activity {
             FrameLayout frame = new FrameLayout(this);
             frame.setBackgroundColor(0xFF091923);
             frame.addView(content, new FrameLayout.LayoutParams(-1, -1));
+            // Install the decor before requesting a window insets controller:
+            // PhoneWindow.getInsetsController() can dereference a null DecorView
+            // during Activity.onCreate on API 35 (observed in recovery CI).
+            getWindow().getDecorView();
             getWindow().setDecorFitsSystemWindows(false);
-            WindowInsetsController controller = getWindow().getInsetsController();
-            if (controller != null) controller.setSystemBarsAppearance(0,
-                    WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS |
-                    WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS);
             frame.setOnApplyWindowInsetsListener((v, insets) -> {
                 android.graphics.Insets safe = insets.getInsets(WindowInsets.Type.systemBars()
                         | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
@@ -150,14 +161,42 @@ public final class MainActivity extends Activity {
                 return WindowInsets.CONSUMED;
             });
             setContentView(frame);
-            frame.requestApplyInsets();
+            frame.post(() -> {
+                if (!frame.isAttachedToWindow() || isFinishing() || isDestroyed()) return;
+                WindowInsetsController controller = frame.getWindowInsetsController();
+                if (controller != null) controller.setSystemBarsAppearance(0,
+                        WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS |
+                        WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS);
+                frame.requestApplyInsets();
+            });
         } else setContentView(content);
     }
 
     private void createWebView() {
         web = new WebView(this);
         web.setBackgroundColor(0xFF091923);
-        setSafeContent(web);
+        FrameLayout host = new FrameLayout(this);
+        host.addView(web, new FrameLayout.LayoutParams(-1, -1));
+        web.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        ScrollView startupScroll = new ScrollView(this);
+        startupScroll.setFillViewport(true);
+        startupScroll.setBackgroundColor(0xFF091923);
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(20),dp(20),dp(20),dp(20));
+        startupScroll.addView(panel, new ScrollView.LayoutParams(-1,-2));
+        nativeText(panel,tr("ПУЛЬС","PULS"),30);
+        Button call = nativeButton(panel,dialerLabel(),this::openFallbackDialer);
+        call.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFFB91C1C));
+        call.setTextColor(0xFFFFFFFF);
+        nativeText(panel,emergencyNumberNote(),16);
+        nativeButton(panel,tr("Открыть офлайн-инструкции сейчас","Open offline guides now"),this::showNativeFallback);
+        nativeText(panel,tr("Загрузка основного справочника…","Loading the main guide…"),18);
+        startupScroll.setClickable(true);
+        startupPanel = startupScroll;
+        host.addView(startupScroll,new FrameLayout.LayoutParams(-1,-1));
+        setSafeContent(host);
+        Log.i("PULS_QA","STARTUP_EMERGENCY_READY");
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
@@ -175,9 +214,22 @@ public final class MainActivity extends Activity {
                     (view, message, origin, isMainFrame, reply) -> {
                         if (view != web || !isMainFrame || !isAppPage(view.getUrl())) return;
                         String data = message.getData();
-                        if ("on".equals(data) || "off".equals(data)) {
+                        if ("speech:stop".equals(data)) {
+                            stopGuideSpeech();
+                        } else if (data != null && data.startsWith("speech:")) {
+                            speakWebGuideStep(view, data);
+                        } else if ("on".equals(data) || "off".equals(data)) {
                             emergencyAwake = "on".equals(data);
                             updateScreenAwake();
+                        } else if (data != null && data.startsWith("lang:")) {
+                            String lang = data.substring(5);
+                            if (EmergencySettings.validLanguage(lang)) rememberFallbackLanguage(lang);
+                        } else if (data != null && data.startsWith("num:")) {
+                            String number = data.substring(4);
+                            if (EmergencySettings.validNumber(number) && !number.equals(fallbackNumber)) {
+                                fallbackNumber = number;
+                                getSharedPreferences("puls_emergency", MODE_PRIVATE).edit().putString("num", number).apply();
+                            }
                         }
                     });
         }
@@ -195,7 +247,11 @@ public final class MainActivity extends Activity {
                 return new WebResourceResponse("text/plain", "UTF-8", 403, "Blocked", java.util.Collections.emptyMap(), new java.io.ByteArrayInputStream(new byte[0]));
             }
             @Override public void doUpdateVisitedHistory(WebView view, String url, boolean reload) {
-                if (view == web && isAppPage(url)) lastAppUrl = safeAppRoute(url);
+                if (view == web && isAppPage(url)) {
+                    String next = safeAppRoute(url);
+                    if (!next.equals(lastAppUrl)) stopGuideSpeech();
+                    lastAppUrl = next;
+                }
             }
             @Override public void onPageFinished(WebView view, String url) {
                 if (view == web && isAppPage(url)) checkUiReady(view, readyGeneration, 0);
@@ -205,6 +261,7 @@ public final class MainActivity extends Activity {
                 if (isAppPage(uri.toString())) return false;
                 try {
                     if (!request.isForMainFrame() || !request.hasGesture()) return true;
+                    stopGuideSpeech();
                     if ("tel".equalsIgnoreCase(uri.getScheme()) && uri.getSchemeSpecificPart().matches("\\+?[0-9]{2,7}")) {
                         startActivity(new Intent(Intent.ACTION_DIAL, uri));
                     } else if ("https".equalsIgnoreCase(uri.getScheme()) || "http".equalsIgnoreCase(uri.getScheme())) {
@@ -232,8 +289,9 @@ public final class MainActivity extends Activity {
                     uploadCallback = null;
                 }
                 web = null;
-                if (recoveredRenderer) showNativeFallback();
-                else { recoveredRenderer = true; startWeb(lastAppUrl); }
+                dismissStartupPanel();
+                // Do not impose a second loading delay during an emergency.
+                showNativeFallback();
                 return true;
             }
         });
@@ -256,7 +314,16 @@ public final class MainActivity extends Activity {
     }
 
 
+    private void dismissStartupPanel() {
+        View panel = startupPanel;
+        startupPanel = null;
+        if (panel != null && panel.getParent() instanceof ViewGroup)
+            ((ViewGroup) panel.getParent()).removeView(panel);
+        if (web != null) web.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
+    }
+
     private void startWeb(String url) {
+        stopGuideSpeech();
         // Record the requested route before WebView construction can fail.
         lastAppUrl = safeAppRoute(url);
         nativeFallback = false;
@@ -269,7 +336,7 @@ public final class MainActivity extends Activity {
             // Covers a hung renderer that never invokes onPageFinished or evaluateJavascript.
             uiHandler.postDelayed(() -> {
                 if (generation == readyGeneration && !uiReady && !isFinishing() && !isDestroyed()) showNativeFallback();
-            }, 15000);
+            }, qaHoldStartup ? 60000 : 15000);
         } catch (RuntimeException ex) {
             Log.e("PULS_QA", "WebView startup failed", ex);
             showNativeFallback();
@@ -279,6 +346,8 @@ public final class MainActivity extends Activity {
     private void showNativeFallback() {
         if (isFinishing() || isDestroyed()) return;
         ++readyGeneration;
+        qaHoldStartup = false;
+        dismissStartupPanel();
         if (uploadCallback != null) { uploadCallback.onReceiveValue(null); uploadCallback = null; }
         WebView old = web;
         web = null;
@@ -291,7 +360,7 @@ public final class MainActivity extends Activity {
             if (fragment != null && fragment.startsWith("/topic/")) fallbackTopic = fragment.substring(7);
         }
         nativeFallback = true;
-        emergencyAwake = true;
+        emergencyAwake = false;
         updateScreenAwake();
         Log.w("PULS_QA", "NATIVE_FALLBACK");
         renderNativeFallback();
@@ -306,15 +375,29 @@ public final class MainActivity extends Activity {
             while ((n = input.read(buffer)) != -1) out.write(buffer, 0, n);
             Object parsed = new JSONTokener(new String(out.toByteArray(), StandardCharsets.UTF_8)).nextValue();
             if (!(parsed instanceof JSONArray)) throw new IOException("Invalid guide array");
-            fallbackPages = (JSONArray) parsed;
-            if (fallbackPages.length()==0) throw new IOException("Empty fallback guide array");
+            JSONArray candidate = (JSONArray) parsed;
+            if (candidate.length()==0) throw new IOException("Empty fallback guide array");
+            // Publish only after validation; a failed read must remain retryable.
+            fallbackPages = candidate;
             Log.i("PULS_QA","NATIVE_DATABASE_READY:"+fallbackPages.length());
             return fallbackPages;
         }
     }
 
     private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
+    private void rememberFallbackLanguage(String language) {
+        boolean english = "en".equals(language);
+        if (english == fallbackEnglish) return;
+        stopGuideSpeech();
+        fallbackEnglish = english;
+        getSharedPreferences("puls_emergency", MODE_PRIVATE).edit().putString("lang", language).apply();
+    }
     private String tr(String ru, String en) { return fallbackEnglish ? en : ru; }
+    private String dialerLabel() { return fallbackNumber + tr(" · Открыть набор номера"," · Open dialer"); }
+    private String emergencyNumberNote() {
+        return tr("Используй этот номер только если он действует в твоём регионе. Иначе набери местный экстренный номер вручную.",
+                "Use this number only where it is valid. Otherwise dial the local emergency number manually.");
+    }
     private TextView nativeText(LinearLayout parent, String value, int sp) {
         TextView text = new TextView(this);
         text.setText(value);
@@ -334,7 +417,43 @@ public final class MainActivity extends Activity {
         return button;
     }
 
+    private void stopGuideSpeech() { if (guideSpeech != null) guideSpeech.stop(); }
+
+    private void speakWebGuideStep(WebView view, String message) {
+        if (!foreground || nativeFallback || !uiReady || view != web || isFinishing() || isDestroyed()) return;
+        String route = Uri.parse(view.getUrl()).getEncodedFragment();
+        GuideSpeechCommand command = GuideSpeechCommand.parse(message, route, fallbackEnglish?"en":"ru");
+        if (command == null) return;
+        try {
+            JSONArray pages = localFallbackPages();
+            for (int i=0;i<pages.length();i++) {
+                JSONObject page=pages.optJSONObject(i);
+                if (page==null || !command.topic.equals(page.optString("id"))) continue;
+                JSONArray steps=page.optJSONArray("ru".equals(command.language)?"stepsRu":"stepsEn");
+                if (steps!=null && command.validIndex(steps.length())) speakGuideStep(steps.optString(command.index));
+                return;
+            }
+        } catch (Exception ex) {
+            Log.w("PULS_QA","Canonical speech step unavailable",ex);
+            notifySpeechUnavailable();
+        }
+    }
+
+    private void notifySpeechUnavailable() {
+        if (foreground && !isFinishing() && !isDestroyed())
+            Toast.makeText(this,tr("Офлайн-озвучивание недоступно. Проверь установленный голос Android; инструкция доступна текстом.","Offline speech unavailable. Check your installed Android voice; the guide remains available as text."),Toast.LENGTH_LONG).show();
+    }
+
+    private void speakGuideStep(String text) {
+        if (!foreground || isFinishing() || isDestroyed()) return;
+        if (guideSpeech == null) guideSpeech = new OfflineGuideSpeech(this, this::notifySpeechUnavailable);
+        guideSpeech.play(text,fallbackEnglish?"en":"ru");
+    }
+
     private void renderNativeFallback() {
+        stopGuideSpeech();
+        emergencyAwake = false;
+        updateScreenAwake();
         try {
             buildNativeFallback();
         } catch (RuntimeException ex) {
@@ -345,43 +464,51 @@ public final class MainActivity extends Activity {
             panel.setPadding(dp(20),dp(20),dp(20),dp(20));
             panel.setBackgroundColor(0xFF091923);
             nativeText(panel,tr("Справочник недоступен","Guide unavailable"),24);
-            nativeButton(panel,tr("112 · Открыть набор номера","112 · Open dialer"),this::openFallbackDialer);
-            nativeText(panel,tr("112 — где этот номер действует; иначе используй местный экстренный номер.","Use 112 where supported; otherwise use the local emergency number."),18);
+            nativeButton(panel,dialerLabel(),this::openFallbackDialer);
+            nativeText(panel,emergencyNumberNote(),18);
             setSafeContent(panel);
         }
     }
 
     private void openFallbackDialer() {
-        try { startActivity(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:112"))); }
+        stopGuideSpeech();
+        try { startActivity(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:"+EmergencySettings.safeNumber(fallbackNumber)))); }
         catch (ActivityNotFoundException ex) { Toast.makeText(this,tr("Открой телефон вручную.","Open your phone dialer manually."),Toast.LENGTH_LONG).show(); }
     }
 
     private void buildNativeFallback() {
         Log.i("PULS_QA","NATIVE_LAYOUT_START");
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(0xFF091923);
+        LinearLayout emergencyBar = new LinearLayout(this);
+        emergencyBar.setOrientation(LinearLayout.VERTICAL);
+        emergencyBar.setPadding(dp(16), dp(4), dp(16), dp(4));
+        root.addView(emergencyBar, new LinearLayout.LayoutParams(-1, -2));
+        Button dialer = nativeButton(emergencyBar, dialerLabel(), this::openFallbackDialer);
+        dialer.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFFB91C1C));
+        dialer.setTextColor(0xFFFFFFFF);
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         scroll.setBackgroundColor(0xFF091923);
+        root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(16), dp(12), dp(16), dp(20));
+        box.setPadding(dp(16), dp(8), dp(16), dp(20));
         scroll.addView(box, new ScrollView.LayoutParams(-1, -2));
-        setSafeContent(scroll);
+        setSafeContent(root);
         Log.i("PULS_QA","NATIVE_LAYOUT_ATTACHED");
         nativeText(box, tr("ПУЛЬС · Резервный режим","PULS · Backup mode"), 24);
-        Button dialer = nativeButton(box, tr("112 · Открыть набор номера","112 · Open dialer"), this::openFallbackDialer);
-        dialer.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFFB91C1C));
-        dialer.setTextColor(0xFFFFFFFF);
         nativeText(box, tr("Текст доступен офлайн. Фото и видео — в основном режиме.","Text is available offline. Photos and videos are in the main mode."), 16);
-        nativeText(box, tr("112 — где этот номер действует; иначе используй местный экстренный номер. Не откладывай вызов помощи.","Use 112 where supported; otherwise use the local emergency number. Do not delay calling for help."), 16);
+        nativeText(box, emergencyNumberNote()+" "+tr("Не откладывай вызов помощи.","Do not delay calling for help."), 16);
         LinearLayout tools = new LinearLayout(this);
         tools.setOrientation(LinearLayout.HORIZONTAL);
         box.addView(tools, new LinearLayout.LayoutParams(-1,-2));
         Button retry = nativeButton(tools, tr("Повторить запуск","Retry main screen"), () -> {
-            recoveredRenderer = false;
             startWeb(fallbackTopic.isEmpty() ? START_URL+"#/sos" : START_URL+"#/topic/"+fallbackTopic);
         });
         retry.setLayoutParams(new LinearLayout.LayoutParams(0,-2,2f));
-        Button language = nativeButton(tools, tr("English","Русский"), () -> { fallbackEnglish = !fallbackEnglish; renderNativeFallback(); });
+        Button language = nativeButton(tools, tr("English","Русский"), () -> { rememberFallbackLanguage(fallbackEnglish?"ru":"en"); renderNativeFallback(); });
         language.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1f));
         Log.i("PULS_QA","NATIVE_CONTROLS_READY");
         try {
@@ -392,10 +519,20 @@ public final class MainActivity extends Activity {
                 if (page!=null && page.optString("id").equals(fallbackTopic)) { selected=page; break; }
             }
             if (selected != null) {
+                emergencyAwake = "critical".equals(selected.optString("level"));
+                updateScreenAwake();
                 nativeButton(box, tr("Все инструкции","All guides"), () -> { fallbackTopic=""; renderNativeFallback(); });
                 nativeText(box, selected.optString(tr("ru","en")), 24);
                 JSONArray steps=selected.optJSONArray(tr("stepsRu","stepsEn"));
-                if (steps!=null) for(int i=0;i<steps.length();i++) nativeText(box,(i+1)+". "+steps.optString(i),20);
+                if (steps!=null && steps.length()>0) {
+                    nativeText(box,tr("Озвучивание: только при наличии установленного офлайн-голоса Android. Не откладывай помощь ради аудио.","Speech requires an installed offline Android voice. Do not delay assistance for audio."),16);
+                    nativeButton(emergencyBar,tr("Остановить озвучивание","Stop speech"),this::stopGuideSpeech);
+                    for(int i=0;i<steps.length();i++) {
+                        final String exactStep = steps.optString(i);
+                        nativeText(box,(i+1)+". "+exactStep,20);
+                        nativeButton(box,tr("Озвучить шаг ","Read step ")+(i+1),()->speakGuideStep(exactStep));
+                    }
+                }
                 nativeText(box,tr("Чего нельзя делать","What to avoid"),22);
                 nativeText(box,selected.optString(tr("avoidRu","avoidEn")),20);
                 Log.i("PULS_QA","NATIVE_GUIDE_READY:"+selected.optString("id")+":"+(steps==null?0:steps.length()));
@@ -408,7 +545,23 @@ public final class MainActivity extends Activity {
             search.setHintTextColor(0xFFB7CDD4);
             search.setHint(tr("Название или ключевые слова","Title or keywords"));
             search.setText(fallbackQuery);
+            search.setMinHeight(dp(56));
+            search.setInputType(android.text.InputType.TYPE_CLASS_TEXT);
+            search.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+            search.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(160)});
             box.addView(search,new LinearLayout.LayoutParams(-1,-2));
+            Button clearSearch = nativeButton(box, tr("Очистить поиск","Clear search"), () -> {
+                search.setText("");
+                fallbackPage=0;
+            });
+            clearSearch.setVisibility(search.length()>0?View.VISIBLE:View.GONE);
+            search.setOnEditorActionListener((v, actionId, event) -> {
+                if(actionId!=android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH) return false;
+                android.view.inputmethod.InputMethodManager ime = (android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE);
+                if(ime!=null) ime.hideSoftInputFromWindow(search.getWindowToken(),0);
+                search.clearFocus();
+                return true;
+            });
             TextView results = nativeText(box,"",16);
             LinearLayout pagination = new LinearLayout(this);
             pagination.setOrientation(LinearLayout.HORIZONTAL);
@@ -420,7 +573,7 @@ public final class MainActivity extends Activity {
                 ArrayList<FallbackGuideIndex.Entry> entries=new ArrayList<>();
                 for(int i=0;i<pages.length();i++){
                     JSONObject p=pages.optJSONObject(i);
-                    if(p!=null)entries.add(new FallbackGuideIndex.Entry(p.optString("id"),p.optString("ru"),p.optString("en"),p.optString("aliases"),"critical".equals(p.optString("level"))));
+                    if(p!=null)entries.add(new FallbackGuideIndex.Entry(p.optString("id"),p.optString("ru"),p.optString("en"),p.optString("aliases"),p.optString("level")));
                 }
                 fallbackIndex=new FallbackGuideIndex(entries);
             }
@@ -432,6 +585,7 @@ public final class MainActivity extends Activity {
             refresh[0]=()->{
                 list.removeAllViews();
                 fallbackQuery=search.getText().toString();
+                clearSearch.setVisibility(fallbackQuery.isEmpty()?View.GONE:View.VISIBLE);
                 java.util.List<FallbackGuideIndex.Entry> matches=fallbackIndex.find(fallbackQuery);
                 fallbackPage=FallbackGuideIndex.clampPage(fallbackPage,matches.size());
                 int total=FallbackGuideIndex.pageCount(matches.size());
@@ -441,7 +595,7 @@ public final class MainActivity extends Activity {
                 prev.setEnabled(fallbackPage>0);
                 next.setEnabled(fallbackPage+1<total);
                 for(FallbackGuideIndex.Entry entry:FallbackGuideIndex.page(matches,fallbackPage)){
-                    nativeButton(list,(entry.critical?"SOS · ":"")+(fallbackEnglish?entry.en:entry.ru),()->{fallbackTopic=entry.id;renderNativeFallback();});
+                    nativeButton(list,(entry.critical?"SOS · ":entry.priority==1?tr("Срочно · ","Urgent · "):"")+(fallbackEnglish?entry.en:entry.ru),()->{fallbackTopic=entry.id;renderNativeFallback();});
                 }
             };
             search.addTextChangedListener(new TextWatcher(){
@@ -513,6 +667,7 @@ public final class MainActivity extends Activity {
     }
 
     @Override protected void onPause() {
+        stopGuideSpeech();
         foreground = false;
         updateScreenAwake();
         if (web != null) {
@@ -539,12 +694,16 @@ public final class MainActivity extends Activity {
         }
     }
     @Override public void onBackPressed() {
+        stopGuideSpeech();
         if (nativeFallback && !fallbackTopic.isEmpty()) { fallbackTopic = ""; renderNativeFallback(); return; }
+        if (nativeFallback && !fallbackQuery.isEmpty()) { fallbackQuery = ""; fallbackPage = 0; renderNativeFallback(); return; }
         if (web != null && web.canGoBack()) web.goBack(); else super.onBackPressed();
     }
     @Override protected void onDestroy() {
+        if (guideSpeech != null) { guideSpeech.close(); guideSpeech = null; }
         if (uploadCallback != null) uploadCallback.onReceiveValue(null);
         readyGeneration++;
+        dismissStartupPanel();
         uiHandler.removeCallbacksAndMessages(null);
         foreground = false;
         emergencyAwake = false;
