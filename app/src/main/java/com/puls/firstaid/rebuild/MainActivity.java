@@ -299,17 +299,16 @@ public final class MainActivity extends Activity {
 
     private JSONArray localFallbackPages() throws Exception {
         if (fallbackPages != null) return fallbackPages;
-        try (InputStream input = getAssets().open("index.html");
+        try (InputStream input = getAssets().open("fallback-guides.json");
              ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             byte[] buffer = new byte[8192];
             int n;
             while ((n = input.read(buffer)) != -1) out.write(buffer, 0, n);
-            String html = new String(out.toByteArray(), StandardCharsets.UTF_8);
-            int start = html.indexOf("const PAGES=");
-            if (start < 0) throw new IOException("Guide array missing");
-            Object parsed = new JSONTokener(html.substring(start + "const PAGES=".length())).nextValue();
+            Object parsed = new JSONTokener(new String(out.toByteArray(), StandardCharsets.UTF_8)).nextValue();
             if (!(parsed instanceof JSONArray)) throw new IOException("Invalid guide array");
             fallbackPages = (JSONArray) parsed;
+            if (fallbackPages.length()==0) throw new IOException("Empty fallback guide array");
+            Log.i("PULS_QA","NATIVE_DATABASE_READY:"+fallbackPages.length());
             return fallbackPages;
         }
     }
@@ -336,6 +335,29 @@ public final class MainActivity extends Activity {
     }
 
     private void renderNativeFallback() {
+        try {
+            buildNativeFallback();
+        } catch (RuntimeException ex) {
+            Log.e("PULS_QA", "Native screen construction failed", ex);
+            // A last-resort native dialer remains available if normal widgets fail.
+            LinearLayout panel = new LinearLayout(this);
+            panel.setOrientation(LinearLayout.VERTICAL);
+            panel.setPadding(dp(20),dp(20),dp(20),dp(20));
+            panel.setBackgroundColor(0xFF091923);
+            nativeText(panel,tr("Справочник недоступен","Guide unavailable"),24);
+            nativeButton(panel,tr("112 · Открыть набор номера","112 · Open dialer"),this::openFallbackDialer);
+            nativeText(panel,tr("112 — где этот номер действует; иначе используй местный экстренный номер.","Use 112 where supported; otherwise use the local emergency number."),18);
+            setSafeContent(panel);
+        }
+    }
+
+    private void openFallbackDialer() {
+        try { startActivity(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:112"))); }
+        catch (ActivityNotFoundException ex) { Toast.makeText(this,tr("Открой телефон вручную.","Open your phone dialer manually."),Toast.LENGTH_LONG).show(); }
+    }
+
+    private void buildNativeFallback() {
+        Log.i("PULS_QA","NATIVE_LAYOUT_START");
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         scroll.setBackgroundColor(0xFF091923);
@@ -344,12 +366,12 @@ public final class MainActivity extends Activity {
         box.setPadding(dp(16), dp(12), dp(16), dp(20));
         scroll.addView(box, new ScrollView.LayoutParams(-1, -2));
         setSafeContent(scroll);
+        Log.i("PULS_QA","NATIVE_LAYOUT_ATTACHED");
         nativeText(box, tr("ПУЛЬС · Резервный режим","PULS · Backup mode"), 24);
-        nativeText(box, tr("Основной экран недоступен. Текст инструкций читается из локального файла. Фото и видео в резервном режиме недоступны.","Main screen unavailable. Guide text is read from the local file. Photos and videos are unavailable in backup mode."), 16);
-        nativeButton(box, tr("112 · Открыть набор номера","112 · Open dialer"), () -> {
-            try { startActivity(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:112"))); }
-            catch (ActivityNotFoundException ex) { nativeText(box, tr("Открой телефон вручную.","Open your phone dialer manually."), 18); }
-        });
+        Button dialer = nativeButton(box, tr("112 · Открыть набор номера","112 · Open dialer"), this::openFallbackDialer);
+        dialer.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFFB91C1C));
+        dialer.setTextColor(0xFFFFFFFF);
+        nativeText(box, tr("Текст доступен офлайн. Фото и видео — в основном режиме.","Text is available offline. Photos and videos are in the main mode."), 16);
         nativeText(box, tr("112 — где этот номер действует; иначе используй местный экстренный номер. Не откладывай вызов помощи.","Use 112 where supported; otherwise use the local emergency number. Do not delay calling for help."), 16);
         LinearLayout tools = new LinearLayout(this);
         tools.setOrientation(LinearLayout.HORIZONTAL);
@@ -361,6 +383,7 @@ public final class MainActivity extends Activity {
         retry.setLayoutParams(new LinearLayout.LayoutParams(0,-2,2f));
         Button language = nativeButton(tools, tr("English","Русский"), () -> { fallbackEnglish = !fallbackEnglish; renderNativeFallback(); });
         language.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1f));
+        Log.i("PULS_QA","NATIVE_CONTROLS_READY");
         try {
             JSONArray pages = localFallbackPages();
             JSONObject selected = null;
