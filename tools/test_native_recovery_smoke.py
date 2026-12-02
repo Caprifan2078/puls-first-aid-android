@@ -2,7 +2,7 @@ import unittest
 import subprocess
 from unittest.mock import patch
 import xml.etree.ElementTree as ET
-from native_recovery_smoke import PACKAGE, app_nodes, bounds, button, require_button, guide_controls, DIAL, STOP, disable_network, verify_offline, no_default_network
+from native_recovery_smoke import PACKAGE, app_nodes, bounds, button, require_button, guide_controls, DIAL, STOP, disable_network, verify_offline, no_default_network, app_crash_detected
 
 
 def fixture(package=PACKAGE, labels=(), rect="[0,0][100,50]", enabled="true"):
@@ -37,6 +37,14 @@ class RecoveryHarnessTest(unittest.TestCase):
     def test_wrong_document_fails(self):
         with self.assertRaises(ValueError):
             app_nodes(b"<node/>")
+
+    def test_app_crash_parser(self):
+        for process in (PACKAGE, PACKAGE + ":renderer"):
+            self.assertTrue(app_crash_detected("E/AndroidRuntime( 123): Process: " + process + ", PID: 123"))
+        for output in ("", "Process: com.android.settings, PID: 123",
+                       "Process: " + PACKAGE + ".other, PID: 123",
+                       "Previous process name " + PACKAGE):
+            self.assertFalse(app_crash_detected(output), output)
 
     def test_no_fake_bounds(self):
         self.assertIsNone(bounds(ET.Element("node", bounds="garbage")))

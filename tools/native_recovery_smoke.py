@@ -186,9 +186,25 @@ def wait_log(marker, filename, seconds=45):
     raise AssertionError(f"Missing log marker: {marker}")
 
 
+def app_crash_detected(output):
+    """AndroidRuntime emits a Process line for an uncaught Java exception."""
+    return bool(re.search(r"\bProcess:\s*" + re.escape(PACKAGE)
+                          + r"(?::[\w.-]+)?\s*,\s*PID:\s*\d+", output))
+
+
+def assert_no_app_crash(name):
+    result = adb("logcat", "-d", "-b", "crash", "-v", "brief")
+    output = result.stdout.decode(errors="replace")
+    Path(name + "-crash.txt").write_text(output, encoding="utf-8")
+    if app_crash_detected(output):
+        raise AssertionError("App process crash detected: " + name)
+
+
 def start(extra=None):
+    assert_no_app_crash("native-before-restart")
     adb("shell", "am", "force-stop", PACKAGE)
     adb("logcat", "-c")
+    adb("logcat", "-b", "crash", "-c")
     args = ["shell", "am", "start", "-W", "-n", ACTIVITY]
     if extra:
         args += ["--ez", extra, "true"]
@@ -325,6 +341,7 @@ def main():
     wait_log("UI_READY:true", "native-restart.txt")
     dump("native-restart")
     verify_language_recovery()
+    assert_no_app_crash("native-final")
     verify_offline(evidence_path="native-network-final.txt")
     print("PASS: offline launch, manual recovery, exact guide count, fixed dialer, narration controls, main UI restart")
 
