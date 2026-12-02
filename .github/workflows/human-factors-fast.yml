@@ -20,6 +20,12 @@ jobs:
           trap 'rm -rf "$TMP"' EXIT
           javac -d "$TMP" app/src/main/java/com/puls/firstaid/rebuild/AppRoute.java tools/AppRouteTest.java
           java -cp "$TMP" com.puls.firstaid.rebuild.AppRouteTest
+      - name: Test native fallback search and bounded pages
+        run: |
+          TMP="$(mktemp -d)"
+          trap 'rm -rf "$TMP"' EXIT
+          javac -d "$TMP" app/src/main/java/com/puls/firstaid/rebuild/FallbackGuideIndex.java tools/FallbackGuideIndexTest.java
+          java -cp "$TMP" com.puls.firstaid.rebuild.FallbackGuideIndexTest
       - run: node --test tools/ui_media.test.cjs
       - run: |
           npm install --no-save --ignore-scripts playwright@1.56.1
