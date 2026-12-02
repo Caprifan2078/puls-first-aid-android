@@ -1,7 +1,7 @@
 name: PULS native recovery diagnostic
 on:
   pull_request:
-    branches: [qa/puls-human-factors-20261130, qa/puls-native-recovery-20261202, qa/puls-native-search-regression-20261202, qa/puls-ci-repair-20261202, qa/puls-stream-integrity-20261202, qa/puls-offline-smoke-readiness-20261202, qa/puls-frame-integrity-integrated-20261203]
+    branches: [qa/puls-human-factors-20261130, qa/puls-native-recovery-20261202, qa/puls-native-search-regression-20261202, qa/puls-ci-repair-20261202, qa/puls-stream-integrity-20261202, qa/puls-offline-smoke-readiness-20261202, qa/puls-frame-integrity-integrated-20261203, qa/puls-sos-recovery-quality-20261203]
     paths:
       - 'app/src/main/java/**'
       - 'app/build.gradle'

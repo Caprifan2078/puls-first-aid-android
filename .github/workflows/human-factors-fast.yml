@@ -1,7 +1,7 @@
 name: PULS human factors fast UI gate
 on:
   pull_request:
-    branches: [qa/puls-clean-emergency-ui-20261130, qa/puls-human-factors-20261130, qa/puls-native-search-regression-20261202, qa/puls-ci-repair-20261202, qa/puls-frame-integrity-integrated-20261203]
+    branches: [qa/puls-clean-emergency-ui-20261130, qa/puls-human-factors-20261130, qa/puls-native-search-regression-20261202, qa/puls-ci-repair-20261202, qa/puls-frame-integrity-integrated-20261203, qa/puls-sos-recovery-quality-20261203]
 permissions:
   contents: read
 jobs:
@@ -44,6 +44,9 @@ jobs:
       - name: Search and reading browser checks
         if: success() || failure()
         run: node tools/browser_reading_search.mjs
+      - name: Missing media and gallery recovery browser checks
+        if: success() || failure()
+        run: node tools/browser_media_resilience.mjs
       - name: Complete mobile navigation browser checks
         if: success() || failure()
         run: node tools/browser_interface_849.mjs
@@ -54,4 +57,5 @@ jobs:
           path: |
             puls-human-*.png
             puls-interface-*.png
+            puls-media-*.png
           if-no-files-found: warn
