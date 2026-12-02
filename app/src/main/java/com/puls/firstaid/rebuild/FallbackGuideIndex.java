@@ -1,5 +1,6 @@
 package com.puls.firstaid.rebuild;
 
+import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -9,11 +10,12 @@ import java.util.Locale;
 final class FallbackGuideIndex {
     static final int PAGE_SIZE = 24;
     static final class Entry {
-        final String id, ru, en, haystack;
+        final String id, ru, en, haystack, normalizedId, normalizedRu, normalizedEn;
         final boolean critical;
         Entry(String id, String ru, String en, String aliases, boolean critical) {
             this.id=id; this.ru=ru; this.en=en; this.critical=critical;
-            this.haystack=normalize(ru+" "+en+" "+aliases);
+            this.normalizedId=normalize(id); this.normalizedRu=normalize(ru); this.normalizedEn=normalize(en);
+            this.haystack=normalize(id+" "+ru+" "+en+" "+aliases);
         }
     }
 
@@ -26,7 +28,7 @@ final class FallbackGuideIndex {
     }
 
     static String normalize(String text) {
-        return text.toLowerCase(Locale.ROOT).replace('ё','е')
+        return Normalizer.normalize(text, Normalizer.Form.NFC).toLowerCase(Locale.ROOT).replace('ё','е')
                 .replaceAll("[^\\p{L}\\p{N}]+"," ").trim();
     }
 
@@ -35,11 +37,16 @@ final class FallbackGuideIndex {
         if(q.isEmpty()) return ordered;
         String[] terms=q.split(" ");
         ArrayList<Entry> result=new ArrayList<>();
+        ArrayList<Entry> criticalExact=new ArrayList<>(), criticalOther=new ArrayList<>(), exact=new ArrayList<>(), other=new ArrayList<>();
         for(Entry entry:ordered) {
             boolean matches=true;
             for(String term:terms) if(!entry.haystack.contains(term)) { matches=false; break; }
-            if(matches) result.add(entry);
+            if(matches) {
+                boolean title=q.equals(entry.normalizedId)||q.equals(entry.normalizedRu)||q.equals(entry.normalizedEn);
+                (entry.critical ? (title ? criticalExact : criticalOther) : (title ? exact : other)).add(entry);
+            }
         }
+        result.addAll(criticalExact); result.addAll(criticalOther); result.addAll(exact); result.addAll(other);
         return result;
     }
 
