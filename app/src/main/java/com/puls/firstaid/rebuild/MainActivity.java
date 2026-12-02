@@ -358,19 +358,27 @@ public final class MainActivity extends Activity {
 
     private void buildNativeFallback() {
         Log.i("PULS_QA","NATIVE_LAYOUT_START");
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(0xFF091923);
+        LinearLayout emergencyBar = new LinearLayout(this);
+        emergencyBar.setOrientation(LinearLayout.VERTICAL);
+        emergencyBar.setPadding(dp(16), dp(4), dp(16), dp(4));
+        root.addView(emergencyBar, new LinearLayout.LayoutParams(-1, -2));
+        Button dialer = nativeButton(emergencyBar, tr("112 · Открыть набор номера","112 · Open dialer"), this::openFallbackDialer);
+        dialer.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFFB91C1C));
+        dialer.setTextColor(0xFFFFFFFF);
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         scroll.setBackgroundColor(0xFF091923);
+        root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(16), dp(12), dp(16), dp(20));
+        box.setPadding(dp(16), dp(8), dp(16), dp(20));
         scroll.addView(box, new ScrollView.LayoutParams(-1, -2));
-        setSafeContent(scroll);
+        setSafeContent(root);
         Log.i("PULS_QA","NATIVE_LAYOUT_ATTACHED");
         nativeText(box, tr("ПУЛЬС · Резервный режим","PULS · Backup mode"), 24);
-        Button dialer = nativeButton(box, tr("112 · Открыть набор номера","112 · Open dialer"), this::openFallbackDialer);
-        dialer.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFFB91C1C));
-        dialer.setTextColor(0xFFFFFFFF);
         nativeText(box, tr("Текст доступен офлайн. Фото и видео — в основном режиме.","Text is available offline. Photos and videos are in the main mode."), 16);
         nativeText(box, tr("112 — где этот номер действует; иначе используй местный экстренный номер. Не откладывай вызов помощи.","Use 112 where supported; otherwise use the local emergency number. Do not delay calling for help."), 16);
         LinearLayout tools = new LinearLayout(this);
@@ -408,7 +416,23 @@ public final class MainActivity extends Activity {
             search.setHintTextColor(0xFFB7CDD4);
             search.setHint(tr("Название или ключевые слова","Title or keywords"));
             search.setText(fallbackQuery);
+            search.setMinHeight(dp(56));
+            search.setInputType(android.text.InputType.TYPE_CLASS_TEXT);
+            search.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+            search.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(160)});
             box.addView(search,new LinearLayout.LayoutParams(-1,-2));
+            Button clearSearch = nativeButton(box, tr("Очистить поиск","Clear search"), () -> {
+                search.setText("");
+                fallbackPage=0;
+            });
+            clearSearch.setVisibility(search.length()>0?View.VISIBLE:View.GONE);
+            search.setOnEditorActionListener((v, actionId, event) -> {
+                if(actionId!=android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH) return false;
+                android.view.inputmethod.InputMethodManager ime = (android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE);
+                if(ime!=null) ime.hideSoftInputFromWindow(search.getWindowToken(),0);
+                search.clearFocus();
+                return true;
+            });
             TextView results = nativeText(box,"",16);
             LinearLayout pagination = new LinearLayout(this);
             pagination.setOrientation(LinearLayout.HORIZONTAL);
@@ -432,6 +456,7 @@ public final class MainActivity extends Activity {
             refresh[0]=()->{
                 list.removeAllViews();
                 fallbackQuery=search.getText().toString();
+                clearSearch.setVisibility(fallbackQuery.isEmpty()?View.GONE:View.VISIBLE);
                 java.util.List<FallbackGuideIndex.Entry> matches=fallbackIndex.find(fallbackQuery);
                 fallbackPage=FallbackGuideIndex.clampPage(fallbackPage,matches.size());
                 int total=FallbackGuideIndex.pageCount(matches.size());
@@ -540,6 +565,7 @@ public final class MainActivity extends Activity {
     }
     @Override public void onBackPressed() {
         if (nativeFallback && !fallbackTopic.isEmpty()) { fallbackTopic = ""; renderNativeFallback(); return; }
+        if (nativeFallback && !fallbackQuery.isEmpty()) { fallbackQuery = ""; fallbackPage = 0; renderNativeFallback(); return; }
         if (web != null && web.canGoBack()) web.goBack(); else super.onBackPressed();
     }
     @Override protected void onDestroy() {
