@@ -53,13 +53,13 @@ public final class MainActivity extends Activity {
     private static final String START_URL = "https://appassets.androidplatform.net/assets/index.html";
     private static final int PICK_FILE = 2049;
     private WebView web;
+    private View startupPanel;
     private ValueCallback<Uri[]> uploadCallback;
     private WebViewAssetLoader loader;
     private int readyGeneration;
     private boolean foreground;
     private boolean emergencyAwake;
     private String lastAppUrl = START_URL;
-    private boolean recoveredRenderer;
     private boolean uiReady;
     private boolean nativeFallback;
     private boolean fallbackEnglish = false;
@@ -85,7 +85,11 @@ public final class MainActivity extends Activity {
         if (view != web || generation != readyGeneration || isFinishing() || isDestroyed()) return;
         view.evaluateJavascript("document.readyState !== 'loading' && !!document.querySelector('#app h1') && !!document.querySelector('#nav a')", result -> {
             if (view != web || generation != readyGeneration || isFinishing() || isDestroyed()) return;
-            if ("true".equals(result)) { uiReady = true; Log.i("PULS_QA", "UI_READY:true"); }
+            if ("true".equals(result)) {
+                uiReady = true;
+                dismissStartupPanel();
+                Log.i("PULS_QA", "UI_READY:true");
+            }
             else if (attempt < 30) view.postDelayed(() -> checkUiReady(view, generation, attempt + 1), 1000);
             else { Log.e("PULS_QA", "UI_READY:false"); showNativeFallback(); }
         });
@@ -157,7 +161,26 @@ public final class MainActivity extends Activity {
     private void createWebView() {
         web = new WebView(this);
         web.setBackgroundColor(0xFF091923);
-        setSafeContent(web);
+        FrameLayout host = new FrameLayout(this);
+        host.addView(web, new FrameLayout.LayoutParams(-1, -1));
+        ScrollView startupScroll = new ScrollView(this);
+        startupScroll.setFillViewport(true);
+        startupScroll.setBackgroundColor(0xFF091923);
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(20),dp(20),dp(20),dp(20));
+        startupScroll.addView(panel, new ScrollView.LayoutParams(-1,-2));
+        nativeText(panel,tr("ПУЛЬС","PULS"),30);
+        Button call = nativeButton(panel,tr("112 · Открыть набор номера","112 · Open dialer"),this::openFallbackDialer);
+        call.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFFB91C1C));
+        call.setTextColor(0xFFFFFFFF);
+        nativeText(panel,tr("112 — где этот номер действует; иначе используй местный экстренный номер.","Use 112 where supported; otherwise use the local emergency number."),16);
+        nativeButton(panel,tr("Открыть офлайн-инструкции сейчас","Open offline guides now"),this::showNativeFallback);
+        nativeText(panel,tr("Загрузка основного справочника…","Loading the main guide…"),18);
+        startupPanel = startupScroll;
+        host.addView(startupScroll,new FrameLayout.LayoutParams(-1,-1));
+        setSafeContent(host);
+        Log.i("PULS_QA","STARTUP_EMERGENCY_READY");
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
@@ -232,8 +255,9 @@ public final class MainActivity extends Activity {
                     uploadCallback = null;
                 }
                 web = null;
-                if (recoveredRenderer) showNativeFallback();
-                else { recoveredRenderer = true; startWeb(lastAppUrl); }
+                dismissStartupPanel();
+                // Do not impose a second loading delay during an emergency.
+                showNativeFallback();
                 return true;
             }
         });
@@ -255,6 +279,13 @@ public final class MainActivity extends Activity {
         });
     }
 
+
+    private void dismissStartupPanel() {
+        View panel = startupPanel;
+        startupPanel = null;
+        if (panel != null && panel.getParent() instanceof ViewGroup)
+            ((ViewGroup) panel.getParent()).removeView(panel);
+    }
 
     private void startWeb(String url) {
         // Record the requested route before WebView construction can fail.
@@ -279,6 +310,7 @@ public final class MainActivity extends Activity {
     private void showNativeFallback() {
         if (isFinishing() || isDestroyed()) return;
         ++readyGeneration;
+        dismissStartupPanel();
         if (uploadCallback != null) { uploadCallback.onReceiveValue(null); uploadCallback = null; }
         WebView old = web;
         web = null;
@@ -385,7 +417,6 @@ public final class MainActivity extends Activity {
         tools.setOrientation(LinearLayout.HORIZONTAL);
         box.addView(tools, new LinearLayout.LayoutParams(-1,-2));
         Button retry = nativeButton(tools, tr("Повторить запуск","Retry main screen"), () -> {
-            recoveredRenderer = false;
             startWeb(fallbackTopic.isEmpty() ? START_URL+"#/sos" : START_URL+"#/topic/"+fallbackTopic);
         });
         retry.setLayoutParams(new LinearLayout.LayoutParams(0,-2,2f));
@@ -571,6 +602,7 @@ public final class MainActivity extends Activity {
     @Override protected void onDestroy() {
         if (uploadCallback != null) uploadCallback.onReceiveValue(null);
         readyGeneration++;
+        dismissStartupPanel();
         uiHandler.removeCallbacksAndMessages(null);
         foreground = false;
         emergencyAwake = false;
