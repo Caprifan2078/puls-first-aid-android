@@ -2,7 +2,7 @@ import unittest
 import subprocess
 from unittest.mock import patch
 import xml.etree.ElementTree as ET
-from native_recovery_smoke import PACKAGE, app_nodes, bounds, button, require_button, guide_controls, DIAL, STOP, disable_network, verify_offline, no_default_network, app_crash_detected
+from native_recovery_smoke import PACKAGE, app_nodes, bounds, button, require_button, guide_controls, DIAL, STOP, disable_network, verify_offline, no_default_network, app_crash_detected, english_sos_ready, OfflineStateError
 
 
 def fixture(package=PACKAGE, labels=(), rect="[0,0][100,50]", enabled="true"):
@@ -46,6 +46,30 @@ class RecoveryHarnessTest(unittest.TestCase):
                        "Previous process name " + PACKAGE):
             self.assertFalse(app_crash_detected(output), output)
 
+    def test_english_sos_recovery_requires_actual_route(self):
+        # Observed in native-language-web.xml, run 46979296133.
+        root = ET.fromstring(fixture(labels=("Emergency first aid", "What happened?", "Switch to Russian")))
+        call = ET.SubElement(root, "node", package=PACKAGE, text="", **{
+            "content-desc": "Call emergency", "bounds": "[0,50][100,100]",
+            "clickable": "true", "enabled": "true"})
+        self.assertTrue(english_sos_ready(app_nodes(ET.tostring(root))))
+        self.assertFalse(any(n.get("text") == "Emergency help" or n.get("content-desc") == "Emergency help"
+                             for n in app_nodes(ET.tostring(root))))
+        call.set("enabled", "false")
+        self.assertFalse(english_sos_ready(app_nodes(ET.tostring(root))))
+        call.set("enabled", "true")
+        call.set("bounds", "[0,0][0,0]")
+        self.assertFalse(english_sos_ready(app_nodes(ET.tostring(root))))
+        call.set("bounds", "[0,50][100,100]")
+        call.set("package", "com.android.systemui")
+        self.assertFalse(english_sos_ready(app_nodes(ET.tostring(root))))
+        call.set("package", PACKAGE)
+        root.find("node").set("text", "Emergency help")
+        self.assertFalse(english_sos_ready(app_nodes(ET.tostring(root))))
+        root.find("node").set("text", "Emergency first aid")
+        root.findall("node")[2].set("text", "Switch to English")
+        self.assertFalse(english_sos_ready(app_nodes(ET.tostring(root))))
+
     def test_no_fake_bounds(self):
         self.assertIsNone(bounds(ET.Element("node", bounds="garbage")))
 
@@ -58,6 +82,26 @@ class OfflineSetupTest(unittest.TestCase):
     def good(self):
         return [self.response(stdout=b"1\n"), self.response(stdout=b"0\n"),
                 self.response(stdout=b"Active default network: none\n")]
+
+    @patch("native_recovery_smoke.verify_offline")
+    @patch("native_recovery_smoke.checked_command")
+    def test_radio_convergence_failure_reapplies_commands_once(self, command, verify):
+        verify.side_effect = [OfflineStateError("wifi=2, active default network"), None]
+        disable_network(attempts=3, delay=0)
+        self.assertEqual(command.call_count, 6)
+        self.assertEqual(command.call_args_list[:3], command.call_args_list[3:])
+        self.assertEqual(verify.call_count, 2)
+        self.assertEqual(verify.call_args_list[0].kwargs["evidence_path"], "native-network-state.txt")
+        self.assertEqual(verify.call_args_list[1].kwargs["evidence_path"], "native-network-retry.txt")
+
+    @patch("native_recovery_smoke.verify_offline")
+    @patch("native_recovery_smoke.checked_command")
+    def test_persistent_network_failure_stays_failed(self, command, verify):
+        verify.side_effect = OfflineStateError("still online")
+        with self.assertRaises(OfflineStateError):
+            disable_network(attempts=3, delay=0)
+        self.assertEqual(command.call_count, 6)
+        self.assertEqual(verify.call_count, 2)
 
     def test_default_network_parser(self):
         self.assertTrue(no_default_network("Header\nActive default network: none\n"))
