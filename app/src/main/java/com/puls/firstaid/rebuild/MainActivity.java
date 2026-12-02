@@ -64,6 +64,7 @@ public final class MainActivity extends Activity {
     private boolean uiReady;
     private boolean nativeFallback;
     private boolean fallbackEnglish = false;
+    private String fallbackNumber = "112";
     private final Handler uiHandler = new Handler(Looper.getMainLooper());
     private JSONArray fallbackPages;
     private String fallbackTopic = "";
@@ -103,7 +104,9 @@ public final class MainActivity extends Activity {
                 .build();
         String saved = state == null ? null : state.getString("puls_route");
         lastAppUrl = safeAppRoute(saved);
-        fallbackEnglish = state == null ? !"ru".equals(Locale.getDefault().getLanguage()) : state.getBoolean("fallback_en");
+        android.content.SharedPreferences prefs = getSharedPreferences("puls_emergency", MODE_PRIVATE);
+        fallbackEnglish = state == null ? "en".equals(prefs.getString("lang","ru")) : state.getBoolean("fallback_en");
+        fallbackNumber = EmergencySettings.safeNumber(prefs.getString("num","112"));
         // Debug-only emulator hooks; production builds cannot activate them via intents.
         qaHoldStartup = (getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
                 && getIntent().getBooleanExtra("puls_qa_hold_startup", false);
@@ -175,10 +178,10 @@ public final class MainActivity extends Activity {
         panel.setPadding(dp(20),dp(20),dp(20),dp(20));
         startupScroll.addView(panel, new ScrollView.LayoutParams(-1,-2));
         nativeText(panel,tr("ПУЛЬС","PULS"),30);
-        Button call = nativeButton(panel,tr("112 · Открыть набор номера","112 · Open dialer"),this::openFallbackDialer);
+        Button call = nativeButton(panel,dialerLabel(),this::openFallbackDialer);
         call.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFFB91C1C));
         call.setTextColor(0xFFFFFFFF);
-        nativeText(panel,tr("112 — где этот номер действует; иначе используй местный экстренный номер.","Use 112 where supported; otherwise use the local emergency number."),16);
+        nativeText(panel,emergencyNumberNote(),16);
         nativeButton(panel,tr("Открыть офлайн-инструкции сейчас","Open offline guides now"),this::showNativeFallback);
         nativeText(panel,tr("Загрузка основного справочника…","Loading the main guide…"),18);
         startupScroll.setClickable(true);
@@ -206,6 +209,15 @@ public final class MainActivity extends Activity {
                         if ("on".equals(data) || "off".equals(data)) {
                             emergencyAwake = "on".equals(data);
                             updateScreenAwake();
+                        } else if (data != null && data.startsWith("lang:")) {
+                            String lang = data.substring(5);
+                            if (EmergencySettings.validLanguage(lang)) rememberFallbackLanguage(lang);
+                        } else if (data != null && data.startsWith("num:")) {
+                            String number = data.substring(4);
+                            if (EmergencySettings.validNumber(number) && !number.equals(fallbackNumber)) {
+                                fallbackNumber = number;
+                                getSharedPreferences("puls_emergency", MODE_PRIVATE).edit().putString("num", number).apply();
+                            }
                         }
                     });
         }
@@ -353,7 +365,18 @@ public final class MainActivity extends Activity {
     }
 
     private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
+    private void rememberFallbackLanguage(String language) {
+        boolean english = "en".equals(language);
+        if (english == fallbackEnglish) return;
+        fallbackEnglish = english;
+        getSharedPreferences("puls_emergency", MODE_PRIVATE).edit().putString("lang", language).apply();
+    }
     private String tr(String ru, String en) { return fallbackEnglish ? en : ru; }
+    private String dialerLabel() { return fallbackNumber + tr(" · Открыть набор номера"," · Open dialer"); }
+    private String emergencyNumberNote() {
+        return tr("Используй этот номер только если он действует в твоём регионе. Иначе набери местный экстренный номер вручную.",
+                "Use this number only where it is valid. Otherwise dial the local emergency number manually.");
+    }
     private TextView nativeText(LinearLayout parent, String value, int sp) {
         TextView text = new TextView(this);
         text.setText(value);
@@ -384,14 +407,14 @@ public final class MainActivity extends Activity {
             panel.setPadding(dp(20),dp(20),dp(20),dp(20));
             panel.setBackgroundColor(0xFF091923);
             nativeText(panel,tr("Справочник недоступен","Guide unavailable"),24);
-            nativeButton(panel,tr("112 · Открыть набор номера","112 · Open dialer"),this::openFallbackDialer);
-            nativeText(panel,tr("112 — где этот номер действует; иначе используй местный экстренный номер.","Use 112 where supported; otherwise use the local emergency number."),18);
+            nativeButton(panel,dialerLabel(),this::openFallbackDialer);
+            nativeText(panel,emergencyNumberNote(),18);
             setSafeContent(panel);
         }
     }
 
     private void openFallbackDialer() {
-        try { startActivity(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:112"))); }
+        try { startActivity(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:"+EmergencySettings.safeNumber(fallbackNumber)))); }
         catch (ActivityNotFoundException ex) { Toast.makeText(this,tr("Открой телефон вручную.","Open your phone dialer manually."),Toast.LENGTH_LONG).show(); }
     }
 
@@ -404,7 +427,7 @@ public final class MainActivity extends Activity {
         emergencyBar.setOrientation(LinearLayout.VERTICAL);
         emergencyBar.setPadding(dp(16), dp(4), dp(16), dp(4));
         root.addView(emergencyBar, new LinearLayout.LayoutParams(-1, -2));
-        Button dialer = nativeButton(emergencyBar, tr("112 · Открыть набор номера","112 · Open dialer"), this::openFallbackDialer);
+        Button dialer = nativeButton(emergencyBar, dialerLabel(), this::openFallbackDialer);
         dialer.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFFB91C1C));
         dialer.setTextColor(0xFFFFFFFF);
         ScrollView scroll = new ScrollView(this);
@@ -419,7 +442,7 @@ public final class MainActivity extends Activity {
         Log.i("PULS_QA","NATIVE_LAYOUT_ATTACHED");
         nativeText(box, tr("ПУЛЬС · Резервный режим","PULS · Backup mode"), 24);
         nativeText(box, tr("Текст доступен офлайн. Фото и видео — в основном режиме.","Text is available offline. Photos and videos are in the main mode."), 16);
-        nativeText(box, tr("112 — где этот номер действует; иначе используй местный экстренный номер. Не откладывай вызов помощи.","Use 112 where supported; otherwise use the local emergency number. Do not delay calling for help."), 16);
+        nativeText(box, emergencyNumberNote()+" "+tr("Не откладывай вызов помощи.","Do not delay calling for help."), 16);
         LinearLayout tools = new LinearLayout(this);
         tools.setOrientation(LinearLayout.HORIZONTAL);
         box.addView(tools, new LinearLayout.LayoutParams(-1,-2));
@@ -427,7 +450,7 @@ public final class MainActivity extends Activity {
             startWeb(fallbackTopic.isEmpty() ? START_URL+"#/sos" : START_URL+"#/topic/"+fallbackTopic);
         });
         retry.setLayoutParams(new LinearLayout.LayoutParams(0,-2,2f));
-        Button language = nativeButton(tools, tr("English","Русский"), () -> { fallbackEnglish = !fallbackEnglish; renderNativeFallback(); });
+        Button language = nativeButton(tools, tr("English","Русский"), () -> { rememberFallbackLanguage(fallbackEnglish?"ru":"en"); renderNativeFallback(); });
         language.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1f));
         Log.i("PULS_QA","NATIVE_CONTROLS_READY");
         try {
