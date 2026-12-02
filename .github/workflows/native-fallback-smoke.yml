@@ -5,6 +5,7 @@ on:
     paths:
       - 'app/src/main/java/**'
       - 'app/build.gradle'
+      - 'app/src/main/AndroidManifest.xml'
       - 'tools/*Test.java'
       - 'app/src/main/assets/index.html'
       - '.github/workflows/native-fallback-smoke.yml'
@@ -42,6 +43,8 @@ jobs:
           java -cp "$TMP" com.puls.firstaid.rebuild.MediaByteRangeTest
           javac -d "$TMP" app/src/main/java/com/puls/firstaid/rebuild/EmergencySettings.java tools/EmergencySettingsTest.java
           java -cp "$TMP" com.puls.firstaid.rebuild.EmergencySettingsTest
+          javac -d "$TMP" app/src/main/java/com/puls/firstaid/rebuild/GuideSpeechPolicy.java tools/GuideSpeechPolicyTest.java
+          java -cp "$TMP" com.puls.firstaid.rebuild.GuideSpeechPolicyTest
       - name: Compile internal diagnostic only (not a distribution build)
         run: gradle --no-daemon :app:assembleDebug
       - name: Verify native asset equals exact canonical source
@@ -109,6 +112,8 @@ jobs:
             grep -q 'NATIVE_GUIDE_READY:cpr:5' native-log.txt
             grep -q '112' native-screen.xml
             grep -q 'Резервный режим' native-screen.xml
+            grep -q 'Озвучить шаг 1' native-screen.xml
+            grep -q 'Остановить озвучивание' native-screen.xml
             # The emergency dialer must remain reachable after scrolling a guide.
             adb shell input swipe 500 1700 500 500 450
             adb shell uiautomator dump /sdcard/native-scrolled.xml
