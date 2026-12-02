@@ -304,10 +304,14 @@ def check_browse_layout(nodes, english=False):
 
 
 def english_sos_visible(nodes):
-    # Actual accessible labels from the SOS route, not a generic startup caption.
-    # Require independent markers for the heading, locale switch, and call link.
-    labels = {n.get(key, "") for n in nodes for key in ("text", "content-desc")}
-    return {"Emergency first aid", "Switch to Russian", "Call emergency"} <= labels
+    """Match the recovered SOS route and require enabled, clickable controls."""
+    heading = any(n.get("text") == "Emergency first aid" for n in nodes)
+    question = any(n.get("text") == "What happened?" for n in nodes)
+    language = button(nodes, ("Switch to Russian",)) is not None
+    call = any(n.get("content-desc") == "Call emergency"
+               and n.get("clickable") == "true" and n.get("enabled") == "true"
+               for n in nodes)
+    return heading and question and language and call
 
 
 def verify_language_recovery():
