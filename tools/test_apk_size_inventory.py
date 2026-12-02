@@ -18,6 +18,10 @@ class SizeTest(unittest.TestCase):
             self.assertEqual(r["groups"]["media/review"]["compressed_bytes"],100)
             self.assertEqual(r["groups"]["media/review-previews"]["compressed_bytes"],20)
             self.assertEqual(r["largest_entries"][0]["name"],"assets/media/review/a.mp4")
+            self.assertEqual(r["media_formats"][".mp4"]["compressed_bytes"],100)
+            self.assertEqual(r["media_formats"][".jpg"]["compressed_bytes"],25)
+            self.assertEqual(r["media_formats"][".jpg"]["entries"],2)
+            self.assertEqual(set(r["media_formats"]),{".mp4",".jpg"})
     def test_unsafe_path_rejected(self):
         with tempfile.TemporaryDirectory() as d:
             p=Path(d)/"test.apk"
