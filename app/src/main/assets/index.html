@@ -773,9 +773,51 @@ function renderStudy(){
  return '<details class="panel secondary study-section" '+(open?"open":"")+'><summary>'+(ru?"Самоподготовка":"Self-study")+' · '+studyProgress.length+'/'+pages.length+'</summary><p class="minor">'+(ru?"Только для спокойной обстановки. Прочтение не подтверждает квалификацию. Инструкции требуют независимой клинической экспертизы.":"For non-emergency use only. Reading does not establish competence. Guides await independent clinical review.")+'</p>'+renderRhythmPractice()+renderMemoryTrainer()+'<details class="memory-manual"><summary>'+(ru?"Выбрать тему вручную":"Choose a topic manually")+'</summary>'+renderRecall()+'</details><details class="study-checklist"><summary>'+(ru?"План чтения":"Reading plan")+'</summary><div class="study-list">'+pages.map(p=>'<div class="study-row"><a class="link" href="#/topic/'+esc(p.id)+'">'+esc(p[state.lang])+'</a><label><input type="checkbox" data-study-read="'+esc(p.id)+'" '+(studyProgress.includes(p.id)?"checked":"")+'>'+(ru?"Прочитано":"Read")+'</label></div>').join("")+'</div></details><p class="minor" id="study-message" role="status"></p></details>';
 }
 
+/* PULS_FAMILY_PLAN_POLICY_BEGIN */
+const FAMILY_PLAN_FIELDS=["near","outside","contact","support","pets","notes"];
+const FAMILY_PLAN_LIMIT=240;
+function cleanFamilyPlan(raw){
+ const value=raw&&typeof raw==="object"&&!Array.isArray(raw)?raw:{};
+ return Object.fromEntries(FAMILY_PLAN_FIELDS.map(key=>[key,typeof value[key]==="string"?value[key].trim().slice(0,FAMILY_PLAN_LIMIT):""]));
+}
+/* PULS_FAMILY_PLAN_POLICY_END */
+function renderFamilyPlan(){
+ const ru=state.lang==="ru",data=cleanFamilyPlan(store.get("familyPlanV1",{}));
+ const fields=[
+ ["near","Место встречи рядом с домом","Meeting place near home"],
+ ["outside","Запасное место встречи вне района","Backup meeting place outside the area"],
+ ["contact","Контакт вне района (имя и номер)","Out-of-area contact (name and number)"],
+ ["support","Кому нужна помощь и кто помогает","Who needs assistance and who helps"],
+ ["pets","План для домашних животных","Plan for pets"],
+ ["notes","Дополнительные договорённости","Other arrangements"]
+ ];
+ return '<details class="panel secondary family-plan"><summary>'+(ru?"Семейный план при ЧС":"Household emergency plan")+'</summary>'+
+ '<p class="minor">'+(ru?"Составьте план заранее, обсудите его с близкими. Следуйте местным указаниям служб при эвакуации. Места встречи выбирайте безопасные.":"Plan in advance and discuss with your household. Follow local evacuation instructions. Choose safe meeting places.")+'</p>'+
+ '<p class="minor">'+(ru?"Хранится на этом устройстве без шифрования. Не указывайте лишние личные данные. План не входит в общий экспорт настроек; держите бумажную копию.":"Stored unencrypted on this device. Avoid unnecessary personal information. The plan is excluded from general settings export; keep a paper copy.")+'</p>'+
+ '<form id="family-plan-form">'+fields.map(([id,r,e])=>'<label style="display:block;margin:12px 0">'+esc(ru?r:e)+'<textarea class="input" name="'+id+'" maxlength="'+FAMILY_PLAN_LIMIT+'" rows="2" style="display:block;width:100%;margin-top:5px;resize:vertical">'+esc(data[id])+'</textarea></label>').join("")+
+ '<div class="guide-tool-actions" style="flex-wrap:wrap"><button type="submit" class="mini" style="min-height:48px">'+(ru?"Сохранить план":"Save plan")+'</button><button type="button" class="mini" id="family-plan-clear" style="min-height:48px">'+(ru?"Очистить план":"Clear plan")+'</button></div><p id="family-plan-status" class="minor" role="status"></p></form>'+
+ '<a class="link" href="https://www.redcross.org/get-help/how-to-prepare-for-emergencies/make-a-plan.html">'+(ru?"Источник (интернет)":"Reference (online)")+'</a></details>';
+}
+document.addEventListener("submit",ev=>{
+ if(ev.target.id!=="family-plan-form")return;
+ ev.preventDefault();
+ const form=ev.target,raw=Object.fromEntries(new FormData(form)),data=cleanFamilyPlan(raw);
+ const ok=store.set("familyPlanV1",data),ru=state.lang==="ru";
+ if(ok)for(const key of FAMILY_PLAN_FIELDS)form.elements.namedItem(key).value=data[key];
+ form.querySelector("#family-plan-status").textContent=ok?(ru?"План сохранён на устройстве.":"Plan saved on this device."):(ru?"Не удалось сохранить. Сделайте бумажную копию.":"Could not save. Make a paper copy.");
+});
+document.addEventListener("click",ev=>{
+ const button=ev.target.closest("#family-plan-clear");if(!button)return;
+ const ru=state.lang==="ru";
+ if(!window.confirm(ru?"Удалить сохранённый семейный план?":"Delete the saved household plan?"))return;
+ const form=button.closest("form");
+ const ok=store.set("familyPlanV1",{});
+ if(ok)for(const key of FAMILY_PLAN_FIELDS)form.elements.namedItem(key).value="";
+ form.querySelector("#family-plan-status").textContent=ok?(ru?"План удалён.":"Plan cleared."):(ru?"Не удалось удалить план.":"Could not clear the plan.");
+});
 function renderMore(){
  const ru=state.lang==="ru",studying=memoryIsStudyRoute(location.hash);
- return title(studying?(ru?"Обучение":"Study"):t("more"),studying?(ru?"Повторяй действия в спокойной обстановке.":"Practice actions in a non-emergency setting."):t("moretxt"))+renderStudy()+
+ return title(studying?(ru?"Обучение":"Study"):t("more"),studying?(ru?"Повторяй действия в спокойной обстановке.":"Practice actions in a non-emergency setting."):t("moretxt"))+renderStudy()+(studying?"":renderFamilyPlan())+
  '<a class="tile more-favorites" href="#/favorites"><span class="tileicon" aria-hidden="true">☆</span><span style="flex:1;min-width:0"><span class="name">'+esc(t("favorites"))+'</span><span class="sub">'+state.saved.length+' '+esc(t("count"))+'</span></span><span class="arrow" aria-hidden="true">›</span></a>'+
  '<div id="review-link-slot">'+reviewLink()+'</div><details class="panel secondary settings-panel"><summary>'+esc(t("settings"))+'</summary>'+
  '<div class="settingline"><div><label for="num">'+esc(t("number"))+'</label><span>'+esc(t("numdesc"))+'</span></div><input id="num" class="input" inputmode="tel" maxlength="9" value="'+esc(state.num)+'"></div>'+
