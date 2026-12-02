@@ -366,6 +366,7 @@ public final class MainActivity extends Activity {
                 if (steps!=null) for(int i=0;i<steps.length();i++) nativeText(box,(i+1)+". "+steps.optString(i),20);
                 nativeText(box,tr("Чего нельзя делать","What to avoid"),22);
                 nativeText(box,selected.optString(tr("avoidRu","avoidEn")),20);
+                Log.i("PULS_QA","NATIVE_GUIDE_READY:"+selected.optString("id")+":"+(steps==null?0:steps.length()));
                 return;
             }
             fallbackTopic="";
