@@ -81,6 +81,12 @@ jobs:
             grep -q 'NATIVE_GUIDE_READY:cpr:5' native-log.txt
             grep -q '112' native-screen.xml
             grep -q 'Резервный режим' native-screen.xml
+            # The emergency dialer must remain reachable after scrolling a guide.
+            adb shell input swipe 500 1700 500 500 450
+            adb shell uiautomator dump /sdcard/native-scrolled.xml
+            adb pull /sdcard/native-scrolled.xml native-scrolled.xml
+            grep -q '112 · Открыть набор номера' native-scrolled.xml
+            adb exec-out screencap -p > native-scrolled.png
             adb shell pidof com.puls.firstaid.rebuild.ui83
             adb shell am force-stop com.puls.firstaid.rebuild.ui83
             adb logcat -c
