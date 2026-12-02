@@ -238,6 +238,35 @@ def seek_control(nodes, label, name, attempts=5):
     raise AssertionError(f"Control not reachable: {label}")
 
 
+def browse_controls(nodes, english=False):
+    search = visible_search(nodes)
+    retry = button(nodes, ("Retry main screen",) if english else ("Повторить запуск",))
+    language = button(nodes, ("Русский",) if english else ("English",))
+    dial = button(nodes, (DIAL[1] if english else DIAL[0],))
+    return bool(search is not None and retry is not None and language is not None and dial is not None)
+
+
+def verify_browse_layout_and_language():
+    """Verify the actual native view order and round-trip language selection."""
+    nodes = dump("native-browse-ru", lambda n: browse_controls(n, False))
+    search = visible_search(nodes)
+    retry = require_button(nodes, ("Повторить запуск",))
+    language = require_button(nodes, ("English",))
+    assert bounds(search)[3] <= bounds(retry)[1], "Search must precede secondary retry control"
+    assert bounds(search)[3] <= bounds(language)[1], "Search must precede language control"
+    assert search.get("content-desc") == "Поиск инструкций"
+    tap(language)
+    nodes = dump("native-browse-en", lambda n: browse_controls(n, True))
+    search = visible_search(nodes)
+    assert search.get("content-desc") == "Search guides"
+    assert bounds(search)[3] <= bounds(require_button(nodes, ("Retry main screen",)))[1]
+    tap(require_button(nodes, ("Русский",)))
+    nodes = dump("native-browse-ru-return", lambda n: browse_controls(n, False))
+    assert visible_search(nodes).get("content-desc") == "Поиск инструкций"
+    print("PASS: native search above secondary controls, bilingual browse and dialer round trip")
+    return nodes
+
+
 def verify_interactive_search(nodes):
     # Exercise real EditText input and visible result navigation, not just JVM data.
     search = visible_search(nodes)
@@ -283,6 +312,7 @@ def main():
     phrase_count=int(Path("native-phrase-count.txt").read_text())
     wait_log(f"NATIVE_PHRASES_READY:{phrase_count}", "native-phrases.txt")
     nodes = dump("native-manual-recovery", lambda n: button(n, DIAL) is not None)
+    nodes = verify_browse_layout_and_language()
     verify_interactive_search(nodes)
     start("puls_qa_native_fallback")
     wait_log(f"NATIVE_DATABASE_READY:{count}", "native-database.txt")
