@@ -1,7 +1,7 @@
 name: PULS native recovery diagnostic
 on:
   pull_request:
-    branches: [qa/puls-human-factors-20261130, qa/puls-native-recovery-20261202]
+    branches: [qa/puls-human-factors-20261130, qa/puls-native-recovery-20261202, qa/puls-native-search-regression-20261202]
     paths:
       - 'app/src/main/java/**'
       - 'app/build.gradle'
@@ -60,6 +60,14 @@ jobs:
           assert '!frame.isAttachedToWindow()' in m
           print('PASS: source guard; actual Android launch is tested separately')
           PY
+      - name: Ensure video fixture dependencies are installed
+        run: |
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          ffmpeg -version
+          ffprobe -version
       - name: Validate isolated video candidate on synthetic fixture
         run: |
           command -v ffmpeg
