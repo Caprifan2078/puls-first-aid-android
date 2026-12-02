@@ -54,6 +54,7 @@ public final class MainActivity extends Activity {
     private static final int PICK_FILE = 2049;
     private WebView web;
     private View startupPanel;
+    private OfflineGuideSpeech guideSpeech;
     private boolean qaHoldStartup;
     private ValueCallback<Uri[]> uploadCallback;
     private WebViewAssetLoader loader;
@@ -306,6 +307,7 @@ public final class MainActivity extends Activity {
     }
 
     private void startWeb(String url) {
+        stopGuideSpeech();
         // Record the requested route before WebView construction can fail.
         lastAppUrl = safeAppRoute(url);
         nativeFallback = false;
@@ -396,7 +398,19 @@ public final class MainActivity extends Activity {
         return button;
     }
 
+    private void stopGuideSpeech() { if (guideSpeech != null) guideSpeech.stop(); }
+
+    private void speakGuideStep(String text) {
+        if (!foreground || !nativeFallback || isFinishing() || isDestroyed()) return;
+        if (guideSpeech == null) guideSpeech = new OfflineGuideSpeech(this, () -> {
+            if (foreground && nativeFallback && !isFinishing() && !isDestroyed())
+                Toast.makeText(this,tr("Офлайн-озвучивание недоступно. Проверь установленный голос Android; инструкция доступна текстом.","Offline speech unavailable. Check your installed Android voice; the guide remains available as text."),Toast.LENGTH_LONG).show();
+        });
+        guideSpeech.play(text,fallbackEnglish?"en":"ru");
+    }
+
     private void renderNativeFallback() {
+        stopGuideSpeech();
         try {
             buildNativeFallback();
         } catch (RuntimeException ex) {
@@ -414,6 +428,7 @@ public final class MainActivity extends Activity {
     }
 
     private void openFallbackDialer() {
+        stopGuideSpeech();
         try { startActivity(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:"+EmergencySettings.safeNumber(fallbackNumber)))); }
         catch (ActivityNotFoundException ex) { Toast.makeText(this,tr("Открой телефон вручную.","Open your phone dialer manually."),Toast.LENGTH_LONG).show(); }
     }
@@ -464,7 +479,15 @@ public final class MainActivity extends Activity {
                 nativeButton(box, tr("Все инструкции","All guides"), () -> { fallbackTopic=""; renderNativeFallback(); });
                 nativeText(box, selected.optString(tr("ru","en")), 24);
                 JSONArray steps=selected.optJSONArray(tr("stepsRu","stepsEn"));
-                if (steps!=null) for(int i=0;i<steps.length();i++) nativeText(box,(i+1)+". "+steps.optString(i),20);
+                if (steps!=null && steps.length()>0) {
+                    nativeText(box,tr("Озвучивание: только при наличии установленного офлайн-голоса Android. Не откладывай помощь ради аудио.","Speech requires an installed offline Android voice. Do not delay assistance for audio."),16);
+                    nativeButton(box,tr("Остановить озвучивание","Stop speech"),this::stopGuideSpeech);
+                    for(int i=0;i<steps.length();i++) {
+                        final String exactStep = steps.optString(i);
+                        nativeText(box,(i+1)+". "+exactStep,20);
+                        nativeButton(box,tr("Озвучить шаг ","Read step ")+(i+1),()->speakGuideStep(exactStep));
+                    }
+                }
                 nativeText(box,tr("Чего нельзя делать","What to avoid"),22);
                 nativeText(box,selected.optString(tr("avoidRu","avoidEn")),20);
                 Log.i("PULS_QA","NATIVE_GUIDE_READY:"+selected.optString("id")+":"+(steps==null?0:steps.length()));
@@ -599,6 +622,7 @@ public final class MainActivity extends Activity {
     }
 
     @Override protected void onPause() {
+        stopGuideSpeech();
         foreground = false;
         updateScreenAwake();
         if (web != null) {
@@ -630,6 +654,7 @@ public final class MainActivity extends Activity {
         if (web != null && web.canGoBack()) web.goBack(); else super.onBackPressed();
     }
     @Override protected void onDestroy() {
+        if (guideSpeech != null) { guideSpeech.close(); guideSpeech = null; }
         if (uploadCallback != null) uploadCallback.onReceiveValue(null);
         readyGeneration++;
         dismissStartupPanel();
