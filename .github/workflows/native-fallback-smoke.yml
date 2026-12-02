@@ -40,6 +40,8 @@ jobs:
           javac -d "$TMP" app/src/main/java/com/puls/firstaid/rebuild/AppRoute.java tools/AppRouteTest.java app/src/main/java/com/puls/firstaid/rebuild/MediaByteRange.java tools/MediaByteRangeTest.java
           java -cp "$TMP" com.puls.firstaid.rebuild.AppRouteTest
           java -cp "$TMP" com.puls.firstaid.rebuild.MediaByteRangeTest
+          javac -d "$TMP" app/src/main/java/com/puls/firstaid/rebuild/EmergencySettings.java tools/EmergencySettingsTest.java
+          java -cp "$TMP" com.puls.firstaid.rebuild.EmergencySettingsTest
       - name: Compile internal diagnostic only (not a distribution build)
         run: gradle --no-daemon :app:assembleDebug
       - name: Verify native asset equals exact canonical source
