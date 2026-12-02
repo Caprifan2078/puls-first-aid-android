@@ -877,9 +877,66 @@ document.addEventListener("click",ev=>{
  if(ok)for(const key of FAMILY_PLAN_FIELDS)form.elements.namedItem(key).value="";
  form.querySelector("#family-plan-status").textContent=ok?(ru?"План удалён.":"Plan cleared."):(ru?"Не удалось удалить план.":"Could not clear the plan.");
 });
+/* PULS_EVAC_POLICY_BEGIN */
+const EVAC_ITEMS=[
+ ["alerts","Известен официальный канал оповещений","Official alert channel identified"],
+ ["destination","Выбрано безопасное место назначения","Safe destination planned"],
+ ["routes","Продуманы основной и запасной маршруты","Primary and alternate routes planned"],
+ ["transport","Продуман транспорт, в том числе без автомобиля","Transport planned, including without a car"],
+ ["support","Согласована помощь детям и маломобильным людям","Assistance arranged for children and people with mobility needs"],
+ ["pets","Подготовлен переносной набор для животных (если есть)","Portable pet supplies prepared, if applicable"],
+ ["documents","Подготовлены документы и контакты на бумаге","Documents and written contacts prepared"],
+ ["medicines","Подготовлены личные лекарства и инструкции","Personal medicines and instructions prepared"],
+ ["power","Заряжены телефон и внешний аккумулятор","Phone and power bank charged"],
+ ["supplies","Подготовлены переносные запасы воды и пищи","Portable food and water supplies prepared"],
+ ["clothes","Подготовлены одежда, обувь и фонарь","Clothing, footwear and flashlight prepared"],
+ ["practice","Семья заранее обсудила и отработала план","Household discussed and rehearsed plan"]
+];
+function cleanEvacChecklist(raw){
+ const value=raw&&typeof raw==="object"&&!Array.isArray(raw)?raw:{};
+ return Object.fromEntries(EVAC_ITEMS.filter(([id])=>Object.prototype.hasOwnProperty.call(value,id)&&value[id]===true).map(([id])=>[id,true]));
+}
+function evacProgress(raw){
+ return {done:Object.keys(cleanEvacChecklist(raw)).length,total:EVAC_ITEMS.length};
+}
+/* PULS_EVAC_POLICY_END */
+function renderEvacChecklist(){
+ const ru=state.lang==="ru",data=cleanEvacChecklist(store.get("evacChecklistV1",{})),progress=evacProgress(data);
+ return '<details class="panel secondary evacuation-checklist"><summary>'+(ru?"Подготовка к эвакуации":"Evacuation preparation")+'</summary>'+
+ '<p class="minor">'+(ru?"Список для заблаговременной подготовки, не порядок действий во время ЧС. Если нужно немедленно покинуть опасное место, не задерживайтесь ради вещей, отметок или телефона. Следуйте указаниям местных служб.":"Advance preparation only, not an emergency action sequence. If you must leave danger immediately, do not delay for belongings, checklist items or your phone. Follow local authorities.")+'</p>'+
+ '<p id="evac-progress" class="minor" role="status">'+(ru?"Отмечено: ":"Marked: ")+progress.done+" / "+progress.total+'</p>'+
+ '<progress id="evac-bar" max="'+progress.total+'" value="'+progress.done+'" style="width:100%" aria-label="'+(ru?"Отмеченные пункты":"Marked items")+'"></progress>'+
+ EVAC_ITEMS.map(([id,r,e])=>'<label style="display:flex;align-items:center;gap:12px;min-height:48px;margin:6px 0"><input type="checkbox" data-evac-item="'+id+'" '+(data[id]?"checked":"")+'>'+esc(ru?r:e)+'</label>').join("")+
+ '<p class="minor">'+(ru?"Отметки отражают только ваш список, а не гарантируют безопасность. Сохраняются на устройстве.":"Marks only track your checklist and do not guarantee safety. Saved on this device.")+'</p>'+
+ '<button type="button" class="mini" id="evac-reset" style="min-height:48px">'+(ru?"Сбросить отметки":"Reset marks")+'</button> <a class="link" href="https://www.redcross.org/get-help/how-to-prepare-for-emergencies/make-a-plan.html">'+(ru?"Источник (интернет)":"Reference (online)")+'</a><p id="evac-status" role="status" class="minor"></p></details>';
+}
+function updateEvacChecklist(panel,data){
+ const progress=evacProgress(data),ru=state.lang==="ru";
+ panel.querySelector("#evac-progress").textContent=(ru?"Отмечено: ":"Marked: ")+progress.done+" / "+progress.total;
+ panel.querySelector("#evac-bar").value=progress.done;
+ panel.querySelectorAll("[data-evac-item]").forEach(b=>b.checked=data[b.dataset.evacItem]===true);
+}
+document.addEventListener("change",ev=>{
+ const b=ev.target.closest?.("[data-evac-item]");if(!b)return;
+ const panel=b.closest(".evacuation-checklist"),id=b.dataset.evacItem,ru=state.lang==="ru";
+ if(!panel||!EVAC_ITEMS.some(row=>row[0]===id))return;
+ const prev=cleanEvacChecklist(store.get("evacChecklistV1",{})),next={...prev};
+ if(b.checked)next[id]=true;else delete next[id];
+ const ok=store.set("evacChecklistV1",next);
+ updateEvacChecklist(panel,ok?next:prev);
+ panel.querySelector("#evac-status").textContent=ok?"":(ru?"Не удалось сохранить отметку.":"Could not save mark.");
+});
+document.addEventListener("click",ev=>{
+ const b=ev.target.closest("#evac-reset");if(!b)return;
+ const ru=state.lang==="ru",panel=b.closest(".evacuation-checklist");
+ if(!panel||!window.confirm(ru?"Сбросить все отметки?":"Reset all marks?"))return;
+ const ok=store.set("evacChecklistV1",{});
+ if(ok)updateEvacChecklist(panel,{});
+ panel.querySelector("#evac-status").textContent=ok?"":(ru?"Не удалось сбросить отметки.":"Could not reset marks.");
+});
 function renderMore(){
  const ru=state.lang==="ru",studying=memoryIsStudyRoute(location.hash);
- return title(studying?(ru?"Обучение":"Study"):t("more"),studying?(ru?"Повторяй действия в спокойной обстановке.":"Practice actions in a non-emergency setting."):t("moretxt"))+renderStudy()+(studying?"":renderFamilyPlan())+
+ return title(studying?(ru?"Обучение":"Study"):t("more"),studying?(ru?"Повторяй действия в спокойной обстановке.":"Practice actions in a non-emergency setting."):t("moretxt"))+renderStudy()+(studying?"":renderFamilyPlan()+renderEvacChecklist())+
  '<a class="tile more-favorites" href="#/favorites"><span class="tileicon" aria-hidden="true">☆</span><span style="flex:1;min-width:0"><span class="name">'+esc(t("favorites"))+'</span><span class="sub">'+state.saved.length+' '+esc(t("count"))+'</span></span><span class="arrow" aria-hidden="true">›</span></a>'+
  '<div id="review-link-slot">'+reviewLink()+'</div><details class="panel secondary settings-panel"><summary>'+esc(t("settings"))+'</summary>'+
  '<div class="settingline"><div><label for="num">'+esc(t("number"))+'</label><span>'+esc(t("numdesc"))+'</span></div><input id="num" class="input" inputmode="tel" maxlength="9" value="'+esc(state.num)+'"></div>'+
