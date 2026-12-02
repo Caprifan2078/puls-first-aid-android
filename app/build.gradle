@@ -46,12 +46,27 @@ def generateFallbackGuides = tasks.register('generateFallbackGuides') {
         if (end < 0) throw new GradleException('Canonical guide boundary missing')
         def raw = html.substring(start + prefix.length(), end)
         def pages = new groovy.json.JsonSlurper().parseText(raw)
-        if (!(pages instanceof List) || pages.isEmpty() ||
-                pages.any { !it.id || !(it.stepsRu instanceof List) ||
-                    !(it.stepsEn instanceof List) || !it.stepsRu ||
-                    it.stepsRu.size() != it.stepsEn.size() } ||
-                pages.collect { it.id }.toSet().size() != pages.size()) {
-            throw new GradleException('Invalid canonical guide data')
+        if (!(pages instanceof List) || pages.isEmpty()) {
+            throw new GradleException('Canonical guide data must be a nonempty list')
+        }
+        def nonblank = { value -> value instanceof String && !value.trim().isEmpty() }
+        def seenIds = new HashSet<String>()
+        pages.eachWithIndex { row, i ->
+            if (!(row instanceof Map) || !(row.id instanceof String) ||
+                    !(row.id ==~ /[a-z0-9-]+/) || !seenIds.add(row.id)) {
+                throw new GradleException("Invalid or duplicate guide ID at row ${i+1}")
+            }
+            if (!(row.level in ['critical', 'urgent', 'common'])) {
+                throw new GradleException("Invalid urgency for guide ${row.id}")
+            }
+            if (['ru', 'en', 'aliases', 'avoidRu', 'avoidEn', 'category'].any { !nonblank(row[it]) }) {
+                throw new GradleException("Missing bilingual guide text or metadata: ${row.id}")
+            }
+            if (!(row.stepsRu instanceof List) || !(row.stepsEn instanceof List) ||
+                    row.stepsRu.isEmpty() || row.stepsRu.size() != row.stepsEn.size() ||
+                    row.stepsRu.any { !nonblank(it) } || row.stepsEn.any { !nonblank(it) }) {
+                throw new GradleException("Invalid bilingual steps: ${row.id}")
+            }
         }
         def target = fallbackAssetDir.get().file('fallback-guides.json').asFile
         target.parentFile.mkdirs()
