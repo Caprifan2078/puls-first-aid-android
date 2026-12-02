@@ -1,7 +1,7 @@
 name: PULS human factors fast UI gate
 on:
   pull_request:
-    branches: [qa/puls-clean-emergency-ui-20261130, qa/puls-human-factors-20261130, qa/puls-native-search-regression-20261202, qa/puls-ci-repair-20261202, qa/puls-recovery-ui-hardening-20261202]
+    branches: [qa/puls-clean-emergency-ui-20261130, qa/puls-human-factors-20261130, qa/puls-native-search-regression-20261202, qa/puls-ci-repair-20261202, qa/puls-recovery-ui-hardening-20261202, qa/puls-fallback-word-ranking-20261202]
 permissions:
   contents: read
 jobs:
