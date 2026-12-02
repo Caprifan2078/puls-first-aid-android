@@ -6,6 +6,8 @@ on:
       - 'app/src/main/java/**'
       - 'app/build.gradle'
       - '.github/workflows/native-fallback-smoke.yml'
+  push:
+    branches: [qa/puls-native-search-regression-20261202]
   workflow_dispatch:
 permissions:
   contents: read
@@ -28,6 +30,11 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.13'
+      - name: Run native search JVM regression tests
+        run: |
+          TMP="$(mktemp -d)"
+          javac -d "$TMP" app/src/main/java/com/puls/firstaid/rebuild/FallbackGuideIndex.java tools/FallbackGuideIndexTest.java
+          java -cp "$TMP" com.puls.firstaid.rebuild.FallbackGuideIndexTest
       - name: Compile internal diagnostic only (not a distribution build)
         run: gradle --no-daemon :app:assembleDebug
       - name: Verify native asset equals exact canonical source
@@ -40,9 +47,10 @@ jobs:
               actual=z.read('assets/fallback-guides.json')
               assert actual==expected
               rows=json.loads(actual)
-              assert len(rows)==162
+              assert len(rows)>=162, 'guide count regression'
               assert len(next(p for p in rows if p['id']=='cpr')['stepsRu'])==5
-              print('PASS: all 162 native guide records match canonical data byte-for-byte')
+              pathlib.Path('native-guide-count.txt').write_text(str(len(rows)))
+              print(f'PASS: all {len(rows)} native guide records match canonical data byte-for-byte')
           PY
       - run: |
           if [ -e /dev/kvm ]; then sudo chmod a+rw /dev/kvm; fi
@@ -69,7 +77,7 @@ jobs:
             adb pull /sdcard/native.xml native-screen.xml || true
             cat native-log.txt
             cat native-crash.txt
-            grep -q 'NATIVE_DATABASE_READY:162' native-log.txt
+            grep -q "NATIVE_DATABASE_READY:$(cat native-guide-count.txt)$" native-log.txt
             grep -q 'NATIVE_GUIDE_READY:cpr:5' native-log.txt
             grep -q '112' native-screen.xml
             grep -q 'Резервный режим' native-screen.xml
