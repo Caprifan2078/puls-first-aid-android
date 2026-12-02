@@ -392,3 +392,71 @@ jobs:
           name: PULS-Android-API35-Diagnostics
           path: puls-api35-*
           if-no-files-found: warn
+
+  compact-android:
+    name: Compact offline QA APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - run: sdkmanager 'platforms;android-36' 'build-tools;35.0.0' 'platform-tools'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+      - name: Build and verify compact offline core
+        run: |
+          set -euo pipefail
+          python3 tools/audit_media_rights.py --mode qa
+          gradle --no-daemon -PpulsCompactQa=true :app:assembleDebug
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          python3 tools/audit_media_rights.py --mode qa --apk "$APK"
+          python3 tools/apk_size_inventory.py --apk "$APK" --out compact-size.json
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          apk=Path("app/build/outputs/apk/debug/app-debug.apk")
+          assert apk.stat().st_size < 50_000_000, "compact size budget exceeded"
+          with zipfile.ZipFile(apk) as z:
+              assert not any(n.startswith(("assets/media/review/", "assets/media/review-previews/")) for n in z.namelist())
+              assert z.read("assets/index.html")==Path("app/src/main/assets/index.html").read_bytes()
+          PY
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$APK"
+      - name: Enable KVM
+        run: |
+          if [ -e /dev/kvm ]; then sudo chmod a+rw /dev/kvm; fi
+      - name: Install compact edition on Android 15
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          ANDROID_I_WANT_MY_TCG: 'yes'
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          emulator-options: -no-snapshot -no-window -no-audio -gpu swiftshader
+          disable-animations: true
+          script: |
+            set -e
+            adb logcat -c
+            adb install -r app/build/outputs/apk/debug/app-debug.apk
+            adb shell am start -W -n com.puls.firstaid.rebuild.ui83.compact/com.puls.firstaid.rebuild.MainActivity
+            for i in $(seq 1 45); do adb logcat -d -s PULS_QA:I -v brief > compact-launch.txt; grep -q "UI_READY:true" compact-launch.txt && break; sleep 2; done
+            grep -q "UI_READY:true" compact-launch.txt
+            adb shell pidof com.puls.firstaid.rebuild.ui83.compact
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PULS-Compact-QA-Tested
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            compact-size.json
+            compact-launch.txt
+          if-no-files-found: error
