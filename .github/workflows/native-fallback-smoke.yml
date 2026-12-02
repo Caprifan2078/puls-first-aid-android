@@ -1,7 +1,7 @@
 name: PULS native recovery diagnostic
 on:
   pull_request:
-    branches: [qa/puls-human-factors-20261130, qa/puls-native-recovery-20261202, qa/puls-native-search-regression-20261202, qa/puls-ci-repair-20261202]
+    branches: [qa/puls-human-factors-20261130, qa/puls-native-recovery-20261202, qa/puls-native-search-regression-20261202, qa/puls-ci-repair-20261202, qa/puls-recovery-ui-hardening-20261202]
     paths:
       - 'app/src/main/java/**'
       - 'app/build.gradle'
@@ -38,8 +38,9 @@ jobs:
       - name: Run native search, routing and media JVM regression tests
         run: |
           TMP="$(mktemp -d)"
-          javac -d "$TMP" app/src/main/java/com/puls/firstaid/rebuild/FallbackGuideIndex.java tools/FallbackGuideIndexTest.java
+          javac -d "$TMP" app/src/main/java/com/puls/firstaid/rebuild/FallbackGuideIndex.java tools/FallbackGuideIndexTest.java tools/FallbackWordRankTest.java
           java -cp "$TMP" com.puls.firstaid.rebuild.FallbackGuideIndexTest
+          java -cp "$TMP" com.puls.firstaid.rebuild.FallbackWordRankTest
           javac -d "$TMP" app/src/main/java/com/puls/firstaid/rebuild/AppRoute.java tools/AppRouteTest.java app/src/main/java/com/puls/firstaid/rebuild/MediaByteRange.java tools/MediaByteRangeTest.java
           java -cp "$TMP" com.puls.firstaid.rebuild.AppRouteTest
           java -cp "$TMP" com.puls.firstaid.rebuild.MediaByteRangeTest
