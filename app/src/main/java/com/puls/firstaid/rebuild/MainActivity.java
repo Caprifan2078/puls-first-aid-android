@@ -360,7 +360,7 @@ public final class MainActivity extends Activity {
             if (fragment != null && fragment.startsWith("/topic/")) fallbackTopic = fragment.substring(7);
         }
         nativeFallback = true;
-        emergencyAwake = true;
+        emergencyAwake = false;
         updateScreenAwake();
         Log.w("PULS_QA", "NATIVE_FALLBACK");
         renderNativeFallback();
@@ -375,8 +375,10 @@ public final class MainActivity extends Activity {
             while ((n = input.read(buffer)) != -1) out.write(buffer, 0, n);
             Object parsed = new JSONTokener(new String(out.toByteArray(), StandardCharsets.UTF_8)).nextValue();
             if (!(parsed instanceof JSONArray)) throw new IOException("Invalid guide array");
-            fallbackPages = (JSONArray) parsed;
-            if (fallbackPages.length()==0) throw new IOException("Empty fallback guide array");
+            JSONArray candidate = (JSONArray) parsed;
+            if (candidate.length()==0) throw new IOException("Empty fallback guide array");
+            // Publish only after validation; a failed read must remain retryable.
+            fallbackPages = candidate;
             Log.i("PULS_QA","NATIVE_DATABASE_READY:"+fallbackPages.length());
             return fallbackPages;
         }
@@ -450,6 +452,8 @@ public final class MainActivity extends Activity {
 
     private void renderNativeFallback() {
         stopGuideSpeech();
+        emergencyAwake = false;
+        updateScreenAwake();
         try {
             buildNativeFallback();
         } catch (RuntimeException ex) {
@@ -515,6 +519,8 @@ public final class MainActivity extends Activity {
                 if (page!=null && page.optString("id").equals(fallbackTopic)) { selected=page; break; }
             }
             if (selected != null) {
+                emergencyAwake = "critical".equals(selected.optString("level"));
+                updateScreenAwake();
                 nativeButton(box, tr("Все инструкции","All guides"), () -> { fallbackTopic=""; renderNativeFallback(); });
                 nativeText(box, selected.optString(tr("ru","en")), 24);
                 JSONArray steps=selected.optJSONArray(tr("stepsRu","stepsEn"));
