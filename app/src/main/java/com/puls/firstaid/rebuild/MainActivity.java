@@ -149,11 +149,11 @@ public final class MainActivity extends Activity {
             FrameLayout frame = new FrameLayout(this);
             frame.setBackgroundColor(0xFF091923);
             frame.addView(content, new FrameLayout.LayoutParams(-1, -1));
+            // Install the decor before requesting a window insets controller:
+            // PhoneWindow.getInsetsController() can dereference a null DecorView
+            // during Activity.onCreate on API 35 (observed in recovery CI).
+            getWindow().getDecorView();
             getWindow().setDecorFitsSystemWindows(false);
-            WindowInsetsController controller = getWindow().getInsetsController();
-            if (controller != null) controller.setSystemBarsAppearance(0,
-                    WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS |
-                    WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS);
             frame.setOnApplyWindowInsetsListener((v, insets) -> {
                 android.graphics.Insets safe = insets.getInsets(WindowInsets.Type.systemBars()
                         | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
@@ -161,7 +161,14 @@ public final class MainActivity extends Activity {
                 return WindowInsets.CONSUMED;
             });
             setContentView(frame);
-            frame.requestApplyInsets();
+            frame.post(() -> {
+                if (!frame.isAttachedToWindow() || isFinishing() || isDestroyed()) return;
+                WindowInsetsController controller = frame.getWindowInsetsController();
+                if (controller != null) controller.setSystemBarsAppearance(0,
+                        WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS |
+                        WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS);
+                frame.requestApplyInsets();
+            });
         } else setContentView(content);
     }
 
