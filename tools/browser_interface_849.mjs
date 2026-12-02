@@ -15,6 +15,16 @@ try{
   for(const route of ["home","sos","catalog","kits","kits/medicines","more","more/study"]){
    await p.goto(base+"/index.html#/"+route);await p.waitForFunction(r=>renderedHash==="#/"+r,route);
    assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),route+" overflow "+width);
+   if(route==="home"||route==="catalog"){
+    const input=p.locator("#search");
+    assert.equal(await input.getAttribute("placeholder"),lang==="ru"?"Симптом, тема":"Symptom, topic");
+    const geometry=await input.evaluate(e=>{
+     const cs=getComputedStyle(e),canvas=document.createElement("canvas"),ctx=canvas.getContext("2d");
+     ctx.font=cs.font;
+     return {text:ctx.measureText(e.placeholder).width,available:e.clientWidth-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight)};
+    });
+    assert.ok(geometry.text<=geometry.available+1,"search hint must fit "+JSON.stringify(geometry));
+   }
    if(route==="home"){
     const adultRoutes=["cpr","unconscious","bleeding","choking","stroke","heart","anaphylaxis","seizure"].map(id=>"#/topic/"+id);
     const childRoutes=["child-cpr","infant-choking"].map(id=>"#/topic/"+id);
@@ -72,7 +82,23 @@ try{
     assert.equal(await p.locator('[data-action="theme"]').getAttribute("aria-checked"),String(light));
     await p.locator(".settings-panel > summary").click();
    }
-   if(route==="more/study"){assert.ok(await p.locator(".study-section").evaluate(e=>e.open));assert.equal(await p.locator(".settings-panel").evaluate(e=>e.open),false)}
+   if(route==="more/study"){
+    assert.ok(await p.locator(".study-section").evaluate(e=>e.open));
+    assert.equal(await p.locator(".settings-panel").evaluate(e=>e.open),false);
+    const stats=p.locator(".memory-overview");
+    assert.equal(await stats.locator("span").last().innerText(),lang==="ru"?"Позже":"Later");
+    if(width===320){
+     const large=await stats.evaluate(e=>{
+      const root=document.documentElement,old=root.style.fontSize;
+      try{
+       root.style.fontSize="32px";
+       return {columns:getComputedStyle(e).gridTemplateColumns.split(" ").length,overflow:e.scrollWidth>e.clientWidth+1};
+      }finally{root.style.fontSize=old}
+     });
+     assert.equal(large.columns,1,"large text should reflow statistics into a single column");
+     assert.equal(large.overflow,false,"large statistics should not overflow");
+    }
+   }
    if(width===390&&lang==="ru"&&!light)await p.screenshot({path:"puls-interface-"+route.replaceAll("/","-")+".png",animations:"disabled",fullPage:true});
    checked++;
   }
