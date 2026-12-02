@@ -3,6 +3,9 @@
 import argparse
 import hashlib
 import json
+import math
+import os
+import re
 from pathlib import Path
 import subprocess
 import tempfile
@@ -18,7 +21,7 @@ def digest(path):
 
 
 def probe(path):
-    data = json.loads(run(['ffprobe', '-v', 'error', '-show_streams', '-show_format', '-of', 'json', str(path)]).stdout)
+    data = json.loads(run(['ffprobe', '-v', 'error', '-count_frames', '-show_streams', '-show_format', '-of', 'json', str(path)]).stdout)
     streams = data['streams']
     video = [s for s in streams if s['codec_type'] == 'video']
     audio = [s for s in streams if s['codec_type'] == 'audio']
@@ -30,9 +33,40 @@ def probe(path):
     duration = float(data['format']['duration'])
     if not 0 < duration <= 600:
         raise ValueError('unsupported duration')
+    frames = int(v.get('nb_read_frames', 0))
+    if frames <= 0:
+        raise ValueError('no decoded video frames')
+    sar = v.get('sample_aspect_ratio')
     return {'width': v['width'], 'height': v['height'], 'duration': duration,
-            'audio': len(audio), 'fps': v['avg_frame_rate'],
+            'audio': len(audio), 'fps': v['avg_frame_rate'], 'frames': frames,
+            'sample_aspect_ratio': sar if sar not in (None, 'N/A', '0:1') else '1:1',
+            'audio_properties': {k: audio[0].get(k) for k in
+                                 ('codec_name', 'sample_rate', 'channels', 'channel_layout')} if audio else {},
             'color': {k: v.get(k) for k in ('color_range', 'color_space', 'color_transfer', 'color_primaries')}}
+
+
+def audio_packet_hash(path):
+    """Hash the actual encoded audio payload, not the surrounding MP4 metadata."""
+    value = run(['ffmpeg', '-nostdin', '-v', 'error', '-i', str(path), '-map', '0:a:0',
+                 '-c:a', 'copy', '-f', 'hash', '-hash', 'sha256', '-']).stdout.strip()
+    if not re.fullmatch(r'SHA256=[a-fA-F0-9]{64}', value):
+        raise ValueError('missing audio payload digest')
+    return value.lower()
+
+
+def structural_similarity(source, encoded):
+    """Full-video SSIM screening; does not establish medical or visual approval."""
+    result = run(['ffmpeg', '-nostdin', '-v', 'info', '-i', str(source), '-i', str(encoded),
+                  '-filter_complex', '[0:v]settb=AVTB,setpts=PTS-STARTPTS[ref];'
+                  '[1:v]settb=AVTB,setpts=PTS-STARTPTS[cand];[cand][ref]ssim=shortest=1',
+                  '-an', '-f', 'null', '-'])
+    values = re.findall(r'All:([0-9.]+)', result.stderr)
+    if not values:
+        raise ValueError('missing SSIM measurement')
+    score = float(values[-1])
+    if not math.isfinite(score) or not 0 <= score <= 1:
+        raise ValueError('invalid SSIM measurement')
+    return score
 
 
 def candidate(source, out_dir):
@@ -43,8 +77,8 @@ def candidate(source, out_dir):
     out_dir = out_dir.resolve()
     if out_dir == source.parent:
         raise ValueError('use a separate candidate directory')
-    before = probe(source)
     original_hash = digest(source)
+    before = probe(source)
     out_dir.mkdir(parents=True, exist_ok=True)
     dest = out_dir / (original_hash + '.mp4')
     if dest.exists() or dest.is_symlink():
@@ -53,7 +87,7 @@ def candidate(source, out_dir):
         tmp = Path(d) / 'candidate.mp4'
         args = ['ffmpeg', '-nostdin', '-v', 'error', '-i', str(source), '-map', '0:v:0', '-map', '0:a:0?',
                 '-c:v', 'libx264', '-preset', 'medium', '-crf', '23', '-pix_fmt', 'yuv420p',
-                '-c:a', 'copy', '-movflags', '+faststart']
+                '-fps_mode', 'passthrough', '-c:a', 'copy', '-movflags', '+faststart']
         for key, option in [('color_range', '-color_range'), ('color_space', '-colorspace'),
                             ('color_transfer', '-color_trc'), ('color_primaries', '-color_primaries')]:
             value = before['color'][key]
@@ -61,21 +95,28 @@ def candidate(source, out_dir):
                 args += [option, value]
         run(args + [str(tmp)])
         after = probe(tmp)
-        if any(before[k] != after[k] for k in ('width', 'height', 'audio', 'fps', 'color')) or abs(before['duration'] - after['duration']) > 0.1:
+        if any(before[k] != after[k] for k in ('width', 'height', 'audio', 'fps', 'color', 'frames',
+                                                 'sample_aspect_ratio', 'audio_properties')) or abs(before['duration'] - after['duration']) > 0.1:
             raise ValueError('candidate stream properties changed')
         run(['ffmpeg', '-nostdin', '-v', 'error', '-xerror', '-i', str(tmp), '-f', 'null', '-'])
+        audio_match = not before['audio'] or audio_packet_hash(source) == audio_packet_hash(tmp)
+        if not audio_match:
+            raise ValueError('encoded audio payload changed')
+        ssim = structural_similarity(source, tmp)
+        quality_passed = ssim >= 0.98
         if digest(source) != original_hash:
             raise ValueError('source changed during processing')
         old_size, new_size = source.stat().st_size, tmp.stat().st_size
         report = {'source_sha256': original_hash, 'candidate_sha256': digest(tmp), 'source_bytes': old_size,
                   'candidate_bytes': new_size, 'reduction_pct': round(100*(old_size-new_size)/old_size, 2),
                   'properties': after, 'clinical_approval': False, 'visual_review': 'pending', 'rights_review': 'pending',
-                  'publication': 'qa-only', 'accepted_candidate': new_size <= old_size * 0.9}
+                  'publication': 'qa-only', 'ssim': ssim, 'ssim_threshold': 0.98,
+                  'audio_packet_hash_match': audio_match, 'quality_gate_passed': quality_passed,
+                  'accepted_candidate': quality_passed and new_size <= old_size * 0.9}
         if report['accepted_candidate']:
-            # Exclusive create, never overwrite even if another process races.
-            with tmp.open('rb') as src, dest.open('xb') as dst:
-                import shutil
-                shutil.copyfileobj(src, dst)
+            # Publish the completed file atomically, on the same filesystem, without overwrite.
+            # A failed publication cannot leave a partial destination.
+            os.link(tmp, dest)
         return report
 
 
