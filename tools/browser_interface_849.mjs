@@ -16,7 +16,12 @@ try{
    await p.goto(base+"/index.html#/"+route);await p.waitForFunction(r=>renderedHash==="#/"+r,route);
    assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),route+" overflow "+width);
    if(route==="home"){
-    assert.equal(await p.locator("#home-browse .emergency-tile").count(),8);
+    const adult=await p.locator("#home-browse > .emergency-grid .emergency-tile").evaluateAll(nodes=>nodes.map(a=>a.getAttribute("href")));
+    const child=await p.locator("#home-browse .child-quick-access .emergency-tile").evaluateAll(nodes=>nodes.map(a=>a.getAttribute("href")));
+    assert.deepEqual(adult,["cpr","unconscious","bleeding","choking","stroke","heart","anaphylaxis","seizure"].map(id=>"#/topic/"+id));
+    assert.deepEqual(child,["child-cpr","infant-choking"].map(id=>"#/topic/"+id));
+    assert.equal(await p.locator("#home-browse [data-child-catalog]").getAttribute("href"),"#/catalog/children");
+    assert.equal(await p.locator("#home-browse .emergency-tile").count(),10);
     assert.equal(await p.locator('.home-links a[href="#/kits/medicines"]').count(),1);
     assert.equal(await p.locator('.home-links a[href="#/favorites"]').count(),1);
     assert.equal(await p.locator('.navitem[href="#/catalog"]').innerText(),lang==="ru"?"Темы":"Library");

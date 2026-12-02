@@ -7,6 +7,8 @@ on:
       - 'app/build.gradle'
       - 'app/src/main/AndroidManifest.xml'
       - 'tools/*Test.java'
+      - 'tools/native_recovery_smoke.py'
+      - 'tools/test_native_recovery_smoke.py'
       - 'tools/*.test.cjs'
       - 'app/src/main/assets/index.html'
       - '.github/workflows/native-fallback-smoke.yml'
@@ -75,6 +77,8 @@ jobs:
           python3 -m unittest discover -s tools -p 'test_video_candidate.py' -v
       - name: Test offline rhythm training policy
         run: node --test tools/rhythm_practice.test.cjs tools/family_plan.test.cjs tools/water_plan.test.cjs tools/evac_checklist.test.cjs tools/title_typo.test.cjs tools/search_corpus.test.cjs tools/child_navigation.test.cjs tools/body_browser.test.cjs
+      - name: Test native smoke diagnostic harness
+        run: python3 -m unittest discover -s tools -p 'test_native_recovery_smoke.py' -v
       - name: Compile internal diagnostic only (not a distribution build)
         run: gradle --no-daemon :app:assembleDebug
       - name: Verify native asset equals exact canonical source
@@ -104,67 +108,7 @@ jobs:
           profile: pixel_6
           emulator-options: -no-snapshot -no-window -no-audio -gpu swiftshader
           disable-animations: true
-          script: |
-            adb shell svc wifi disable
-            adb shell svc data disable
-            adb install -r app/build/outputs/apk/debug/app-debug.apk
-            adb logcat -c
-            adb shell am start -W -n com.puls.firstaid.rebuild.ui83/com.puls.firstaid.rebuild.MainActivity --ez puls_qa_hold_startup true
-            for i in $(seq 1 15); do adb logcat -d -s PULS_QA:I -v brief > native-startup.txt; grep -q 'STARTUP_EMERGENCY_READY' native-startup.txt && break; sleep 1; done
-            grep -q 'STARTUP_EMERGENCY_READY' native-startup.txt
-            adb shell uiautomator dump /sdcard/native-startup.xml
-            adb pull /sdcard/native-startup.xml native-startup.xml
-            adb exec-out screencap -p > native-startup.png
-            python3 - <<'PY'
-            import re, subprocess, xml.etree.ElementTree as ET
-            nodes=list(ET.parse('native-startup.xml').getroot().iter('node'))
-            def visible(node):
-                x1,y1,x2,y2=map(int,re.findall(r'\d+',node.attrib['bounds']))
-                return x2>x1 and y2>y1
-            assert any(n.get('text','').startswith('112 ·') and n.get('clickable')=='true' and visible(n) for n in nodes)
-            button=next(n for n in nodes if n.get('text') in ('Открыть офлайн-инструкции сейчас','Open offline guides now') and n.get('clickable')=='true' and visible(n))
-            x1,y1,x2,y2=map(int,re.findall(r'\d+',button.attrib['bounds']))
-            subprocess.run(['adb','shell','input','tap',str((x1+x2)//2),str((y1+y2)//2)],check=True)
-            PY
-            for i in $(seq 1 15); do adb logcat -d -s PULS_QA:I -v brief > native-manual-recovery.txt; grep -q 'NATIVE_DATABASE_READY:' native-manual-recovery.txt && break; sleep 1; done
-            grep -q 'NATIVE_DATABASE_READY:' native-manual-recovery.txt
-            adb shell am force-stop com.puls.firstaid.rebuild.ui83
-            adb logcat -c
-            adb shell am start -W -n com.puls.firstaid.rebuild.ui83/com.puls.firstaid.rebuild.MainActivity --ez puls_qa_native_fallback true
-            for i in $(seq 1 30); do adb logcat -d -s PULS_QA:I AndroidRuntime:E -v brief > native-log.txt; grep -q 'NATIVE_GUIDE_READY:cpr:5' native-log.txt && break; sleep 1; done
-            adb logcat -d -b crash > native-crash.txt
-            adb exec-out screencap -p > native-screen.png
-            adb shell uiautomator dump /sdcard/native.xml || true
-            adb pull /sdcard/native.xml native-screen.xml || true
-            cat native-log.txt
-            cat native-crash.txt
-            grep -q "NATIVE_DATABASE_READY:$(cat native-guide-count.txt)$" native-log.txt
-            grep -q 'NATIVE_GUIDE_READY:cpr:5' native-log.txt
-            grep -q '112' native-screen.xml
-            grep -q 'Резервный режим' native-screen.xml
-            grep -q 'Остановить озвучивание' native-screen.xml
-            # The emergency dialer must remain reachable after scrolling a guide.
-            adb shell input swipe 500 1700 500 500 450
-            adb shell uiautomator dump /sdcard/native-scrolled.xml
-            adb pull /sdcard/native-scrolled.xml native-scrolled.xml
-            grep -q '112 · Открыть набор номера' native-scrolled.xml
-            grep -q 'Остановить озвучивание' native-scrolled.xml
-            # Locate any per-step narration control without assuming initial viewport height.
-            found=0
-            for i in $(seq 1 5); do
-              adb shell uiautomator dump /sdcard/native-speech.xml
-              adb pull /sdcard/native-speech.xml native-speech.xml
-              if grep -Eq 'Озвучить шаг [0-9]+' native-speech.xml; then found=1; break; fi
-              adb shell input swipe 500 1700 500 500 450
-            done
-            test "$found" = 1
-            adb exec-out screencap -p > native-scrolled.png
-            adb shell pidof com.puls.firstaid.rebuild.ui83
-            adb shell am force-stop com.puls.firstaid.rebuild.ui83
-            adb logcat -c
-            adb shell am start -W -n com.puls.firstaid.rebuild.ui83/com.puls.firstaid.rebuild.MainActivity
-            for i in $(seq 1 30); do adb logcat -d -s PULS_QA:I AndroidRuntime:E -v brief > native-restart.txt; grep -q 'UI_READY:true' native-restart.txt && break; sleep 1; done
-            grep -q 'UI_READY:true' native-restart.txt
+          script: python3 tools/native_recovery_smoke.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
