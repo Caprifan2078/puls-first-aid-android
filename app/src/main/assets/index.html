@@ -599,7 +599,66 @@ function renderPersonalSupplies(){
 function saveSupplies(next){if(!store.set("personalSupplies",next))return false;personalSupplies=next;return true}
 function refreshSupplySection(message){const old=$(".personal-supplies");if(!old)return;const holder=document.createElement("div");holder.innerHTML=renderPersonalSupplies();const next=holder.firstElementChild;next.open=true;old.replaceWith(next);$("#supply-message").textContent=message}
 
-function renderKits(){const ru=state.lang==="ru",medicine=location.hash==="#/kits/medicines";return title(medicine?(ru?"Лекарства":"Medicines"):(ru?"Аптечки":"First-aid kits"),medicine?(ru?"Справочник по действующим веществам":"Active ingredient reference"):(ru?"Соберите свой набор заранее":"Prepare your kit in advance"))+'<div class="kit-switch"><a class="'+(!medicine?"selected":"")+'" href="#/kits" '+(!medicine?'aria-current="page"':'')+'>'+(ru?"Мои аптечки":"My kits")+'</a><a class="'+(medicine?"selected":"")+'" href="#/kits/medicines" '+(medicine?'aria-current="page"':'')+'>'+(ru?"Лекарства":"Medicines")+'</a></div>'+(medicine?renderMedicineShelf():'<div id="kit-readiness-slot">'+renderKitReadiness()+'</div><div class="kit-filter"><label><input type="checkbox" id="missing-only" '+(missingOnly?"checked":"")+'> <span>'+(ru?"Только недостающие предметы":"Missing supplies only")+'</span></label></div>'+renderPersonalSupplies()+KITS.map(renderKit).join("")+'<details class="panel secondary kit-overview"><summary>'+(ru?"Общий список недостающего":"Combined missing supplies")+'</summary><div id="kit-overview-body">'+kitOverview()+'</div></details><p class="minor kit-guidance">'+esc(t("kitnote"))+' <a class="link" href="'+KIT_SOURCE+'">'+(ru?"Основа перечня":"Checklist source")+'</a></p>')+warn()}
+/* PULS_SUPPLY_PLAN_POLICY_BEGIN */
+function supplyPlan(raw){
+ if(!raw||typeof raw!=="object")return null;
+ const n=raw.people,d=raw.days,rate=raw.rate,stock=raw.stock;
+ if(!Number.isInteger(n)||n<1||n>50||!Number.isInteger(d)||d<1||d>30||
+    !Number.isFinite(rate)||rate<=0||rate>50||!Number.isFinite(stock)||stock<0||stock>100000)return null;
+ const target=Math.ceil(n*d*rate*100)/100;
+ return {target,stock,missing:Math.max(0,Math.ceil((target-stock)*100-1e-8)/100),
+  daysCovered:Math.floor(stock/(n*rate)*10+1e-8)/10};
+}
+/* PULS_SUPPLY_PLAN_POLICY_END */
+function readSupplyPlan(form){
+ const values=Object.fromEntries(new FormData(form));
+ const raw={};
+ for(const k of ["people","days","rate","stock"]){
+  const v=values[k];
+  if(typeof v!=="string"||!v.trim())return null;
+  raw[k]=Number(v);
+ }
+ return supplyPlan(raw)?raw:null;
+}
+function renderHouseholdSupplies(){
+ const ru=state.lang==="ru",data=store.get("householdWaterPlanV1",null);
+ const saved=supplyPlan(data)?data:{people:1,days:3,rate:"",stock:0};
+ return '<details class="panel secondary household-supplies"><summary>'+(ru?"План запаса воды":"Water supply planner")+'</summary>'+
+ '<p class="minor">'+(ru?"Расчёт объёма по выбранному вами нормативу местных служб. Это не рекомендация по питьевому режиму. Учитывайте воду для приготовления пищи, гигиены, животных, жару и индивидуальные потребности.":"Calculates volume using a rate you choose from local authorities. Not hydration advice. Consider cooking, hygiene, pets, heat and individual needs.")+'</p>'+
+ '<form id="water-plan-form">'+[
+ ["people",ru?"Человек":"People",1,50,1],
+ ["days",ru?"Дней":"Days",1,30,1],
+ ["rate",ru?"Литров на человека в сутки (ваш норматив)":"Litres per person per day (your planning rate)",0.01,50,0.01],
+ ["stock",ru?"Запас сейчас, л":"Current stock, L",0,100000,0.01]
+ ].map(([key,label,min,max,step])=>'<label style="display:block;margin:10px 0">'+esc(label)+'<input class="input" style="display:block;width:100%" name="'+key+'" type="number" inputmode="decimal" min="'+min+'" max="'+max+'" step="'+step+'" required value="'+esc(saved[key])+'"></label>').join("")+
+ '<div class="guide-tool-actions" style="flex-wrap:wrap"><button class="mini" type="submit" style="min-height:48px">'+(ru?"Рассчитать и сохранить":"Calculate and save")+'</button><button type="button" class="mini" id="water-plan-reset" style="min-height:48px">'+(ru?"Сброс":"Reset")+'</button></div><p id="water-plan-result" role="status" class="minor">'+esc(waterPlanText(supplyPlan(saved)))+'</p></form>'+
+ '<p class="minor">'+(ru?"Хранится на устройстве. Учитывается только введённый объём; безопасность воды и условия хранения приложение не проверяет.":"Stored on device. Only entered volume is counted; water safety and storage conditions are not verified.")+'</p></details>';
+}
+function waterPlanText(r){
+ if(!r)return "";
+ const ru=state.lang==="ru",f=n=>n.toLocaleString(ru?"ru-RU":"en-US",{maximumFractionDigits:2});
+ return ru?"Цель: "+f(r.target)+" л · Не хватает: "+f(r.missing)+" л · Расчётный запас: "+f(r.daysCovered)+" сут.":
+ "Target: "+f(r.target)+" L · Shortfall: "+f(r.missing)+" L · Estimated stock: "+f(r.daysCovered)+" days";
+}
+document.addEventListener("submit",ev=>{
+ if(ev.target.id!=="water-plan-form")return;
+ ev.preventDefault();const form=ev.target,raw=readSupplyPlan(form),out=form.querySelector("#water-plan-result"),ru=state.lang==="ru";
+ if(!raw){out.textContent=ru?"Проверьте значения.":"Check the values.";return}
+ const ok=store.set("householdWaterPlanV1",raw);
+ out.textContent=waterPlanText(supplyPlan(raw))+" · "+(ok?(ru?"Сохранено":"Saved"):(ru?"Не удалось сохранить":"Could not save"));
+});
+document.addEventListener("input",ev=>{
+ const form=ev.target.closest?.("#water-plan-form");
+ if(form)form.querySelector("#water-plan-result").textContent=state.lang==="ru"?"Данные изменены — пересчитайте.":"Values changed — recalculate.";
+});
+document.addEventListener("click",ev=>{
+ const b=ev.target.closest("#water-plan-reset");if(!b)return;
+ const form=b.closest("form"),ru=state.lang==="ru";
+ if(!store.set("householdWaterPlanV1",null)){form.querySelector("#water-plan-result").textContent=ru?"Не удалось сбросить.":"Could not reset.";return}
+ for(const [key,value] of Object.entries({people:1,days:3,rate:"",stock:0}))form.elements.namedItem(key).value=value;
+ form.querySelector("#water-plan-result").textContent="";
+});
+function renderKits(){const ru=state.lang==="ru",medicine=location.hash==="#/kits/medicines";return title(medicine?(ru?"Лекарства":"Medicines"):(ru?"Аптечки":"First-aid kits"),medicine?(ru?"Справочник по действующим веществам":"Active ingredient reference"):(ru?"Соберите свой набор заранее":"Prepare your kit in advance"))+'<div class="kit-switch"><a class="'+(!medicine?"selected":"")+'" href="#/kits" '+(!medicine?'aria-current="page"':'')+'>'+(ru?"Мои аптечки":"My kits")+'</a><a class="'+(medicine?"selected":"")+'" href="#/kits/medicines" '+(medicine?'aria-current="page"':'')+'>'+(ru?"Лекарства":"Medicines")+'</a></div>'+(medicine?renderMedicineShelf():'<div id="kit-readiness-slot">'+renderKitReadiness()+'</div>'+renderHouseholdSupplies()+'<div class="kit-filter"><label><input type="checkbox" id="missing-only" '+(missingOnly?"checked":"")+'> <span>'+(ru?"Только недостающие предметы":"Missing supplies only")+'</span></label></div>'+renderPersonalSupplies()+KITS.map(renderKit).join("")+'<details class="panel secondary kit-overview"><summary>'+(ru?"Общий список недостающего":"Combined missing supplies")+'</summary><div id="kit-overview-body">'+kitOverview()+'</div></details><p class="minor kit-guidance">'+esc(t("kitnote"))+' <a class="link" href="'+KIT_SOURCE+'">'+(ru?"Основа перечня":"Checklist source")+'</a></p>')+warn()}
 function loadKitMedia(){fetch("media/kits/manifest.json").then(r=>r.ok?r.json():[]).then(rows=>{if(!Array.isArray(rows))return;rows.forEach(a=>{if(a&&Object.values(KIT_MEDIA_IDS).includes(a.id)&&a.author&&a.license&&typeof a.source==="string"&&a.source.startsWith("https://commons.wikimedia.org/wiki/File:")&&MED_LICENSE_URLS.has(a.license_url))kitMedia[a.id]=a});if(location.hash==="#/kits"){const k=KITS.find(x=>x.id===state.kitOpen),slot=document.querySelector(".kititems");if(k&&slot&&!slot.querySelector(".kit-photo"))slot.insertAdjacentHTML("beforeend",renderKitPhoto(k))}else if(location.hash==="#/more")refreshLibraryStatus()}).catch(()=>{})}
 
 let mediaCredits=[];
