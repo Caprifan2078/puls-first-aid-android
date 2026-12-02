@@ -41,3 +41,14 @@ test("planner isolated from emergency screen and blank rate by default",()=>{
  assert.ok(html.includes('store.set("householdWaterPlanV1",raw)'));
  assert.ok(html.includes('store.set("householdWaterPlanV1",null)'));
 });
+
+test("10000 deterministic arithmetic cases against BigInt oracle",()=>{
+ for(let i=0;i<10000;i++){
+  const n=1+i%50,d=1+(i*7)%30,r=1+(i*71)%5000,s=(i*17389)%10000001;
+  const actual=plan(n,d,r/100,s/100);
+  const target=BigInt(n)*BigInt(d)*BigInt(r),missing=target>BigInt(s)?target-BigInt(s):0n;
+  assert.equal(actual.target,Number(target)/100);
+  assert.equal(actual.missing,Number(missing)/100);
+  assert.equal(actual.daysCovered,Number(BigInt(s)*10n/(BigInt(n)*BigInt(r)))/10);
+ }
+});
