@@ -33,8 +33,9 @@ function osa(a,b){
 }
 test("10000 deterministic pairs against independent edit-distance oracle",()=>{
  let seed=4813;
- const rand=n=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed%n};
+ const rand=n=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return (seed>>>8)%n};
  const alphabet="abcdef";
+ let positives=0,negatives=0;
  for(let k=0;k<10000;k++){
   const a=Array.from({length:5+rand(10)},()=>alphabet[rand(alphabet.length)]).join("");
   let b=a;
@@ -47,8 +48,11 @@ test("10000 deterministic pairs against independent edit-distance oracle",()=>{
     default:if(i+1<b.length)b=b.slice(0,i)+b[i+1]+b[i]+b.slice(i+2);
    }
   }
-  assert.equal(typo(a,b),b.length>=5&&a!==b&&osa(a,b)===1,a+" / "+b);
+  const actual=typo(a,b);
+  assert.equal(actual,b.length>=5&&a!==b&&osa(a,b)===1,a+" / "+b);
+  if(actual)positives++;else negatives++;
  }
+ assert.ok(positives>=1000&&negatives>=1000,"generator must exercise both classes");
 });
 test("ranking preserves explicit phrase priority and category restrictions",()=>{
  assert.ok(html.includes('const priority=phrasePriorities(normalized)'));
