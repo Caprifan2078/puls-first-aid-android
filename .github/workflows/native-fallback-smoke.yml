@@ -64,6 +64,8 @@ jobs:
           command -v ffmpeg
           command -v ffprobe
           python3 -m unittest discover -s tools -p 'test_video_candidate.py' -v
+      - name: Test offline rhythm training policy
+        run: node --test tools/rhythm_practice.test.cjs
       - name: Compile internal diagnostic only (not a distribution build)
         run: gradle --no-daemon :app:assembleDebug
       - name: Verify native asset equals exact canonical source
