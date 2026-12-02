@@ -1365,7 +1365,6 @@ document.addEventListener("click",ev=>{
 document.addEventListener("input",e=>{if(e.target.id==="review-q")updateReviewGallery()});
 document.addEventListener("change",e=>{if(["review-kind","review-group","review-topic"].includes(e.target.id)){if(e.target.id==="review-topic"&&e.target.value)$("#review-group").value="guide";else if(e.target.id==="review-group"&&e.target.value!=="guide")$("#review-topic").value="";updateReviewGallery()}});
 document.addEventListener("click",e=>{if(e.target.id==="review-next"||e.target.id==="review-prev"){reviewOffset=Math.max(0,reviewOffset+(e.target.id==="review-next"?12:-12));updateReviewGallery(false);$("#review-count")?.scrollIntoView({block:"start",behavior:"instant"})}});
-document.addEventListener("error",e=>{if(e.target.matches?.(".review-card img,.review-card video")){if(e.target.matches(".review-card img[data-review-photo]")&&e.target.getAttribute("src")?.startsWith("media/review-previews/")){e.target.src="media/review/"+e.target.dataset.reviewPhoto;return}showLocalMediaFailure(e.target)}},true);
 
 
 document.addEventListener("click",e=>{
