@@ -26,6 +26,11 @@ class FallbackCorpusTest(unittest.TestCase):
             self.assertTrue(ids and texts)
             self.assertTrue(set(ids) <= known)
             rows.extend("\t".join(["P", ",".join(ids), b64(text)]) for text in texts)
+        quick = json.loads(html.split("const SOS_ORDER=", 1)[1].split(";", 1)[0])
+        quick += json.loads(html.split("const CHILD_FAST_IDS=", 1)[1].split(";", 1)[0])
+        self.assertEqual(len(quick), len(set(quick)))
+        self.assertTrue(set(quick) <= {g["id"] for g in guides if g["level"] == "critical"})
+        rows.extend("\t".join(["Q", guide_id]) for guide_id in quick)
         with tempfile.TemporaryDirectory() as d:
             folder = Path(d)
             fixture = folder / "corpus.tsv"

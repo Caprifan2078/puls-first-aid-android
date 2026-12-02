@@ -20,6 +20,82 @@ def adb(*args, check=True, timeout=45):
     return p
 
 
+def no_default_network(output):
+    """Require one explicit, unambiguous default-network field."""
+    matches = re.findall(r"^\s*Active default network:\s*([^\r\n]+)$",
+                         output, re.MULTILINE)
+    return len(matches) == 1 and matches[0].strip().lower() == "none"
+
+
+def checked_command(args, attempts, delay):
+    for attempt in range(attempts):
+        try:
+            result = adb(*args, check=False, timeout=10)
+            message = (result.stdout + result.stderr).decode(errors="replace").strip()
+            transient = any(x in message.lower() for x in (
+                "can't find service", "device offline", "device not found"))
+            if result.returncode == 0 and not message:
+                return
+            if not transient:
+                raise RuntimeError(f"Failed {args}: {message} (exit {result.returncode})")
+        except subprocess.TimeoutExpired as exc:
+            message = str(exc)
+        if attempt + 1 == attempts:
+            raise RuntimeError(f"Offline setup failed for {args} after {attempts} attempts: {message}")
+        time.sleep(delay)
+
+
+def verify_offline(attempts=12, delay=2, evidence_path="native-network-state.txt"):
+    """Check actual connectivity plus airplane and Wi-Fi state, not a legacy SIM key."""
+    if attempts < 1:
+        raise ValueError("At least one offline verification attempt is required")
+    consecutive = 0
+    last = ""
+    for attempt in range(attempts):
+        observations = {}
+        for name, args in (
+            ("airplane_mode_on", ("shell", "settings", "get", "global", "airplane_mode_on")),
+            ("wifi_on", ("shell", "settings", "get", "global", "wifi_on")),
+            ("connectivity", ("shell", "dumpsys", "connectivity")),
+        ):
+            try:
+                result = adb(*args, check=False, timeout=10)
+                value = result.stdout.decode(errors="replace").strip()
+                observations[name] = value if result.returncode == 0 and not result.stderr.strip() else None
+            except subprocess.TimeoutExpired:
+                observations[name] = None
+        connectivity = observations["connectivity"]
+        valid = (observations["airplane_mode_on"] == "1"
+                 and observations["wifi_on"] == "0"
+                 and connectivity is not None
+                 and no_default_network(connectivity))
+        consecutive = consecutive + 1 if valid else 0
+        last = (f"attempt={attempt + 1}, airplane={observations['airplane_mode_on']!r}, "
+                f"wifi={observations['wifi_on']!r}, no_default_network="
+                f"{connectivity is not None and no_default_network(connectivity)}")
+        Path(evidence_path).write_text(last + "\n" + (connectivity or "<unavailable>"),
+                                       encoding="utf-8")
+        if consecutive >= 2:
+            print("PASS: airplane mode, Wi-Fi off, no default network (two consecutive observations)", flush=True)
+            return
+        if attempt + 1 < attempts:
+            time.sleep(delay)
+    raise RuntimeError("Offline state not confirmed: " + last)
+
+
+def disable_network(attempts=12, delay=2):
+    """Isolate the CI emulator; SIM-specific settings are diagnostic, not proof."""
+    if attempts < 2:
+        raise ValueError("At least two offline setup attempts are required")
+    for args in (
+        ("shell", "cmd", "connectivity", "airplane-mode", "enable"),
+        ("shell", "svc", "wifi", "disable"),
+        ("shell", "svc", "data", "disable"),
+    ):
+        checked_command(args, attempts, delay)
+    verify_offline(attempts, delay)
+
+
 def screenshot(name):
     data = adb("exec-out", "screencap", "-p").stdout
     if not data.startswith(b"\x89PNG\r\n\x1a\n"):
@@ -110,9 +186,25 @@ def wait_log(marker, filename, seconds=45):
     raise AssertionError(f"Missing log marker: {marker}")
 
 
+def app_crash_detected(output):
+    """AndroidRuntime emits a Process line for an uncaught Java exception."""
+    return bool(re.search(r"\bProcess:\s*" + re.escape(PACKAGE)
+                          + r"(?::[\w.-]+)?\s*,\s*PID:\s*\d+", output))
+
+
+def assert_no_app_crash(name):
+    result = adb("logcat", "-d", "-b", "crash", "-v", "brief")
+    output = result.stdout.decode(errors="replace")
+    Path(name + "-crash.txt").write_text(output, encoding="utf-8")
+    if app_crash_detected(output):
+        raise AssertionError("App process crash detected: " + name)
+
+
 def start(extra=None):
+    assert_no_app_crash("native-before-restart")
     adb("shell", "am", "force-stop", PACKAGE)
     adb("logcat", "-c")
+    adb("logcat", "-b", "crash", "-c")
     args = ["shell", "am", "start", "-W", "-n", ACTIVITY]
     if extra:
         args += ["--ez", extra, "true"]
@@ -193,9 +285,29 @@ def verify_interactive_search(nodes):
     print("PASS: real offline query, child guide navigation, back, clear, no false matches")
 
 
+def verify_language_recovery():
+    """Change language in native UI and retry the WebView, with no network."""
+    start("puls_qa_hold_startup")
+    wait_log("STARTUP_EMERGENCY_READY", "native-language-start.txt")
+    nodes = dump("native-language-start", lambda n: button(n, OPEN) is not None, timeout=35)
+    tap(require_button(nodes, OPEN))
+    wait_log("NATIVE_PHRASES_READY:", "native-language-index.txt")
+    nodes = dump("native-language-ru", lambda n: button(n, DIAL) is not None)
+    toggle = seek_control(nodes, "English", "native-language-toggle")
+    tap(toggle)
+    nodes = dump("native-language-en", lambda n: button(n, ("112 · Open dialer",)) is not None)
+    retry = seek_control(nodes, "Retry main screen", "native-language-retry")
+    tap(retry)
+    wait_log("NATIVE_LANGUAGE_SYNC:en", "native-language-sync.txt")
+    wait_log("UI_READY:true", "native-language-web.txt")
+    dump("native-language-web", lambda n: any(
+        x.get("text") == "Emergency help" or x.get("content-desc") == "Emergency help" for x in n),
+        timeout=45)
+    print("PASS: native English choice survives WebView recovery", flush=True)
+
+
 def main():
-    adb("shell", "svc", "wifi", "disable")
-    adb("shell", "svc", "data", "disable")
+    disable_network()
     adb("install", "-r", APK, timeout=120)
     count = int(Path("native-guide-count.txt").read_text())
     start("puls_qa_hold_startup")
@@ -228,6 +340,9 @@ def main():
     start()
     wait_log("UI_READY:true", "native-restart.txt")
     dump("native-restart")
+    verify_language_recovery()
+    assert_no_app_crash("native-final")
+    verify_offline(evidence_path="native-network-final.txt")
     print("PASS: offline launch, manual recovery, exact guide count, fixed dialer, narration controls, main UI restart")
 
 

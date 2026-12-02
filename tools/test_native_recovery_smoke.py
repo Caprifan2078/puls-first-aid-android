@@ -1,6 +1,8 @@
 import unittest
+import subprocess
+from unittest.mock import patch
 import xml.etree.ElementTree as ET
-from native_recovery_smoke import PACKAGE, app_nodes, bounds, button, require_button, guide_controls, DIAL, STOP
+from native_recovery_smoke import PACKAGE, app_nodes, bounds, button, require_button, guide_controls, DIAL, STOP, disable_network, verify_offline, no_default_network, app_crash_detected
 
 
 def fixture(package=PACKAGE, labels=(), rect="[0,0][100,50]", enabled="true"):
@@ -36,8 +38,101 @@ class RecoveryHarnessTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             app_nodes(b"<node/>")
 
+    def test_app_crash_parser(self):
+        for process in (PACKAGE, PACKAGE + ":renderer"):
+            self.assertTrue(app_crash_detected("E/AndroidRuntime( 123): Process: " + process + ", PID: 123"))
+        for output in ("", "Process: com.android.settings, PID: 123",
+                       "Process: " + PACKAGE + ".other, PID: 123",
+                       "Previous process name " + PACKAGE):
+            self.assertFalse(app_crash_detected(output), output)
+
     def test_no_fake_bounds(self):
         self.assertIsNone(bounds(ET.Element("node", bounds="garbage")))
+
+
+class OfflineSetupTest(unittest.TestCase):
+    @staticmethod
+    def response(code=0, stdout=b"", stderr=b""):
+        return subprocess.CompletedProcess([], code, stdout, stderr)
+
+    def good(self):
+        return [self.response(stdout=b"1\n"), self.response(stdout=b"0\n"),
+                self.response(stdout=b"Active default network: none\n")]
+
+    def test_default_network_parser(self):
+        self.assertTrue(no_default_network("Header\nActive default network: none\n"))
+        for value in ("", "Active default network: 100", "Active default network: null",
+                      "Active default network: none\nActive default network: 101",
+                      "No Active default network: none"):
+            self.assertFalse(no_default_network(value), value)
+
+    @patch("native_recovery_smoke.Path.write_text")
+    @patch("native_recovery_smoke.time.sleep")
+    @patch("native_recovery_smoke.adb")
+    def test_late_phone_service_and_two_samples(self, adb, sleep, write):
+        adb.side_effect = [self.response(), self.response(),
+                           self.response(1, stderr=b"cmd: Can't find service: phone"),
+                           self.response(), *self.good(), *self.good()]
+        disable_network(attempts=4, delay=0)
+        self.assertEqual(adb.call_count, 10)
+        self.assertEqual(write.call_count, 2)
+
+    @patch("native_recovery_smoke.time.sleep")
+    @patch("native_recovery_smoke.adb")
+    def test_permission_error_is_not_ignored(self, adb, sleep):
+        adb.return_value = self.response(1, stderr=b"SecurityException")
+        with self.assertRaisesRegex(RuntimeError, "Failed"):
+            disable_network(attempts=4, delay=0)
+        self.assertEqual(adb.call_count, 1)
+        sleep.assert_not_called()
+
+    @patch("native_recovery_smoke.time.sleep")
+    @patch("native_recovery_smoke.adb")
+    def test_missing_service_exhausts_retry_budget(self, adb, sleep):
+        adb.return_value = self.response(1, stderr=b"cmd: Can't find service: connectivity")
+        with self.assertRaisesRegex(RuntimeError, "after 3 attempts"):
+            disable_network(attempts=3, delay=0)
+        self.assertEqual(adb.call_count, 3)
+
+    @patch("native_recovery_smoke.Path.write_text")
+    @patch("native_recovery_smoke.time.sleep")
+    @patch("native_recovery_smoke.adb")
+    def test_active_network_never_passes(self, adb, sleep, write):
+        bad = self.good()
+        bad[2] = self.response(stdout=b"Active default network: 100\n")
+        adb.side_effect = bad * 3
+        with self.assertRaisesRegex(RuntimeError, "Offline state not confirmed"):
+            verify_offline(attempts=3, delay=0)
+
+    @patch("native_recovery_smoke.Path.write_text")
+    @patch("native_recovery_smoke.time.sleep")
+    @patch("native_recovery_smoke.adb")
+    def test_wifi_on_never_passes(self, adb, sleep, write):
+        bad = self.good()
+        bad[1] = self.response(stdout=b"1\n")
+        adb.side_effect = bad * 3
+        with self.assertRaisesRegex(RuntimeError, "Offline state not confirmed"):
+            verify_offline(attempts=3, delay=0)
+
+    @patch("native_recovery_smoke.Path.write_text")
+    @patch("native_recovery_smoke.time.sleep")
+    @patch("native_recovery_smoke.adb")
+    def test_transient_disconnection_not_enough(self, adb, sleep, write):
+        bad = self.good()
+        bad[2] = self.response(stdout=b"Active default network: 42\n")
+        adb.side_effect = self.good() + bad + self.good()
+        with self.assertRaisesRegex(RuntimeError, "Offline state not confirmed"):
+            verify_offline(attempts=3, delay=0)
+
+    @patch("native_recovery_smoke.Path.write_text")
+    @patch("native_recovery_smoke.time.sleep")
+    @patch("native_recovery_smoke.adb")
+    def test_timeout_and_unreadable_state_fail_closed(self, adb, sleep, write):
+        bad = self.good()
+        bad[2] = subprocess.TimeoutExpired("adb", 10)
+        adb.side_effect = bad * 2
+        with self.assertRaisesRegex(RuntimeError, "Offline state not confirmed"):
+            verify_offline(attempts=2, delay=0)
 
 
 if __name__ == "__main__":

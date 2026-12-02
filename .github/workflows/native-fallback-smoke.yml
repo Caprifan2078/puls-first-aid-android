@@ -1,7 +1,7 @@
 name: PULS native recovery diagnostic
 on:
   pull_request:
-    branches: [qa/puls-human-factors-20261130, qa/puls-native-recovery-20261202, qa/puls-native-search-regression-20261202, qa/puls-ci-repair-20261202]
+    branches: [qa/puls-human-factors-20261130, qa/puls-native-recovery-20261202, qa/puls-native-search-regression-20261202, qa/puls-ci-repair-20261202, qa/puls-stream-integrity-20261202]
     paths:
       - 'app/src/main/java/**'
       - 'app/build.gradle'
@@ -108,6 +108,18 @@ jobs:
           emulator-options: -no-snapshot -no-window -no-audio -gpu swiftshader
           disable-animations: true
           script: python3 tools/native_recovery_smoke.py
+      - name: Record tested compact QA APK checksum
+        run: |
+          cd app/build/outputs/apk/debug
+          sha256sum app-debug.apk > apk.sha256
+      - name: Publish compact QA APK after successful strict offline smoke
+        uses: actions/upload-artifact@v4
+        with:
+          name: PULS-Compact-QA-APK
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            app/build/outputs/apk/debug/apk.sha256
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: always()
         with:
