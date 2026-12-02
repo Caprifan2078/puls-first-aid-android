@@ -457,7 +457,7 @@ const SOS_ORDER=["cpr","unconscious","bleeding","choking","stroke","heart","anap
 const SOS_LABELS={cpr:["Без сознания, не дышит нормально","Unresponsive, not breathing normally"],bleeding:["Сильное кровотечение","Severe bleeding"],choking:["Подавился (пища, предмет)","Choking on food or object"],stroke:["Подозрение на инсульт","Possible stroke"],heart:["Боль в груди","Chest pain"],anaphylaxis:["Тяжёлая аллергия","Severe allergy"],unconscious:["Без сознания, дышит","Unresponsive, breathing"],seizure:["Судороги","Seizure"]};
 function emergencyTile(p){const label=SOS_LABELS[p.id]?.[state.lang==="ru"?0:1]||caption(p);return '<a class="emergency-tile" href="#/topic/'+encodeURIComponent(p.id)+'"><span class="emergency-icon">'+uiIcon(p.id)+'</span><strong>'+esc(label)+'</strong><span aria-hidden="true" class="arrow">›</span></a>'}
 function emergencyGrid(ids){return '<div class="emergency-grid">'+ids.map(id=>PAGES.find(p=>p.id===id)).filter(Boolean).map(emergencyTile).join("")+'</div>'}
-function homeSearchResults(){const rows=rankedTopics();return ((rows.some(p=>p.level==="critical")||!rows.length)?'<div class="home-search-sos">'+dial()+'</div>':"")+'<p class="minor" role="status">'+rows.length+' '+esc(t("count"))+'</p><div class="tiles">'+(rows.length?rows.map(card).join(""):emptySearchUI())+'</div>'}
+function homeSearchResults(){const rows=rankedTopics();return ((rows.some(p=>p.level==="critical")||!rows.length)?'<div class="home-search-sos">'+dial()+'</div>':"")+'<p class="minor" role="status">'+rows.length+' '+esc(t("count"))+' · '+(state.lang==="ru"?"Возможны приблизительные совпадения. Не диагноз.":"May include approximate matches. Not a diagnosis.")+'</p><div class="tiles">'+(rows.length?rows.map(card).join(""):emptySearchUI())+'</div>'}
 function renderHome(){
  const ru=state.lang==="ru";
  return '<section class="home-intro"><div class="eyebrow">'+(ru?"ОФЛАЙН-СПРАВОЧНИК":"OFFLINE REFERENCE")+'</div><h1>'+(ru?"Первая помощь":"First aid")+'</h1><p>'+(ru?"Что случилось? Выберите ситуацию.":"What happened? Choose a situation.")+'</p></section><a class="sos-entry" href="#/sos"><span>'+uiIcon("sos")+'</span><div><strong>'+(ru?"Экстренная помощь":"Emergency help")+'</strong><small>'+(ru?"Быстрые действия и вызов службы":"Immediate steps and emergency call")+'</small></div><span aria-hidden="true">›</span></a>'+search()+'<section id="home-results" '+(!state.q.trim()?"hidden":"")+'>'+(state.q.trim()?homeSearchResults():"")+'</section><section id="home-browse" '+(state.q.trim()?"hidden":"")+'>'+sectionTitle("quickSos","#/sos",t("allEmergencies"))+emergencyGrid(SOS_ORDER)+'<h2 class="plain-heading home-tools-heading">'+(ru?"Подготовиться заранее":"Prepare in advance")+'</h2><div class="home-links"><a href="#/catalog">'+uiIcon("catalog")+'<strong>'+esc(t("catalog"))+'</strong><small>'+PAGES.length+' '+esc(t("count"))+'</small></a><a href="#/kits">'+uiIcon("kits")+'<strong>'+esc(t("kits"))+'</strong><small>'+(ru?"3 набора":"3 kits")+'</small></a><a href="#/kits/medicines">'+uiIcon("kits")+'<strong>'+(ru?"Лекарства":"Medicines")+'</strong><small>'+MEDICINES.length+' '+(ru?"записей":"entries")+'</small></a><a href="#/favorites"><span class="home-link-star" aria-hidden="true">☆</span><strong>'+esc(t("favorites"))+'</strong><small>'+state.saved.length+' '+esc(t("count"))+'</small></a></div><a class="home-study-link" href="#/more/study"><strong>'+(ru?"Изучить и запомнить":"Learn and remember")+'</strong><span>'+(ru?"Тренировка памяти вне экстренной ситуации":"Recall practice outside emergencies")+'</span></a>'+(state.recent.length?'<details class="panel secondary"><summary>'+esc(t("recent"))+'</summary>'+recentStrip(state.recent)+'</details>':"")+'</section>'+warn();
@@ -475,6 +475,26 @@ function phrasePriorities(normalized){
  for(const {ids,phrase} of specific)ids.forEach((id,i)=>result.set(id,Math.max(result.get(id)||0,10000+phrase.split(" ").length*1000-i*300)));
  return result;
 }
+/* PULS_TITLE_TYPO_BEGIN */
+function titleOneTypo(a,b){
+ if(typeof a!=="string"||typeof b!=="string"||a===b||a.length<5||b.length<5||a.length>32||b.length>32||Math.abs(a.length-b.length)>1)return false;
+ const script=/^[a-z]+$/.test(a)?/^[a-z]+$/:/^[а-я]+$/.test(a)?/^[а-я]+$/:null;
+ if(!script||!script.test(b))return false;
+ let i=0;
+ while(i<Math.min(a.length,b.length)&&a[i]===b[i])i++;
+ if(a.length===b.length){
+  if(a.slice(i+1)===b.slice(i+1))return true;
+  return i+1<a.length&&a[i]===b[i+1]&&a[i+1]===b[i]&&a.slice(i+2)===b.slice(i+2);
+ }
+ const longer=a.length>b.length?a:b,shorter=a.length>b.length?b:a;
+ return longer.slice(i+1)===shorter.slice(i);
+}
+function titleTypoScore(q,words){
+ if(typeof q!=="string"||q.length<5||q.length>32||q.includes(" ")||!Array.isArray(words))return 0;
+ if(words.includes(q))return 0;
+ return words.some(w=>titleOneTypo(q,w))?45:0;
+}
+/* PULS_TITLE_TYPO_END */
 const topicTitleIndex=new WeakMap();
 function searchTopicRows(q,category="all",criticalOnly=false){
  const normalized=norm(q);if(!normalized||!normalized.split(" ").some(w=>w.length>1))return [];
@@ -484,18 +504,20 @@ function computeTopicRows(q,category="all",criticalOnly=false){
  const normalized=norm(q);
  if(!normalized||!normalized.split(" ").some(w=>w.length>1))return [];
  const priority=phrasePriorities(normalized),terms=normalized.split(" ").filter(w=>w.length>1);
- return PAGES.filter(p=>(!criticalOnly||p.level==="critical")&&(category==="all"||p.category===category)&&(priority.has(p.id)||match(p,normalized))).map((p,i)=>{
- let entry=topicTitleIndex.get(p);if(!entry){entry={title:norm(p.ru+" "+p.en),aliases:norm(p.aliases),ru:norm(p.ru),en:norm(p.en)};topicTitleIndex.set(p,entry)}
+ return PAGES.filter(p=>(!criticalOnly||p.level==="critical")&&(category==="all"||p.category===category)).map((p,i)=>{
+ let entry=topicTitleIndex.get(p);if(!entry){const title=norm(p.ru+" "+p.en);entry={title,words:[...new Set(title.split(" "))],aliases:norm(p.aliases),ru:norm(p.ru),en:norm(p.en)};topicTitleIndex.set(p,entry)}
  const {title,aliases}=entry,exactTitle=normalized===entry.ru||normalized===entry.en;
- const score=(priority.get(p.id)||0)+(exactTitle?180:(" "+title+" ").includes(" "+normalized+" ")?100:(" "+aliases+" ").includes(" "+normalized+" ")?65:0)+terms.reduce((n,w)=>n+(title.includes(w)?12:aliases.includes(w)?6:0),0);
+ const typo=titleTypoScore(normalized,entry.words);
+ if(!priority.has(p.id)&&!typo&&!match(p,normalized))return null;
+ const score=(priority.get(p.id)||0)+(exactTitle?180:(" "+title+" ").includes(" "+normalized+" ")?100:(" "+aliases+" ").includes(" "+normalized+" ")?65:typo)+terms.reduce((n,w)=>n+(title.includes(w)?12:aliases.includes(w)?6:0),0);
  return {p,i,score};
- }).sort((a,b)=>b.score-a.score||a.i-b.i).map(x=>x.p);
+ }).filter(Boolean).sort((a,b)=>b.score-a.score||a.i-b.i).map(x=>x.p);
 }
 function sosMatches(q){return searchTopicRows(q,"all",true)}
 function sosSearchResults(q){
  const ru=state.lang==="ru",matches=searchTopicRows(q),rows=matches.filter(p=>p.level==="critical"),other=matches.filter(p=>p.level!=="critical").slice(0,4);
  const actions='<div class="sos-search-actions"><button class="mini" data-action="clear-sos-search">'+(ru?"Все экстренные ситуации":"All emergency situations")+'</button><a class="mini" href="#/catalog/all" data-sos-catalog="true">'+(ru?"Искать во всех инструкциях":"Search all guides")+'</a></div>';
- return '<p role="status" class="minor">'+(ru?"Варианты инструкций, не диагноз":"Matching guides, not a diagnosis")+'</p>'+
+ return '<p role="status" class="minor">'+(ru?"Варианты инструкций, не диагноз. Возможны приблизительные совпадения.":"Matching guides, not a diagnosis. May include approximate matches.")+'</p>'+
  (rows.length?'<div class="emergency-grid">'+rows.map(emergencyTile).join("")+'</div>':'')+
  (other.length?'<h2 class="plain-heading">'+(ru?"Другие инструкции":"Other guides")+'</h2><div class="tiles sos-other">'+other.map(card).join("")+'</div>':'')+
  (!rows.length&&!other.length?'<p class="empty">'+(ru?"Нет совпадений.":"No matches.")+'</p>':"")+actions;
