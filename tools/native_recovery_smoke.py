@@ -1,5 +1,6 @@
 """Strict offline Android smoke: retry UI transport, never waive assertions."""
 from pathlib import Path
+import os
 import re
 import subprocess
 import time
@@ -7,7 +8,7 @@ import xml.etree.ElementTree as ET
 
 PACKAGE = "com.puls.firstaid.rebuild.ui83"
 ACTIVITY = PACKAGE + "/com.puls.firstaid.rebuild.MainActivity"
-APK = "app/build/outputs/apk/debug/app-debug.apk"
+APK = os.environ.get("PULS_QA_APK", "app/build/outputs/apk/debug/app-debug.apk")
 REMOTE_XML = "/sdcard/puls-qa-window.xml"
 
 
