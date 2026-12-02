@@ -1,12 +1,14 @@
 name: PULS native recovery diagnostic
 on:
   pull_request:
-    branches: [qa/puls-human-factors-20261130, qa/puls-native-recovery-20261202, qa/puls-native-search-regression-20261202]
+    branches: [qa/puls-human-factors-20261130, qa/puls-native-recovery-20261202, qa/puls-native-search-regression-20261202, qa/puls-ci-repair-20261202]
     paths:
       - 'app/src/main/java/**'
       - 'app/build.gradle'
       - 'app/src/main/AndroidManifest.xml'
       - 'tools/*Test.java'
+      - 'tools/video_candidate.py'
+      - 'tools/test_video*.py'
       - 'tools/native_recovery_smoke.py'
       - 'tools/test_native_recovery_smoke.py'
       - 'tools/test_fallback_search_corpus.py'
@@ -42,11 +44,13 @@ jobs:
       - name: Run native search, routing and media JVM regression tests
         run: |
           TMP="$(mktemp -d)"
-          javac -d "$TMP" app/src/main/java/com/puls/firstaid/rebuild/FallbackGuideIndex.java tools/FallbackGuideIndexTest.java
+          javac -d "$TMP" app/src/main/java/com/puls/firstaid/rebuild/FallbackGuideIndex.java tools/FallbackGuideIndexTest.java tools/FallbackRankingParityTest.java
           java -cp "$TMP" com.puls.firstaid.rebuild.FallbackGuideIndexTest
-          javac -d "$TMP" app/src/main/java/com/puls/firstaid/rebuild/AppRoute.java tools/AppRouteTest.java app/src/main/java/com/puls/firstaid/rebuild/MediaByteRange.java tools/MediaByteRangeTest.java
+          java -cp "$TMP" com.puls.firstaid.rebuild.FallbackRankingParityTest
+          javac -d "$TMP" app/src/main/java/com/puls/firstaid/rebuild/AppRoute.java tools/AppRouteTest.java app/src/main/java/com/puls/firstaid/rebuild/MediaByteRange.java tools/MediaByteRangeTest.java tools/MediaRangeStressTest.java
           java -cp "$TMP" com.puls.firstaid.rebuild.AppRouteTest
           java -cp "$TMP" com.puls.firstaid.rebuild.MediaByteRangeTest
+          java -cp "$TMP" com.puls.firstaid.rebuild.MediaRangeStressTest
           javac -d "$TMP" app/src/main/java/com/puls/firstaid/rebuild/EmergencySettings.java tools/EmergencySettingsTest.java
           java -cp "$TMP" com.puls.firstaid.rebuild.EmergencySettingsTest
           javac -d "$TMP" app/src/main/java/com/puls/firstaid/rebuild/GuideSpeechPolicy.java tools/GuideSpeechPolicyTest.java
@@ -78,6 +82,7 @@ jobs:
           command -v ffmpeg
           command -v ffprobe
           python3 -m unittest discover -s tools -p 'test_video_candidate.py' -v
+          python3 -m unittest discover -s tools -p 'test_video_quality_gate.py' -v
       - name: Test offline rhythm training policy
         run: node --test tools/rhythm_practice.test.cjs tools/family_plan.test.cjs tools/water_plan.test.cjs tools/evac_checklist.test.cjs tools/title_typo.test.cjs tools/search_corpus.test.cjs tools/child_navigation.test.cjs tools/body_browser.test.cjs
       - name: Test every canonical native search phrase and target
