@@ -146,6 +146,53 @@ def scroll(nodes):
         str(x), str(y1+(y2-y1)//5), "450")
 
 
+def visible_search(nodes):
+    return next((n for n in nodes if n.get("class") == "android.widget.EditText"
+                 and n.get("enabled") == "true"), None)
+
+
+def seek_control(nodes, label, name, attempts=5):
+    for i in range(attempts):
+        match = button(nodes, (label,))
+        if match is not None:
+            return match
+        if i + 1 < attempts:
+            scroll(nodes)
+            nodes = dump(f"{name}-{i}", lambda n: button(n, DIAL) is not None)
+    raise AssertionError(f"Control not reachable: {label}")
+
+
+def verify_interactive_search(nodes):
+    # Exercise real EditText input and visible result navigation, not just JVM data.
+    search = visible_search(nodes)
+    if search is None:
+        scroll(nodes)
+        nodes = dump("native-search-field")
+        search = visible_search(nodes)
+    assert search is not None, "Missing accessible native search input"
+    tap(search)
+    adb("shell", "input", "text", "baby%snot%sbreathing")
+    adb("shell", "input", "keyevent", "66")
+    nodes = dump("native-query", lambda n: button(n, DIAL) is not None)
+    target = seek_control(nodes, "SOS · Ребёнок или младенец не дышит нормально", "native-search-result")
+    tap(target)
+    wait_log("NATIVE_GUIDE_READY:child-cpr:4", "native-child-guide.txt")
+    dump("native-child-guide", guide_controls)
+    adb("shell", "input", "keyevent", "4")
+    nodes = dump("native-search-return", lambda n: button(n, DIAL) is not None)
+    clear = seek_control(nodes, "Очистить поиск", "native-clear-query")
+    tap(clear)
+    nodes = dump("native-search-cleared", lambda n: visible_search(n) is not None)
+    search = visible_search(nodes)
+    tap(search)
+    adb("shell", "input", "text", "zznotfound123")
+    adb("shell", "input", "keyevent", "66")
+    nodes = dump("native-no-matches", lambda n: any(
+        x.get("text") == "Нет совпадений" for x in n))
+    assert not any(x.get("text", "").startswith("SOS · ") for x in nodes)
+    print("PASS: real offline query, child guide navigation, back, clear, no false matches")
+
+
 def main():
     adb("shell", "svc", "wifi", "disable")
     adb("shell", "svc", "data", "disable")
@@ -160,7 +207,8 @@ def main():
     wait_log(f"NATIVE_DATABASE_READY:{count}", "native-manual-recovery.txt")
     phrase_count=int(Path("native-phrase-count.txt").read_text())
     wait_log(f"NATIVE_PHRASES_READY:{phrase_count}", "native-phrases.txt")
-    dump("native-manual-recovery", lambda n: button(n, DIAL) is not None)
+    nodes = dump("native-manual-recovery", lambda n: button(n, DIAL) is not None)
+    verify_interactive_search(nodes)
     start("puls_qa_native_fallback")
     wait_log(f"NATIVE_DATABASE_READY:{count}", "native-database.txt")
     wait_log("NATIVE_GUIDE_READY:cpr:5", "native-log.txt")
