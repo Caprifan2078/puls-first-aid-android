@@ -91,7 +91,9 @@ jobs:
       - name: Configure emulator software media decoding
         run: |
           mkdir -p "$HOME/.android"
-          printf '\x25s\n' 'HardwareDecoder = off' 'Vulkan = off' >> "$HOME/.android/advancedFeatures.ini"
+          printf '%s\n' 'HardwareDecoder = off' 'Vulkan = off' >> "$HOME/.android/advancedFeatures.ini"
+          grep -Fx 'HardwareDecoder = off' "$HOME/.android/advancedFeatures.ini"
+          grep -Fx 'Vulkan = off' "$HOME/.android/advancedFeatures.ini"
       - uses: reactivecircus/android-emulator-runner@v2
         env:
           ANDROID_I_WANT_MY_TCG: 'yes'
