@@ -147,19 +147,24 @@ def audit(main, review, out, workers=4, quarantine=None):
         save_sheet(sheet, out, (len(items)-1)//24+1)
     exact = [[records[i]["category"]+"/"+records[i]["file"] for i in indices] for indices in hashes.values() if len(indices)>1]
     near = []
+    low_information_pairs = []
     for j, (i, h) in enumerate(photo_hashes):
         for k, other in photo_hashes[j+1:]:
             if records[i].get("sha256") != records[k].get("sha256") and (h^other).bit_count() <= 4:
-                near.append([records[i]["category"]+"/"+records[i]["file"], records[k]["category"]+"/"+records[k]["file"]])
+                pair = [records[i]["category"]+"/"+records[i]["file"], records[k]["category"]+"/"+records[k]["file"]]
+                if any("low_contrast_or_flat" in records[idx]["flags"] for idx in (i, k)):
+                    low_information_pairs.append(pair)
+                else:
+                    near.append(pair)
     summary = {"files": len(records), "photos": sum(r["file"].endswith(".jpg") for r in records),
                "videos": sum(r["file"].endswith(".mp4") for r in records), "decode_errors": sum(r["error"] is not None for r in records),
                "low_resolution": sum("low_original_resolution" in r["flags"] for r in records),
                "low_contrast": sum("low_contrast_or_flat" in r["flags"] for r in records),
-               "exact_duplicate_groups": len(exact), "near_duplicate_pairs": len(near),
+               "exact_duplicate_groups": len(exact), "near_duplicate_pairs": len(near), "low_information_hash_pairs": len(low_information_pairs),
                "too_short_videos": sum("too_short_for_video" in r["flags"] for r in records),
                "visible_too_short_videos": sum("too_short_for_video" in r["flags"] and not r["fully_quarantined"] for r in records)}
     report = {"schema": 1, "notice": "Technical triage only. Sampled video frames are not full playback or clinical review. Low resolution/contrast and perceptual hashes require human inspection.",
-              "summary": summary, "records": records, "exact_duplicates": exact, "near_duplicate_candidates": near}
+              "summary": summary, "records": records, "exact_duplicates": exact, "near_duplicate_candidates": near, "low_information_hash_pairs": low_information_pairs}
     (out / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2)+"\n", encoding="utf-8")
     print(json.dumps(summary))
     return report
