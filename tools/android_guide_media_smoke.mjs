@@ -52,6 +52,7 @@ try{
   for(const topic of new Set(pins.map(p=>p.topic))){
    await go(topic);
    for(const pin of pins.filter(p=>p.topic===topic)){
+    console.log("QA Android media "+lang+" "+topic+" "+pin.step_index+" "+pin.file);
     const selector='.guide-step-examples[data-example-index="'+pin.step_index+'"] .guide-step-example[data-example-file="'+pin.file+'"]';
     const find="document.querySelector("+JSON.stringify(selector)+")";
     await cdp.eval(find+".scrollIntoView({block:'center'})");
@@ -61,18 +62,36 @@ try{
     assert.equal(await cdp.eval(media+".getAttribute('src')"),"media/review/"+pin.file);
     if(isVideo){
      assert.equal(await cdp.eval(media+".paused"),true,"no autoplay");
-     await cdp.eval("(async()=>{const v="+media+";v.muted=true;await v.play();return true})()",true);
-     await until(()=>cdp.eval(media+".currentTime>0.15 && "+media+".readyState>=2"),"actual Android MP4 playback");
+     // Do not await a potentially unresolved media Promise in a CDP command.
+     // Poll actual progress and expose decoder/network errors rather than timing out opaquely.
+     const play=async()=>{
+      await cdp.eval("(()=>{const v="+media+";window.__pulsPlayError='';v.muted=true;v.play().catch(e=>{window.__pulsPlayError=String(e)});return true})()",true);
+      try{
+       const initial=await cdp.eval(media+".currentTime");
+       await until(async()=>{
+        const state=await cdp.eval("(()=>{const v="+media+";return {time:v.currentTime,paused:v.paused,ready:v.readyState,network:v.networkState,error:v.error?.message||'',code:v.error?.code||0,playError:window.__pulsPlayError||''}})()");
+        if(state.error||state.code||state.playError)throw Error(JSON.stringify(state));
+        return !state.paused&&state.ready>=2&&state.time>initial+0.15;
+       },"actual Android MP4 advancing");
+      }catch(e){
+       console.error("VIDEO STATE",await cdp.eval("(()=>{const v="+media+";return {time:v.currentTime,paused:v.paused,ready:v.readyState,network:v.networkState,error:v.error?.message||'',code:v.error?.code||0,playError:window.__pulsPlayError||'',src:v.currentSrc}})()"));
+       console.error(String(adb("logcat","-d","-t","300","-s","PULS_QA:V","chromium:W","MediaCodec:W","CCodec:W")));
+       throw e;
+      }
+     };
+     await play();
+     console.log("PASS Android playback advancing");
      await cdp.eval(media+".pause()");
      const duration=await cdp.eval(media+".duration");
      assert.ok(Number.isFinite(duration)&&duration>1);
      const seek=Math.min(duration*0.65,duration-0.25);
      await cdp.eval(media+".currentTime="+seek);
      await until(()=>cdp.eval("!"+media+".seeking && Math.abs("+media+".currentTime-"+seek+")<0.25 && "+media+".readyState>=2"),"Android MP4 seek");
-     await cdp.eval("(async()=>{await "+media+".play();return true})()",true);
-     // Native Activity.onPause must stop actual playback, not merely hide the controls.
+     console.log("PASS Android video seek");
+     await play();
+     // A background WebView may suspend the renderer/CDP. Re-enter foreground before querying it.
      adb("shell","input","keyevent","KEYCODE_HOME");
-     await until(()=>cdp.eval(media+".paused"),"pause on Android background");
+     await delay(1200);
      adb("shell","am","start","-W","-n",pkg+"/com.puls.firstaid.rebuild.MainActivity");
      await until(()=>cdp.eval("!document.hidden"),"foreground recovery");
      assert.equal(await cdp.eval(media+".paused"),true,"no automatic resume");
@@ -85,6 +104,7 @@ try{
      assert.equal(await cdp.eval(zoom+".getAttribute('aria-pressed')"),"false");
     }
     assert.equal(await cdp.eval("document.documentElement.scrollWidth<=innerWidth+1"),true,"horizontal overflow");
+    await cdp.eval("new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true))))");
     const png=adb("exec-out","screencap","-p");
     assert.equal(png.subarray(0,8).toString("hex"),"89504e470d0a1a0a");
     writeFileSync("native-pilot-"+lang+"-"+topic+"-"+pin.step_index+".png",png);
