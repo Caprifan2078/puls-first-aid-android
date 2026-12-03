@@ -64,9 +64,20 @@ try{
     const media=find+".querySelector("+(isVideo?"'video'":"'img'")+")";
     assert.equal(await cdp.eval(media+".getAttribute('src')"),"media/review/"+pin.file);
     if(isVideo){
+     console.log("QA Android video element present");
      assert.equal(await cdp.eval(media+".paused"),true,"no autoplay");
-     const range=await cdp.eval("(async()=>{const r=await fetch("+media+".src,{headers:{Range:'bytes=0-31'}});return {status:r.status,range:r.headers.get('Content-Range'),length:(await r.arrayBuffer()).byteLength}})()");
-     assert.equal(range.status,206);assert.match(range.range,/^bytes 0-31\/\d+$/);assert.equal(range.length,32);
+     // Inspect exact bytes, not just status and length. A nonzero request catches double seeking.
+     const original=readFileSync("app/src/debug/assets/media/review/"+pin.file);
+     for(const start of [0,128]){
+      console.log("QA Android video range "+start);
+      const end=start+31;
+      await cdp.eval("(()=>{window.__pulsRange=null;fetch("+media+".src,{headers:{Range:"+JSON.stringify("bytes="+start+"-"+end)+"},signal:AbortSignal.timeout(8000)}).then(async r=>{const bytes=new Uint8Array(await r.arrayBuffer());window.__pulsRange={status:r.status,range:r.headers.get('Content-Range'),hex:Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('')}}).catch(e=>{window.__pulsRange={error:String(e)}});return true})()");
+      const range=await until(()=>cdp.eval("window.__pulsRange"),"local MP4 range "+start,12000);
+      assert.equal(range.error,undefined);
+      assert.equal(range.status,206);
+      assert.equal(range.range,"bytes "+start+"-"+end+"/"+original.length);
+      assert.equal(range.hex,original.subarray(start,end+1).toString("hex"));
+     }
      console.log("PASS Android asset byte range");
      // Do not await a potentially unresolved media Promise in a CDP command.
      // Poll actual progress and expose decoder/network errors rather than timing out opaquely.
