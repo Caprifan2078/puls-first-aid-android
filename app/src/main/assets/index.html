@@ -768,9 +768,15 @@ let reviewMedia=null,reviewLoading=false,reviewFailed=false,reviewOffset=0;
 let guideOriginalRows=null;
 let reviewPreviewFiles=new Set(),reviewPreviewDimensions=new Map();
 function sanitizeReviewRows(rows){
- const seen=new Set(),out=[];
+ const seen=new Set(),out=[],identity=new Map(),conflicts=new Set();
+ // Conflicting records must never be resolved by archive ordering.
  for(const r of Array.isArray(rows)?rows:[]){
-  if(!r||typeof r.file!=="string"||!/^[a-f0-9]{40}\.(jpg|mp4)$/.test(r.file)||r.clinical_approval!==false||r.rights_review!=="pending"||r.visual_review!=="pending"||typeof r.author!=="string"||typeof r.license!=="string"||typeof r.source!=="string"||!r.source.startsWith("https://commons.wikimedia.org/wiki/File:")||seen.has(r.file))continue;
+  if(!r||typeof r.file!=="string"||!/^[a-f0-9]{40}\.(jpg|mp4)$/.test(r.file))continue;
+  const key=JSON.stringify([r.sha256,r.source,r.author,r.license,r.license_url,r.clinical_approval,r.rights_review,r.visual_review]);
+  if(identity.has(r.file)&&identity.get(r.file)!==key)conflicts.add(r.file);else identity.set(r.file,key);
+ }
+ for(const r of Array.isArray(rows)?rows:[]){
+  if(!r||typeof r.file!=="string"||!/^[a-f0-9]{40}\.(jpg|mp4)$/.test(r.file)||r.clinical_approval!==false||r.rights_review!=="pending"||r.visual_review!=="pending"||typeof r.author!=="string"||typeof r.license!=="string"||typeof r.source!=="string"||!r.source.startsWith("https://commons.wikimedia.org/wiki/File:")||seen.has(r.file)||conflicts.has(r.file))continue;
   const labels=[],ids=new Set();
   for(const l of Array.isArray(r.labels)?r.labels:[]){
    if(!l||typeof l.id!=="string"||!["guide","medicine","kit","equipment"].includes(l.group)||ids.has(l.id))continue;
