@@ -1,0 +1,104 @@
+name: PULS illustrated guide pilot (QA)
+on:
+  pull_request:
+    branches: [qa/puls-gallery-stable-render-20261203]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  pilot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46193308983
+          name: PULS-guide-review-3
+          path: pilot-input/aed
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 45886700273
+          name: PULS-mass-review-0
+          path: pilot-input/training
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46193308983
+          name: PULS-guide-review-7
+          path: pilot-input/recovery
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46193308983
+          name: PULS-guide-review-5
+          path: pilot-input/choking
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46195915101
+          name: PULS-guide-gap-0
+          path: pilot-input/stroke
+      - name: Assemble exact small educational media pack
+        run: python3 tools/package_guide_example_pilot.py
+      - run: node --test tools/ui_media.test.cjs
+      - name: Test actual inline media in Chromium
+        run: |
+          npm install --no-save --ignore-scripts playwright@1.56.1
+          npx playwright install chromium
+          node tools/browser_guide_example_pilot.mjs
+          node tools/browser_recovery_guide_inline.mjs
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - run: sdkmanager 'platforms;android-36' 'build-tools;35.0.0'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+      - run: python3 tools/gradle_ci.py :app:assembleDebug --delay 25 --timeout 360
+      - name: Verify the actual packaged media and canonical guides
+        run: |
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          python3 tools/package_guide_example_pilot.py --apk "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
+      - run: |
+          if [ -e /dev/kvm ]; then sudo chmod a+rw /dev/kvm; fi
+      - uses: reactivecircus/android-emulator-runner@v2
+        env:
+          ANDROID_I_WANT_MY_TCG: 'yes'
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          emulator-options: -no-snapshot -no-window -no-audio -gpu swiftshader
+          disable-animations: true
+          script: python3 tools/native_recovery_smoke.py
+      - run: |
+          cd app/build/outputs/apk/debug
+          sha256sum app-debug.apk > apk.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PULS-Illustrated-Pilot-APK-Tested
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            app/build/outputs/apk/debug/apk.sha256
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: PULS-Illustrated-Pilot-Evidence
+          path: |
+            puls-pilot-*.png
+            puls-recovery-guide-inline.png
+            native-*.*
+          if-no-files-found: warn
