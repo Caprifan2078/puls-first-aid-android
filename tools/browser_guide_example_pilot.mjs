@@ -60,7 +60,17 @@ try{
    if(pin.file.endsWith(".mp4")){
     await media.evaluate(async el=>{el.muted=true;await el.play()});
     await page.waitForFunction(()=>[...document.querySelectorAll(".guide-step-example video")].some(v=>v.currentTime>0.15));
-    await media.evaluate(el=>el.pause());
+    await media.evaluate(el=>{el.pause();window.__discardedGuideVideo=el});
+    const beforeLang=await page.locator("html").getAttribute("lang");
+    await page.locator("#langbtn").click();
+    await page.waitForFunction(lang=>document.documentElement.lang!==lang,beforeLang);
+    assert.equal(await page.evaluate(()=>!window.__discardedGuideVideo.isConnected&&window.__discardedGuideVideo.paused&&!window.__discardedGuideVideo.hasAttribute("src")),true,"discarded video must release source");
+    assert.equal(await fig.locator("video").count(),0);
+    await fig.locator("[data-guide-video]").click();
+    await fig.locator("video").evaluate(async v=>{v.muted=true;await v.play()});
+    await page.waitForFunction(()=>document.querySelector(".guide-step-example video")?.currentTime>0.15);
+    await fig.locator("video").evaluate(v=>v.pause());
+    console.log("PASS actual video teardown and playback after language change");
    }else{
     await page.waitForFunction(file=>[...document.images].some(im=>im.src.endsWith(file)&&im.naturalWidth>0),pin.file);
     assert.deepEqual(await media.evaluate(im=>[im.naturalWidth,im.naturalHeight]),[pin.width,pin.height]);
