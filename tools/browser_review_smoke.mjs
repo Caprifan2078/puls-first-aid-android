@@ -162,19 +162,20 @@ try{
  // A slow optional preview manifest must not hide an already available exact archive.
  for(const lang of ["ru","en"]){
   const pattern="**/media/review-previews/manifest.json";
-  let releasePreview,previewRequested=false;
+  let releasePreview,markPreviewStarted;
   const gate=new Promise(resolve=>{releasePreview=resolve});
-  const slowPreview=async route=>{previewRequested=true;await gate;await route.continue()};
+  const started=new Promise(resolve=>{markPreviewStarted=resolve});
+  const slowPreview=async route=>{markPreviewStarted();await gate;await route.continue()};
   await page.route(pattern,slowPreview);
   try{
    await page.goto(url+"/index.html?qa=early-archive-"+lang+"#/topic/"+ordinary.id);
    if(await page.locator("html").getAttribute("lang")!==lang)await page.locator("#langbtn").click();
    await page.locator("#guide-archive-link a").waitFor({timeout:5000});
-   assert.equal(previewRequested,true);
+   await started;
    assert.equal(await page.evaluate(()=>reviewMedia===null&&Array.isArray(guideOriginalRows)),true);
    assert.equal(await page.locator("#guide-archive-link a").getAttribute("href"),"#/review/guide/"+ordinary.id);
    await page.locator("#guide-archive-link a").click();
-   await page.waitForURL("**/#/review/guide/"+ordinary.id);
+   await page.waitForFunction(id=>location.hash==="#/review/guide/"+id,ordinary.id);
    releasePreview();
    await page.waitForFunction(()=>!reviewLoading&&Array.isArray(reviewMedia));
    await page.locator("#review-results").waitFor();
