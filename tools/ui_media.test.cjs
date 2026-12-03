@@ -624,3 +624,17 @@ test('preview selection rejects unbound hashes, duplicates and altered provenanc
  assert.equal(result(rows,items).length,5000);
  assert.equal(rows.length,5000);
 });
+
+
+test('gallery Unicode canonical equivalence preserves matching rows and render keys on 5000 records',()=>{
+ const ctx=createSliceContext({state:{lang:"ru"},reviewOffset:0});
+ ctx.reviewMedia=Array.from({length:5000},(_,i)=>({file:i+".jpg",title:i%2?"Сильный ожёг":"Йод".normalize("NFD"),author:i%3?"Café":"QA",labels:[{ru:"Тест",en:"Test"}]}));
+ vm.runInContext(js.slice(js.indexOf("function reviewRows("),js.indexOf("function reviewCards(")),ctx);
+ vm.runInContext(js.slice(js.indexOf("function reviewRenderKey("),js.indexOf("function updateReviewGallery(")),ctx);
+ for(const [q,count] of [["ожёг",2500],["йод",2500],["café",3333],["тест",5000],["Café TEST",3333]]){
+  ctx.q=q;ctx.q2=q.normalize("NFD");
+  const a=vm.runInContext('reviewRows(q).map(x=>x.file).join(",")',ctx),b=vm.runInContext('reviewRows(q2).map(x=>x.file).join(",")',ctx);
+  assert.equal(a,b);assert.equal(a.split(",").length,count);
+  assert.equal(vm.runInContext('reviewRenderKey({q})===reviewRenderKey({q:q2})',ctx),true);
+ }
+});

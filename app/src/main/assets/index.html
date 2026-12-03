@@ -831,9 +831,9 @@ function studyReviewLink(p){
  return '<a class="study-review-link" href="#/review/guide/'+esc(p.id)+'"><strong>'+(ru?"Фото и видео по теме — на проверке":"Topic photos and videos — pending review")+'</strong><span>'+photos+(ru?" фото · ":" photos · ")+videos+(ru?" видео":" videos")+'</span><small>'+(ru?"Не проверены врачом. Не для оказания помощи.":"Not clinically reviewed. Not for first aid.")+'</small></a>';
 }
 function reviewRows(q="",kind="",group="",target=""){
- const terms=q.trim().toLowerCase().replaceAll("ё","е").split(/\s+/).filter(Boolean);
+ const terms=q.trim().normalize("NFC").toLowerCase().replaceAll("ё","е").split(/\s+/).filter(Boolean);
  const cache=reviewRows.cache||(reviewRows.cache=new WeakMap());
- return (reviewMedia||[]).filter(r=>{if(kind&&!r.file.endsWith(kind==="video"?".mp4":".jpg"))return false;if(group&&!(r.labels||[]).some(x=>x.group===group))return false;if(target&&!(r.labels||[]).some(x=>x.id===target))return false;if(target==="guide:unconscious"&&r.file==="82689bebfa6a3c2fa9d6c7efbf78a5c542d60cb2.mp4")return false;if(!terms.length)return true;let text=cache.get(r);if(text===undefined){text=[r.title,r.author,...(r.labels||[]).flatMap(x=>[x.ru,x.en])].join(" ").toLowerCase().replaceAll("ё","е");cache.set(r,text)}return terms.every(term=>text.includes(term))})
+ return (reviewMedia||[]).filter(r=>{if(kind&&!r.file.endsWith(kind==="video"?".mp4":".jpg"))return false;if(group&&!(r.labels||[]).some(x=>x.group===group))return false;if(target&&!(r.labels||[]).some(x=>x.id===target))return false;if(target==="guide:unconscious"&&r.file==="82689bebfa6a3c2fa9d6c7efbf78a5c542d60cb2.mp4")return false;if(!terms.length)return true;let text=cache.get(r);if(text===undefined){text=[r.title,r.author,...(r.labels||[]).flatMap(x=>[x.ru,x.en])].join(" ").normalize("NFC").toLowerCase().replaceAll("ё","е");cache.set(r,text)}return terms.every(term=>text.includes(term))})
 }
 function reviewCards(rows){
  const ru=state.lang==="ru";
@@ -861,7 +861,7 @@ function reviewResultCount(rows){const ru=state.lang==="ru",photos=rows.filter(r
 function reviewFilterSnapshot(){const q=$("#review-q");return q?{q:q.value,kind:$("#review-kind").value,group:$("#review-group").value,topic:$("#review-topic")?.value||"",offset:reviewOffset}:null}
 function restoreReviewFilters(snapshot){if(!snapshot||!$("#review-q"))return;$("#review-q").value=snapshot.q;$("#review-kind").value=snapshot.kind;$("#review-group").value=snapshot.group;$("#review-topic").value=snapshot.topic;reviewOffset=snapshot.offset;updateReviewGallery(false)}
 function reviewPageOffset(count,offset){return Math.min(Math.max(0,Math.floor((count-1)/12)*12),Math.max(0,Math.floor((Number.isFinite(offset)?offset:0)/12)*12))}
-function reviewRenderKey(filter){return JSON.stringify([filter.q.trim().toLowerCase().replaceAll("ё","е").split(/\s+/).join(" "),filter.kind,filter.group,filter.topic,reviewOffset,state.lang])}
+function reviewRenderKey(filter){return JSON.stringify([filter.q.trim().normalize("NFC").toLowerCase().replaceAll("ё","е").split(/\s+/).join(" "),filter.kind,filter.group,filter.topic,reviewOffset,state.lang])}
 function updateReviewGallery(reset=true){
  const list=$("#review-results");if(!list)return;
  if(reset)reviewOffset=0;
