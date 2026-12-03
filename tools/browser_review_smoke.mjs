@@ -106,6 +106,17 @@ try{
  await page.locator("#review-topic").selectOption("");
  await page.locator("#review-group").selectOption("");
  await page.locator("#review-kind").selectOption("video");
+ assert.equal(await page.locator(".review-card video").count(),0,"gallery must not allocate decoders before request");
+ const openers=page.locator("button[data-review-video]");
+ assert.ok(await openers.count()>=2,"real full archive contains multiple videos");
+ await openers.first().click();
+ await page.locator(".review-card video").evaluate(v=>{window.__galleryFirstPlayer=v});
+ await openers.nth(1).click();
+ assert.equal(await page.locator(".review-card video").count(),1);
+ assert.equal(await page.evaluate(()=>!window.__galleryFirstPlayer.isConnected&&!window.__galleryFirstPlayer.hasAttribute("src")&&window.__galleryFirstPlayer.paused),true);
+ assert.equal(await openers.first().isVisible(),true);
+ await openers.first().click();
+ assert.equal(await page.locator(".review-card video").count(),1);
  const video=page.locator(".review-card video").first();
  await video.scrollIntoViewIfNeeded();
  assert.equal(await video.evaluate(v=>v.paused),true);
