@@ -153,10 +153,43 @@ def require_button(nodes, labels):
     return node
 
 
+def launcher_anr_close(xml):
+    """Recognize only the observed emulator launcher ANR, never an app ANR."""
+    root = ET.fromstring(xml)
+    if root.tag != "hierarchy":
+        return None
+    nodes = list(root.iter("node"))
+    if any(n.get("package") != "android" for n in nodes):
+        return None
+    titles = [n for n in nodes if n.get("resource-id") == "android:id/alertTitle"]
+    if len(titles) != 1 or titles[0].get("text") != "Pixel Launcher isn't responding":
+        return None
+    buttons = [n for n in nodes if n.get("resource-id") == "android:id/aerr_close"
+               and n.get("text") == "Close app" and n.get("clickable") == "true"
+               and n.get("enabled") == "true" and bounds(n)]
+    return buttons[0] if len(buttons) == 1 else None
+
+
+_launcher_anr_handled = False
+
+
+def check_launcher_anr_guard():
+    """Fail closed on app ANRs, unrelated dialogs, duplicate or disabled buttons."""
+    fixture = """<hierarchy><node package="android" resource-id="android:id/alertTitle" text="Pixel Launcher isn't responding"/><node package="android" resource-id="android:id/aerr_close" text="Close app" clickable="true" enabled="true" bounds="[70,1170][1010,1296]"/></hierarchy>"""
+    assert launcher_anr_close(fixture) is not None
+    for other in (fixture.replace("Pixel Launcher", "PULS"),
+                  fixture.replace("Pixel Launcher", "System UI"),
+                  fixture.replace('enabled="true"', 'enabled="false"'),
+                  fixture.replace('package="android"', 'package="com.puls.firstaid.rebuild.ui83"'),
+                  fixture.replace("</hierarchy>", fixture[fixture.index('<node package="android" resource-id="android:id/aerr_close"'):fixture.index("</hierarchy>")] + "</hierarchy>")):
+        assert launcher_anr_close(other) is None
+
+
 def dump(name, predicate=lambda nodes: bool(nodes), timeout=30):
     """Retry null roots, missing files and unrelated foreground windows.
     Never accept stale XML: remove the remote file before each attempt.
     """
+    global _launcher_anr_handled
     deadline = time.monotonic() + timeout
     last = "no attempt"
     attempt = 0
@@ -173,6 +206,14 @@ def dump(name, predicate=lambda nodes: bool(nodes), timeout=30):
                 if predicate(nodes):
                     screenshot(name)
                     return nodes
+                obstruction = launcher_anr_close(raw.stdout)
+                if obstruction is not None and not _launcher_anr_handled:
+                    evidence("native-launcher-anr-obstruction")
+                    Path("native-launcher-anr-obstruction.xml").write_bytes(raw.stdout)
+                    _launcher_anr_handled = True
+                    print("INFRA: closing unresponsive emulator Pixel Launcher once; app assertions still required", flush=True)
+                    tap(obstruction)
+                    continue
                 last += " (expected app nodes not yet present)"
         except (RuntimeError, ValueError, ET.ParseError, subprocess.TimeoutExpired) as exc:
             last = str(exc)
@@ -334,6 +375,7 @@ def verify_language_recovery():
 
 
 def main():
+    check_launcher_anr_guard()
     disable_network()
     adb("install", "-r", APK, timeout=120)
     count = int(Path("native-guide-count.txt").read_text())
