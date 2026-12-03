@@ -81,7 +81,7 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
       - name: Generate complete guide review inventory
         run: |
-          python3 tools/review_guide_media.py dossier --review app/src/debug/assets/media/review --html app/src/main/assets/index.html --out full-guide-dossier.json
+          python3 tools/review_guide_media.py dossier --review app/src/debug/assets/media/review --html app/src/main/assets/index.html --out full-guide-dossier.json --require-quarantine-match
           python3 tools/exact_media_coverage.py --apk app/build/outputs/apk/debug/app-debug.apk --out full-exact-coverage.json --review-queue full-review-queue.tsv
       - uses: actions/upload-artifact@v4
         with:
