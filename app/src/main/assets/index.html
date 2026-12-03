@@ -890,7 +890,7 @@ function reviewCards(rows){
  const path="media/review/"+r.file;
  const dim=typeof reviewPreviewDimensions!=="undefined"&&reviewPreviewFiles.has(r.file)?reviewPreviewDimensions.get(r.file):null;
  const dimensions=dim&&Number.isInteger(dim.width)&&Number.isInteger(dim.height)&&dim.width>0&&dim.height>0&&dim.width<=640&&dim.height<=640?' width="'+dim.width+'" height="'+dim.height+'"':"";
- const media=r.file.endsWith(".mp4")?'<video controls playsinline preload="none" style="width:100%;max-height:280px" src="'+path+'" aria-label="'+esc(r.title)+'"></video>':'<img loading="lazy" decoding="async"'+dimensions+' style="width:100%;height:auto;max-height:280px;object-fit:contain" src="'+(reviewPreviewFiles.has(r.file)?"media/review-previews/"+r.file:path)+'" data-review-photo="'+esc(r.file)+'" alt="'+esc(r.title)+'"><button type="button" class="mini" data-review-original="'+esc(r.file)+'" aria-pressed="false">'+(ru?"Открыть оригинал":"Open original")+'</button>';
+ const media=r.file.endsWith(".mp4")?'<button type="button" class="mini review-video-open" data-review-video="'+esc(r.file)+'" data-video-title="'+esc(r.title)+'" style="min-height:48px;width:100%">'+(ru?"Открыть видео":"Open video")+'</button>':'<img loading="lazy" decoding="async"'+dimensions+' style="width:100%;height:auto;max-height:280px;object-fit:contain" src="'+(reviewPreviewFiles.has(r.file)?"media/review-previews/"+r.file:path)+'" data-review-photo="'+esc(r.file)+'" alt="'+esc(r.title)+'"><button type="button" class="mini" data-review-original="'+esc(r.file)+'" aria-pressed="false">'+(ru?"Открыть оригинал":"Open original")+'</button>';
  const labels=(r.labels||[]).map(x=>ru?x.ru:x.en).join(" · ");
  const context=(r.labels||[]).filter(x=>x&&typeof x.id==="string").map(x=>{
  const id=x.id.startsWith("guide:")?x.id.slice(6):"";
@@ -902,7 +902,7 @@ function reviewCards(rows){
  const kind=r.file.endsWith(".mp4")?(ru?"Видео":"Video"):(ru?"Изображение":"Image");
  const description='<div class="media-context"><p class="minor"><b>'+kind+' · '+(ru?"Кандидат на проверку":"Review candidate")+'</b></p><p class="minor">'+(ru?"Привязка к теме предварительная. Материал может не соответствовать инструкции или препарату.":"Topic association is provisional. The media may not match the guide or medicine.")+'</p>'+(context?'<details><summary>'+(ru?"Темы и текстовые инструкции":"Topics and written guides")+'</summary><ul>'+context+'</ul></details>':"")+'</div>';
 
- return '<article class="panel secondary review-card"><strong>'+esc(r.title)+'</strong><p class="minor">'+esc(labels)+'</p>'+media+description+'<p class="minor">'+esc(r.author)+' · '+esc(r.license)+'</p><p class="minor">'+(ru?"Изменения: ":"Changes: ")+esc(r.modifications)+'</p><details><summary>'+(ru?"Источник и права":"Source and rights")+'</summary><p>'+esc(r.credit_line)+' '+esc(r.copyright_notice)+' '+esc(r.restrictions_notice)+'</p><p>'+esc(r.license_url)+'</p><a class="link" href="'+esc(r.source)+'">'+(ru?"Оригинал (интернет)":"Original (online)")+'</a></details></article>'
+ return '<article class="panel secondary review-card" data-review-file="'+esc(r.file)+'"><strong>'+esc(r.title)+'</strong><p class="minor">'+esc(labels)+'</p>'+description+media+'<p class="minor">'+esc(r.author)+' · '+esc(r.license)+'</p><p class="minor">'+(ru?"Изменения: ":"Changes: ")+esc(r.modifications)+'</p><details><summary>'+(ru?"Источник и права":"Source and rights")+'</summary><p>'+esc(r.credit_line)+' '+esc(r.copyright_notice)+' '+esc(r.restrictions_notice)+'</p><p>'+esc(r.license_url)+'</p><a class="link" href="'+esc(r.source)+'">'+(ru?"Оригинал (интернет)":"Original (online)")+'</a></details></article>'
  }).join("")
 }
 function reviewResultCount(rows){const ru=state.lang==="ru",photos=rows.filter(r=>r.file.endsWith(".jpg")).length,videos=rows.filter(r=>r.file.endsWith(".mp4")).length;return (ru?"Найдено: ":"Found: ")+rows.length+" · "+photos+(ru?" фото · ":" photos · ")+videos+(ru?" видео":" videos")+(rows.length?" · "+(reviewOffset+1)+"–"+Math.min(reviewOffset+12,rows.length):"")}
@@ -1387,6 +1387,29 @@ document.addEventListener("click",ev=>{
  button.replaceWith(video);video.setAttribute("src","media/review/"+file);
  video.focus({preventScroll:true});
 });
+
+function activateReviewVideo(button){
+ if(!button||button.disabled||button.hidden)return false;
+ const host=button.closest(".review-card"),root=host?.closest("#review-results"),file=button.dataset.reviewVideo;
+ if(!root||host.dataset.reviewFile!==file||!/^[a-f0-9]{40}\.mp4$/.test(file||"")||host.querySelector("video"))return false;
+ for(const old of root.querySelectorAll(".review-card video")){
+  const oldHost=old.closest(".review-card");
+  if(!oldHost)continue;
+  releaseAidVideos(oldHost);
+  old.remove();
+  oldHost.querySelector(".media-recovery")?.remove();
+  const opener=oldHost.querySelector("button[data-review-video]");
+  if(opener){opener.hidden=false;opener.disabled=false}
+ }
+ const v=document.createElement("video");v.controls=true;v.playsInline=true;v.preload="none";
+ v.style.width="100%";v.style.maxHeight="280px";
+ v.setAttribute("aria-label",button.dataset.videoTitle||"");
+ button.hidden=true;button.after(v);
+ v.setAttribute("src","media/review/"+file);
+ v.focus({preventScroll:true});
+ return true;
+}
+document.addEventListener("click",ev=>{const b=ev.target.closest?.("button[data-review-video]");if(b)activateReviewVideo(b)});
 function setGuidePhotoState(media,phase){
  if(!media.matches?.(".guide-step-example img"))return;
  const figure=media.closest(".guide-step-example");if(!figure)return;
