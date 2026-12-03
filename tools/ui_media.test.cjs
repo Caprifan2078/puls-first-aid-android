@@ -802,7 +802,7 @@ test('guide video requires explicit activation, exact local file and no autoplay
  const attrs={};
  const dom={addEventListener:(type,fn)=>{if(type==="click")handler=fn},createElement:tag=>{assert.equal(tag,"video");created++;return {setAttribute:(k,v)=>attrs[k]=v,focus(){}}}};
  const start=js.lastIndexOf('document.addEventListener("click",ev=>{',js.indexOf('const button=ev.target.closest("[data-guide-video]")'));
- const stop=js.indexOf("function setGuidePhotoState(",start);
+ const stop=js.indexOf("function activateReviewVideo(",start);
  vm.runInContext(js.slice(start,stop),createSliceContext({document:dom}));
  figure.dataset.exampleFile="b".repeat(40)+".mp4";
  handler({target:{closest:()=>button}});assert.equal(created,0);
