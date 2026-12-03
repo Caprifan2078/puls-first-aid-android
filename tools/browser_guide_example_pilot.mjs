@@ -1,0 +1,55 @@
+import {chromium} from "playwright";
+import assert from "node:assert/strict";
+import {createServer} from "node:http";
+import {readFile} from "node:fs/promises";
+import {createHash} from "node:crypto";
+const main="app/src/main/assets/",debug="app/src/debug/assets/";
+const html=await readFile(main+"index.html","utf8");
+const pins=JSON.parse(html.match(/const GUIDE_STEP_EXAMPLES=(\[[^\n]*\]);/)[1]);
+for(const pin of pins){
+ const data=await readFile(debug+"media/review/"+pin.file);
+ assert.equal(createHash("sha256").update(data).digest("hex"),pin.sha256);
+}
+const server=createServer(async(req,res)=>{
+ try{
+ const p=decodeURIComponent(new URL(req.url,"http://127.0.0.1").pathname).slice(1);
+ if(!/^[a-zA-Z0-9./_-]+$/.test(p)||p.includes(".."))throw Error("path");
+ let data;try{data=await readFile(debug+p)}catch{data=await readFile(main+p)}
+ const type=p.endsWith(".json")?"application/json":p.endsWith(".jpg")?"image/jpeg":p.endsWith(".mp4")?"video/mp4":p.endsWith(".html")?"text/html; charset=utf-8":"application/octet-stream";
+ const range=req.headers.range?.match(/^bytes=(\d+)-(\d*)$/);
+ if(range){const start=Number(range[1]),end=Math.min(range[2]?Number(range[2]):data.length-1,data.length-1);
+ if(start>=data.length||end<start){res.writeHead(416,{"Content-Range":"bytes */"+data.length});res.end();return}
+ res.writeHead(206,{"Content-Type":type,"Accept-Ranges":"bytes","Content-Range":"bytes "+start+"-"+end+"/"+data.length,"Content-Length":end-start+1});res.end(data.subarray(start,end+1));return}
+ res.writeHead(200,{"Content-Type":type,"Content-Length":data.length,"Accept-Ranges":"bytes"});res.end(data);
+ }catch{res.writeHead(404);res.end()}
+});
+await new Promise(r=>server.listen(0,"127.0.0.1",r));
+let browser;
+try{
+ browser=await chromium.launch({headless:true,args:["--no-sandbox"]});
+ const page=await browser.newPage({viewport:{width:360,height:780},isMobile:true,hasTouch:true});
+ const base="http://127.0.0.1:"+server.address().port,errors=[],external=[];
+ page.on("pageerror",e=>errors.push(e.message));
+ await page.route("**/*",r=>{if(r.request().url().startsWith(base+"/"))return r.continue();external.push(r.request().url());return r.abort()});
+ for(const topic of new Set(pins.map(p=>p.topic))){
+  await page.goto(base+"/index.html#/topic/"+topic);
+  const expected=pins.filter(p=>p.topic===topic);
+  await page.waitForFunction(n=>document.querySelectorAll(".guide-step-example").length===n,expected.length);
+  for(const pin of expected){
+   const fig=page.locator('.guide-step-examples[data-example-index="'+pin.step_index+'"] .guide-step-example[data-example-file="'+pin.file+'"]');
+   await fig.scrollIntoViewIfNeeded();
+   assert.equal(await fig.evaluate(e=>!!e.closest("details:not([open])")),false);
+   const media=fig.locator(pin.file.endsWith(".mp4")?"video":"img");
+   assert.equal(await media.getAttribute("src"),"media/review/"+pin.file);
+   if(pin.file.endsWith(".mp4")){
+    await media.evaluate(async el=>{el.muted=true;await el.play()});
+    await page.waitForFunction(()=>[...document.querySelectorAll(".guide-step-example video")].some(v=>v.currentTime>0.15));
+    await media.evaluate(el=>el.pause());
+   }else await page.waitForFunction(file=>[...document.images].some(im=>im.src.endsWith(file)&&im.naturalWidth>0),pin.file);
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+   await page.screenshot({path:"puls-pilot-"+topic+"-"+pin.step_index+".png",animations:"disabled"});
+  }
+ }
+ assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
+ console.log("PASS real archived images decoded and video played inside all six bound steps with no external requests");
+}finally{await browser?.close();await new Promise(r=>server.close(r))}
