@@ -811,3 +811,21 @@ test('guide video requires explicit activation, exact local file and no autoplay
  assert.equal(attrs.src,"media/review/"+ctx.file);assert.equal(attrs["aria-label"],"Training clip");
  handler({target:{closest:()=>button}});assert.equal(created,1);
 });
+
+
+test('quarantined medical topic associations cannot surface through the visible gallery',()=>{
+ const a=js.indexOf("function sanitizeReviewRows("),b=js.indexOf("function selectReviewPreviews(",a);
+ const ctx=createSliceContext({});
+ vm.runInContext(js.slice(a,b),ctx);
+ const file="8ac40dd283778c4b34ac8ab2068a5a176e4909dc.jpg";
+ const base={file,clinical_approval:false,rights_review:"pending",visual_review:"pending",author:"QA",license:"CC0",source:"https://commons.wikimedia.org/wiki/File:QA.jpg"};
+ const wrong={group:"guide",id:"guide:acute-confusion"},other={group:"guide",id:"guide:other"};
+ ctx.rows=[{...base,labels:[wrong]}];
+ assert.equal(vm.runInContext("sanitizeReviewRows(rows).length",ctx),0);
+ ctx.rows=[{...base,labels:[wrong,other]}];
+ assert.deepEqual(JSON.parse(vm.runInContext("JSON.stringify(sanitizeReviewRows(rows)[0].labels.map(x=>x.id))",ctx)),["guide:other"]);
+ assert.equal(ctx.rows[0].labels.length,2);
+ const map=JSON.parse(js.split("const REVIEW_QUARANTINE=")[1].split(";")[0]);
+ assert.equal(Object.keys(map).length,64);
+ assert.equal(Object.values(map).flat().length,121);
+});
