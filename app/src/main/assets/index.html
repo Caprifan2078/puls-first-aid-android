@@ -837,8 +837,9 @@ function reviewRouteTarget(hash){
 }
 function isReviewRoute(hash){return hash==="#/review"||!!reviewRouteTarget(hash)}
 function renderGuideArchiveLink(p){
- if(typeof reviewMedia==="undefined"||!p)return "";
- return studyReviewLink(p);
+ if(typeof reviewMedia==="undefined"||!p||!Array.isArray(reviewMedia))return "";
+ const link=studyReviewLink(p);
+ return link||'<p class="minor">' + (state.lang==="ru"?"В локальном архиве пока нет учебных материалов по этой теме.":"No training materials for this topic in the local archive yet.") + '</p>';
 }
 function studyReviewLink(p){
  if(!reviewMedia||!p)return "";
@@ -1136,16 +1137,17 @@ function renderRecoveryStudyMedia(p,includePhoto=true){
 function renderTopicMedia(p){const ru=state.lang==="ru",media=renderAidMedia(p),study=renderRecoveryStudyMedia(p,false);if(media||study)return media+study;if(topicAidRows(p).length||aidManifestState==="loading")return "";return '<p class="minor media-availability">'+(aidManifestState==="missing"?(ru?"Локальный медиапакет инструкций недоступен.":"Local guide media pack unavailable."):(ru?"Проверенные фото и видео для этой инструкции пока не добавлены.":"Reviewed photos and videos are not yet available for this guide."))+'</p>'}
 function syncMediaJump(){const b=$("#media-jump");if(b)b.hidden=!document.querySelector("#app .aid-figure")}
 function renderGuideExampleStatus(p){
- const pins=guideStepExamplePins(p);if(!pins.length)return "";
+ const pins=guideStepExamplePins(p);
  const ru=state.lang==="ru";
  if(reviewFailed)return '<p class="minor" role="status">'+(ru?"Учебные материалы не загрузились. Текст инструкции доступен.":"Training materials could not load. The guide text remains available.")+'</p><button type="button" class="mini" id="guide-example-retry">'+(ru?"Повторить загрузку материалов":"Retry loading materials")+'</button>';
  const rows=guideExampleRows();
  if(!Array.isArray(rows))return '<p class="minor" role="status">'+(ru?"Загрузка учебных материалов…":"Loading training materials…")+'</p>';
+ if(!pins.length)return "";
  const missing=pins.filter(pin=>!hasGuideExample(pin,rows)).length;
  return missing?'<p class="minor" role="status">'+(ru?"Часть или все учебные материалы отсутствуют в этой сборке.":"Some or all training materials are absent from this build.")+'</p>':"";
 }
 function refreshActiveGuideExamples(){if(!location.hash.startsWith("#/topic/"))return;const p=PAGES.find(x=>x.id===safeTopicId(location.hash.split("/")[2]));if(p)refreshGuideStepExamples(p)}
-function refreshGuideArchiveLink(p){const slot=$("#guide-archive-link");if(slot)slot.innerHTML=renderGuideArchiveLink(p)}
+function refreshGuideArchiveLink(p){const slot=$("#guide-archive-link");if(slot){const html=renderGuideArchiveLink(p);if(slot.innerHTML!==html)slot.innerHTML=html}}
 function refreshGuideStepExamples(p){
  refreshGuideArchiveLink(p);
  document.querySelectorAll(".guide-step-examples[data-example-index]").forEach(el=>{if(!el.querySelector(".aid-figure"))el.innerHTML=renderGuideStepExamples(p,Number(el.dataset.exampleIndex))});
@@ -1446,7 +1448,7 @@ document.addEventListener("change",e=>{if(e.target.matches?.("[data-supply-expir
 document.addEventListener("click",e=>{const button=e.target.closest("[data-supply-backup]");if(!button)return;const area=$("#supply-backup-text"),msg=$("#supply-message"),ru=state.lang==="ru";if(!area||!msg)return;if(button.dataset.supplyBackup==="export"){area.value=supplyBackup(personalSupplies);area.focus();area.select();msg.textContent=ru?"Копия подготовлена. Сохрани текст в безопасном месте.":"Backup prepared. Save the text somewhere safe.";return}try{const rows=parseSupplyBackup(area.value);if(!window.confirm(ru?"Заменить весь личный запас ("+rows.length+" записей)?":"Replace all personal supplies ("+rows.length+" entries)?"))return;if(!saveSupplies(rows))throw Error("save");refreshSupplySection(ru?"Запас восстановлен.":"Supplies restored.")}catch(_){msg.textContent=ru?"Некорректная копия или ошибка сохранения. Запас не заменён.":"Invalid backup or save failed. Supplies were not replaced."}});
 
 document.addEventListener("click",e=>{if(!e.target.closest("#review-retry")||!isReviewRoute(location.hash)||!reviewFailed)return;loadReviewMedia(true);route(true)});
-document.addEventListener("click",e=>{if(!e.target.closest("#guide-example-retry")||!location.hash.startsWith("#/topic/")||!reviewFailed)return;const p=PAGES.find(x=>x.id===safeTopicId(location.hash.split("/")[2]));if(!p||!guideStepExamplePins(p).length)return;loadReviewMedia(true);refreshGuideStepExamples(p)});
+document.addEventListener("click",e=>{if(!e.target.closest("#guide-example-retry")||!location.hash.startsWith("#/topic/")||!reviewFailed)return;const p=PAGES.find(x=>x.id===safeTopicId(location.hash.split("/")[2]));if(!p)return;loadReviewMedia(true);refreshGuideStepExamples(p)});
 document.addEventListener("click",e=>{const button=e.target.closest("[data-review-original]");if(!button)return;const file=button.dataset.reviewOriginal;if(!/^[a-f0-9]{40}\.jpg$/.test(file)||!reviewMedia?.some(r=>r.file===file))return;const img=button.closest(".review-card")?.querySelector("img[data-review-photo]");if(!img)return;const open=button.getAttribute("aria-pressed")!=="true";img.src=(open||!reviewPreviewFiles.has(file)?"media/review/":"media/review-previews/")+file;img.style.maxHeight=open?"none":"280px";if(open){img.removeAttribute("width");img.removeAttribute("height")}else{const d=reviewPreviewDimensions.get(file);if(d&&Number.isInteger(d.width)&&Number.isInteger(d.height)&&d.width>0&&d.height>0&&d.width<=640&&d.height<=640){img.setAttribute("width",String(d.width));img.setAttribute("height",String(d.height))}}button.setAttribute("aria-pressed",String(open));button.textContent=state.lang==="ru"?(open?"Свернуть фото":"Открыть оригинал"):(open?"Collapse photo":"Open original")});
 document.addEventListener("click",e=>{const b=e.target.closest("[data-reading-scale]");if(!b)return;const scale=Number(b.dataset.readingScale);if(!READING_SCALES.includes(scale))return;state.readingScale=scale;store.set("readingScale",scale);applyReadingStyle();document.querySelectorAll("[data-reading-scale]").forEach(x=>x.setAttribute("aria-pressed",String(Number(x.dataset.readingScale)===scale)));document.querySelectorAll("[data-reading-value]").forEach(x=>x.textContent=scale+"%")});
 document.addEventListener("change",e=>{if(!e.target.matches?.("[data-reading-spacing]"))return;state.readingSpacing=e.target.checked;store.set("readingSpacing",state.readingSpacing);applyReadingStyle()});
