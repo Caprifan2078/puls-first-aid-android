@@ -9,7 +9,8 @@ const rawRows=JSON.parse(await readFile(debug+"/media/review/manifest.json","utf
 const quarantineSource=await readFile(main+"/index.html","utf8");
 const quarantine=JSON.parse(quarantineSource.split("const REVIEW_QUARANTINE=")[1].split(";")[0]);
 const blocked=(r,l)=>l.group==="guide"&&Object.hasOwn(quarantine,l.id.slice(6))&&quarantine[l.id.slice(6)].includes(r.file.slice(0,16));
-const rows=rawRows.map(r=>({...r,labels:(r.labels||[]).filter(l=>!blocked(r,l))})).filter((r,i)=>r.labels.length||!(rawRows[i].labels||[]).some(l=>blocked(rawRows[i],l)));
+const hiddenFiles=new Set(JSON.parse(quarantineSource.split("const REVIEW_HIDDEN_FILES=")[1].split(";")[0]));
+const rows=rawRows.map(r=>({...r,labels:(r.labels||[]).filter(l=>!blocked(r,l))})).filter((r,i)=>!hiddenFiles.has(r.file)&&(r.labels.length||!(rawRows[i].labels||[]).some(l=>blocked(rawRows[i],l))));
 assert.ok(rows.some(r=>r.file.endsWith(".jpg")));
 assert.ok(rows.some(r=>r.file.endsWith(".mp4")));
 const server=createServer(async(req,res)=>{
