@@ -7,6 +7,7 @@ import hashlib
 import io
 import json
 import math
+import re
 from pathlib import Path
 import subprocess
 from PIL import Image, ImageDraw, ImageOps, ImageStat
@@ -67,8 +68,13 @@ def inspect_file(item):
             result.update(width=w, height=h, duration_seconds=round(duration, 3), codec=stream.get("codec_name"))
             if min(w, h) < 360:
                 result["flags"].append("low_original_resolution")
+            # Single-frame / extremely short MP4s are not useful instructional clips.
+            # Decode their first frame without seeking past it; preserve integrity checks.
+            too_short = duration < 1.0
+            if too_short:
+                result["flags"].append("too_short_for_video")
             frames = []
-            for fraction in (0.1, 0.5, 0.9):
+            for fraction in ((0.0,) if too_short else (0.1, 0.5, 0.9)):
                 raw = command(["ffmpeg", "-v", "error", "-nostdin", "-threads", "1", "-ss", str(duration*fraction), "-i", str(path), "-frames:v", "1", "-vf", "scale=240:150:force_original_aspect_ratio=decrease", "-f", "image2pipe", "-vcodec", "png", "-threads", "1", "pipe:1"])
                 with Image.open(io.BytesIO(raw)) as frame:
                     frame.load()
@@ -76,7 +82,7 @@ def inspect_file(item):
             thumb = Image.new("RGB", (240, 150), "#222222")
             for i, frame in enumerate(frames):
                 thumb.paste(frame, (80*i+(80-frame.width)//2, (150-frame.height)//2))
-            result["sampled_frames"] = 3
+            result["sampled_frames"] = len(frames)
     except (OSError, ValueError, KeyError, StopIteration, subprocess.SubprocessError) as exc:
         result["error"] = str(exc)[:300]
         result["flags"].append("decode_or_integrity_error")
@@ -102,7 +108,19 @@ def save_sheet(sheet, out, number):
     sheet.save(out / f"sheet-{number:03d}.jpg", quality=88)
 
 
-def audit(main, review, out, workers=4):
+def hidden_quarantined(row, quarantine):
+    # Only an exact, fully quarantined guide-only record may be excluded from
+    # the visible-video duration gate. No checksum or decoding failure is waived.
+    labels = row.get("labels", [])
+    return (row.get("category") == "review" and bool(labels)
+            and all(isinstance(l, dict) and l.get("group") == "guide"
+                    and isinstance(l.get("id"), str) and l["id"].startswith("guide:")
+                    and row["file"][:16] in quarantine.get(l["id"][6:], [])
+                    for l in labels))
+
+
+def audit(main, review, out, workers=4, quarantine=None):
+    quarantine = quarantine or {}
     out.mkdir(parents=True, exist_ok=True)
     items = list(inventory(main, review))
     records, hashes, photo_hashes = [], collections.defaultdict(list), []
@@ -119,6 +137,7 @@ def audit(main, review, out, workers=4):
             if thumb is not None:
                 sheet.paste(thumb, (x+(260-thumb.width)//2, y+20+(150-thumb.height)//2))
             draw.text((x+4, y+172), f'{row.get("width",0)}x{row.get("height",0)} {"REVIEW" if row["flags"] else ""}', fill="red" if row["flags"] else "black")
+            row["fully_quarantined"] = hidden_quarantined(row, quarantine)
             records.append(row)
             if row.get("sha256"):
                 hashes[row["sha256"]].append(i)
@@ -136,7 +155,9 @@ def audit(main, review, out, workers=4):
                "videos": sum(r["file"].endswith(".mp4") for r in records), "decode_errors": sum(r["error"] is not None for r in records),
                "low_resolution": sum("low_original_resolution" in r["flags"] for r in records),
                "low_contrast": sum("low_contrast_or_flat" in r["flags"] for r in records),
-               "exact_duplicate_groups": len(exact), "near_duplicate_pairs": len(near)}
+               "exact_duplicate_groups": len(exact), "near_duplicate_pairs": len(near),
+               "too_short_videos": sum("too_short_for_video" in r["flags"] for r in records),
+               "visible_too_short_videos": sum("too_short_for_video" in r["flags"] and not r["fully_quarantined"] for r in records)}
     report = {"schema": 1, "notice": "Technical triage only. Sampled video frames are not full playback or clinical review. Low resolution/contrast and perceptual hashes require human inspection.",
               "summary": summary, "records": records, "exact_duplicates": exact, "near_duplicate_candidates": near}
     (out / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2)+"\n", encoding="utf-8")
@@ -149,8 +170,12 @@ if __name__ == "__main__":
     p.add_argument("--main", type=Path, required=True)
     p.add_argument("--review", type=Path, required=True)
     p.add_argument("--out", type=Path, required=True)
+    p.add_argument("--html", type=Path, required=True, help="App HTML with exact quarantine map")
     p.add_argument("--workers", type=int, default=4, choices=range(1,9))
     args = p.parse_args()
-    result = audit(args.main, args.review, args.out, args.workers)
-    if not result["summary"]["files"] or result["summary"]["decode_errors"]:
+    html = args.html.read_text(encoding="utf-8")
+    m = re.search(r"const REVIEW_QUARANTINE\s*=\s*", html)
+    quarantine = json.JSONDecoder().raw_decode(html[m.end():])[0] if m else {}
+    result = audit(args.main, args.review, args.out, args.workers, quarantine)
+    if not result["summary"]["files"] or result["summary"]["decode_errors"] or result["summary"]["visible_too_short_videos"]:
         raise SystemExit("No media or technical failures; inspect quality report before distribution")
