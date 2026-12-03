@@ -715,19 +715,20 @@ test('guide media failure is retryable and refresh preserves decoded or zoomed p
 
 test('guide archive is accessible before optional previews finish and stays exact',()=>{
  const a=js.indexOf("let reviewMedia=null"),b=js.indexOf("function notifyEmergencyAwake(",a);
- const ctx=createSliceContext({state:{lang:"ru"},esc:String});
+ const ctx=createSliceContext({state:{lang:"ru"},esc:String,title:String});
  vm.runInContext(js.slice(a,b),ctx);
  ctx.rows=Array.from({length:5000},(_,i)=>({file:i.toString(16).padStart(40,"0")+(i%3?".jpg":".mp4"),title:"Аптека",author:"QA",labels:[{id:i%2?"guide:cpr":"guide:child-cpr",group:"guide"},{id:"medicine:x",group:"medicine"}]}));
  ctx.rows.push({file:"82689bebfa6a3c2fa9d6c7efbf78a5c542d60cb2.mp4",labels:[{id:"guide:unconscious",group:"guide"}]});
  const run=expr=>vm.runInContext(expr,ctx);
  assert.equal(run('renderGuideArchiveLink({id:"cpr"})'),"");
- run("guideOriginalRows=rows");
+ run("guideOriginalRows=rows;reviewLoading=true");
  for(const lang of ["ru","en"]){
   run('state.lang='+JSON.stringify(lang)+';reviewMedia=null');
   const early=run('renderGuideArchiveLink({id:"cpr"})');
   assert.match(early,/#\/review\/guide\/cpr/);
   assert.match(early,/1667 (фото|photos) · 833 (видео|videos)/);
-  assert.equal(run('reviewRows("аптека","photo","medicine").length'),0);
+  assert.equal(run('reviewRows("аптека","photo","medicine").length'),3333);
+  assert.match(run('renderReview()'),/id="review-results"/);
   assert.equal(run('renderGuideArchiveLink({id:"unconscious"})'),run('renderGuideArchiveLink({id:"unknown"})'));
   run("reviewMedia=rows");
   assert.equal(run('renderGuideArchiveLink({id:"cpr"})'),early);

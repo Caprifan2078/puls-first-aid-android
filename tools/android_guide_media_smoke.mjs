@@ -22,11 +22,11 @@ class CDP{
   ws.addEventListener("close",()=>{for(const p of this.pending.values()){clearTimeout(p.timer);p.reject(Error("WebView debugger closed"))}this.pending.clear()});
  }
  static async connect(url){const ws=new WebSocket(url);await new Promise((resolve,reject)=>{const timer=setTimeout(()=>{ws.close();reject(Error("CDP connect timeout"))},10000);ws.addEventListener("open",()=>{clearTimeout(timer);resolve()},{once:true});ws.addEventListener("error",()=>{clearTimeout(timer);reject(Error("CDP connection error"))},{once:true})});return new CDP(ws)}
- call(method,params={}){return new Promise((resolve,reject)=>{const id=++this.seq;const timer=setTimeout(()=>{this.pending.delete(id);reject(Error("CDP timeout: "+method))},15000);this.pending.set(id,{resolve,reject,timer});this.ws.send(JSON.stringify({id,method,params}))})}
+ call(method,params={}){return new Promise((resolve,reject)=>{const id=++this.seq;const timer=setTimeout(()=>{this.pending.delete(id);reject(Error("CDP timeout: "+method+"; stage="+stage))},15000);this.pending.set(id,{resolve,reject,timer});this.ws.send(JSON.stringify({id,method,params}))})}
  async eval(expression,userGesture=false){const r=await this.call("Runtime.evaluate",{expression,returnByValue:true,awaitPromise:true,userGesture});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value}
  close(){this.ws.close()}
 }
-let port,cdp;
+let port,cdp,stage="connect";
 try{
  // Native recovery smoke has already installed and launched this exact APK.
  const pid=String(adb("shell","pidof",pkg)).trim();
@@ -53,15 +53,19 @@ try{
   await until(()=>cdp.eval("document.documentElement.lang==="+JSON.stringify(lang)),"language "+lang);
   const selected=pins.filter(p=>p.file.endsWith(".mp4")===(phase==="videos"));
   for(const topic of new Set(selected.map(p=>p.topic))){
+   stage="navigate "+lang+" "+topic;
    await go(topic);
    for(const pin of selected.filter(p=>p.topic===topic)){
     console.log("QA Android media "+lang+" "+topic+" "+pin.step_index+" "+pin.file);
     const selector='.guide-step-examples[data-example-index="'+pin.step_index+'"] .guide-step-example[data-example-file="'+pin.file+'"]';
     const find="document.querySelector("+JSON.stringify(selector)+")";
+    stage="scroll "+lang+" "+topic+" "+pin.file;
     await cdp.eval(find+".scrollIntoView({block:'center'})");
+    stage="visibility "+lang+" "+topic+" "+pin.file;
     assert.equal(await cdp.eval("!!"+find+".closest('details:not([open])')"),false);
     const isVideo=pin.file.endsWith(".mp4");
     const media=find+".querySelector("+(isVideo?"'video'":"'img'")+")";
+    stage="source "+lang+" "+topic+" "+pin.file;
     assert.equal(await cdp.eval(media+".getAttribute('src')"),"media/review/"+pin.file);
     if(isVideo){
      console.log("QA Android video element present");
@@ -69,6 +73,7 @@ try{
      // Inspect exact bytes, not just status and length. A nonzero request catches double seeking.
      const original=readFileSync("app/src/debug/assets/media/review/"+pin.file);
      for(const start of [0,128]){
+      stage="range "+lang+" "+topic+" "+start;
       console.log("QA Android video range "+start);
       const end=start+31;
       await cdp.eval("(()=>{window.__pulsRange=null;fetch("+media+".src,{headers:{Range:"+JSON.stringify("bytes="+start+"-"+end)+"},signal:AbortSignal.timeout(8000)}).then(async r=>{const bytes=new Uint8Array(await r.arrayBuffer());window.__pulsRange={status:r.status,range:r.headers.get('Content-Range'),hex:Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('')}}).catch(e=>{window.__pulsRange={error:String(e)}});return true})()");
@@ -96,12 +101,14 @@ try{
        throw e;
       }
      };
+     stage="play "+lang+" "+topic;
      await play();
      console.log("PASS Android playback advancing");
      await cdp.eval(media+".pause()");
      const duration=await cdp.eval(media+".duration");
      assert.ok(Number.isFinite(duration)&&duration>1);
      const seek=Math.min(duration*0.65,duration-0.25);
+     stage="seek "+lang+" "+topic;
      await cdp.eval(media+".currentTime="+seek);
      await until(()=>cdp.eval("!"+media+".seeking && Math.abs("+media+".currentTime-"+seek+")<0.25 && "+media+".readyState>=2"),"Android MP4 seek");
      console.log("PASS Android video seek");
@@ -133,7 +140,9 @@ try{
  }
  }
 }catch(error){
- console.error("Primary Android media failure:",error);
+ console.error("Primary Android media failure at "+stage+":",error);
+ try{writeFileSync("native-pilot-failed-stage.txt",stage+"\n"+String(error)+"\n")}catch(diagnostic){console.error("Stage output failed:",diagnostic.message)}
+ try{writeFileSync("native-pilot-failure-logcat.txt",adb("logcat","-d","-t","500","-s","PULS_QA:V","chromium:W","MediaCodec:W","CCodec:W","AndroidRuntime:E"))}catch(diagnostic){console.error("Logcat unavailable:",diagnostic.message)}
  try{writeFileSync("native-pilot-adb-state.txt",adb("devices","-l"))}catch(diagnostic){console.error("ADB state unavailable:",diagnostic.message)}
  throw error;
 }finally{

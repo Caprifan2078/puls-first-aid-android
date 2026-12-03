@@ -176,8 +176,14 @@ try{
    assert.equal(await page.locator("#guide-archive-link a").getAttribute("href"),"#/review/guide/"+ordinary.id);
    await page.locator("#guide-archive-link a").click();
    await page.waitForFunction(id=>location.hash==="#/review/guide/"+id,ordinary.id);
+   // Original cards, search and pagination must work while previews are still held.
+   await page.locator("#review-results .review-card").first().waitFor({timeout:4000});
+   assert.equal(await page.evaluate(()=>reviewMedia===null&&Array.isArray(guideOriginalRows)),true);
+   assert.deepEqual(await page.evaluate(id=>reviewRows("","","guide","guide:"+id).map(r=>r.file).sort(),ordinary.id),expected.get(ordinary.id).map(r=>r.file).sort());
+   await page.evaluate(()=>{window.__earlyCard=document.querySelector("#review-results .review-card");window.__earlyQuery=document.querySelector("#review-q")});
    releasePreview();
    await page.waitForFunction(()=>!reviewLoading&&Array.isArray(reviewMedia));
+   assert.equal(await page.evaluate(()=>window.__earlyCard===document.querySelector("#review-results .review-card")&&window.__earlyQuery===document.querySelector("#review-q")),true,"optional previews must not replace active cards or query");
    await page.locator("#review-results").waitFor();
    assert.deepEqual(await page.evaluate(id=>reviewRows("","","guide","guide:"+id).map(r=>r.file).sort(),ordinary.id),expected.get(ordinary.id).map(r=>r.file).sort());
    console.log("PASS exact guide archive opens while optional previews are pending: "+lang);
