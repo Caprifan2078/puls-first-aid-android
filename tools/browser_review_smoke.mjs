@@ -117,6 +117,48 @@ try{
  await page.locator('[data-elapsed-action="reset"]').click();
  assert.equal(await page.locator("#guide-elapsed").textContent(),"00:00");
  await page.screenshot({path:"puls-guide-tools.png"});
+
+ // Test every guide, not merely the pilot topics. Compare the actual archive filter with every entry.
+ const source=await readFile(main+"/index.html","utf8");
+ const guides=JSON.parse(source.split("const PAGES=")[1].split(";\nconst NAV=")[0]);
+ assert.equal(guides.length,162);
+ const expected=new Map(guides.map(g=>[g.id,rows.filter(r=>r.labels?.some(l=>l.id==="guide:"+g.id)&&!(g.id==="unconscious"&&r.file==="82689bebfa6a3c2fa9d6c7efbf78a5c542d60cb2.mp4"))]));
+ for(const lang of ["ru","en"]){
+  if(await page.locator("html").getAttribute("lang")!==lang)await page.locator("#langbtn").click();
+  let withArchive=0;
+  for(const g of guides){
+   await page.evaluate(id=>{location.hash="#/topic/"+id},g.id);
+   await page.waitForFunction(id=>location.hash==="#/topic/"+id&&document.querySelector(".clean-guide [data-save]")?.dataset.save===id&&!reviewLoading,g.id);
+   assert.equal(await page.locator(".step-list .step").count(),g.stepsRu.length);
+   const archive=page.locator("#guide-archive-link a");
+   const candidates=expected.get(g.id);
+   assert.equal(await archive.count(),candidates.length?1:0,g.id);
+   if(candidates.length){
+    withArchive++;
+    assert.equal(await archive.getAttribute("href"),"#/review/guide/"+g.id);
+    assert.deepEqual(await page.evaluate(id=>reviewRows("","","guide","guide:"+id).map(r=>r.file).sort(),g.id),candidates.map(r=>r.file).sort());
+   }
+  }
+  console.log("PASS all 162 guide routes and exact archive associations: "+lang+", "+withArchive+" topics with archive");
+ }
+ // Retry on a guide without an inline pin, preserving all medical steps.
+ const pinnedTopics=new Set(JSON.parse(source.split("const GUIDE_STEP_EXAMPLES=")[1].split(";\n")[0]).map(p=>p.topic));
+ const ordinary=guides.find(g=>expected.get(g.id).length&&!pinnedTopics.has(g.id));
+ assert.ok(ordinary);
+ let requests=0;
+ const manifestPattern="**/media/review/manifest.json";
+ const failOnce=async route=>{requests++;if(requests===1)return route.fulfill({status:503,body:"unavailable"});return route.fallback()};
+ await page.route(manifestPattern,failOnce);
+ try{
+  await page.goto(url+"/index.html?qa=archive-retry#/topic/"+ordinary.id);
+  await page.locator("#guide-example-retry").waitFor();
+  await page.evaluate(()=>{window.__ordinaryStep=document.querySelector(".step-list .step")});
+  await page.locator("#guide-example-retry").click();
+  await page.locator("#guide-archive-link a").waitFor();
+  assert.equal(await page.evaluate(()=>window.__ordinaryStep===document.querySelector(".step-list .step")),true);
+  assert.equal(requests,2);
+  console.log("PASS non-pilot guide archive retry");
+ }finally{await page.unroute(manifestPattern,failOnce)}
  await page.goto(url+"/index.html#/kits");
  await page.locator(".personal-supplies > summary").click();
  await page.locator('#supply-form [name="name"]').fill("QA bandage");
