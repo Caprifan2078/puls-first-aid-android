@@ -159,6 +159,30 @@ try{
   assert.equal(requests,2);
   console.log("PASS non-pilot guide archive retry");
  }finally{await page.unroute(manifestPattern,failOnce)}
+ // A slow optional preview manifest must not hide an already available exact archive.
+ for(const lang of ["ru","en"]){
+  const pattern="**/media/review-previews/manifest.json";
+  let releasePreview,markPreviewStarted;
+  const gate=new Promise(resolve=>{releasePreview=resolve});
+  const started=new Promise(resolve=>{markPreviewStarted=resolve});
+  const slowPreview=async route=>{markPreviewStarted();await gate;await route.continue()};
+  await page.route(pattern,slowPreview);
+  try{
+   await page.goto(url+"/index.html?qa=early-archive-"+lang+"#/topic/"+ordinary.id);
+   if(await page.locator("html").getAttribute("lang")!==lang)await page.locator("#langbtn").click();
+   await page.locator("#guide-archive-link a").waitFor({timeout:5000});
+   await started;
+   assert.equal(await page.evaluate(()=>reviewMedia===null&&Array.isArray(guideOriginalRows)),true);
+   assert.equal(await page.locator("#guide-archive-link a").getAttribute("href"),"#/review/guide/"+ordinary.id);
+   await page.locator("#guide-archive-link a").click();
+   await page.waitForFunction(id=>location.hash==="#/review/guide/"+id,ordinary.id);
+   releasePreview();
+   await page.waitForFunction(()=>!reviewLoading&&Array.isArray(reviewMedia));
+   await page.locator("#review-results").waitFor();
+   assert.deepEqual(await page.evaluate(id=>reviewRows("","","guide","guide:"+id).map(r=>r.file).sort(),ordinary.id),expected.get(ordinary.id).map(r=>r.file).sort());
+   console.log("PASS exact guide archive opens while optional previews are pending: "+lang);
+  }finally{releasePreview();await page.unroute(pattern,slowPreview)}
+ }
  await page.goto(url+"/index.html#/kits");
  await page.locator(".personal-supplies > summary").click();
  await page.locator('#supply-form [name="name"]').fill("QA bandage");

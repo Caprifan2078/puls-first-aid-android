@@ -837,21 +837,22 @@ function reviewRouteTarget(hash){
 }
 function isReviewRoute(hash){return hash==="#/review"||!!reviewRouteTarget(hash)}
 function renderGuideArchiveLink(p){
- if(typeof reviewMedia==="undefined"||!p||!Array.isArray(reviewMedia))return "";
+ if(typeof reviewMedia==="undefined"||!p||!Array.isArray(reviewMedia||guideOriginalRows))return "";
  const link=studyReviewLink(p);
  return link||'<p class="minor">' + (state.lang==="ru"?"В локальном архиве пока нет учебных материалов по этой теме.":"No training materials for this topic in the local archive yet.") + '</p>';
 }
 function studyReviewLink(p){
- if(!reviewMedia||!p)return "";
- const rows=reviewRows("","","guide","guide:"+p.id);
+ const source=reviewMedia||guideOriginalRows;
+ if(!Array.isArray(source)||!p)return "";
+ const rows=reviewRows("","","guide","guide:"+p.id,source);
  if(!rows.length)return "";
  const ru=state.lang==="ru",photos=rows.filter(r=>r.file.endsWith(".jpg")).length,videos=rows.length-photos;
  return '<a class="study-review-link" href="#/review/guide/'+esc(p.id)+'"><strong>'+(ru?"Фото и видео по теме — на проверке":"Topic photos and videos — pending review")+'</strong><span>'+photos+(ru?" фото · ":" photos · ")+videos+(ru?" видео":" videos")+'</span><small>'+(ru?"Не проверены врачом. Не для оказания помощи.":"Not clinically reviewed. Not for first aid.")+'</small></a>';
 }
-function reviewRows(q="",kind="",group="",target=""){
+function reviewRows(q="",kind="",group="",target="",source=reviewMedia){
  const terms=q.trim().normalize("NFC").toLowerCase().replaceAll("ё","е").split(/\s+/).filter(Boolean);
  const cache=reviewRows.cache||(reviewRows.cache=new WeakMap());
- return (reviewMedia||[]).filter(r=>{if(kind&&!r.file.endsWith(kind==="video"?".mp4":".jpg"))return false;if(group&&!(r.labels||[]).some(x=>x.group===group))return false;if(target&&!(r.labels||[]).some(x=>x.id===target))return false;if(target==="guide:unconscious"&&r.file==="82689bebfa6a3c2fa9d6c7efbf78a5c542d60cb2.mp4")return false;if(!terms.length)return true;let text=cache.get(r);if(text===undefined){text=[r.title,r.author,...(r.labels||[]).flatMap(x=>[x.ru,x.en])].join(" ").normalize("NFC").toLowerCase().replaceAll("ё","е");cache.set(r,text)}return terms.every(term=>text.includes(term))})
+ return (source||[]).filter(r=>{if(kind&&!r.file.endsWith(kind==="video"?".mp4":".jpg"))return false;if(group&&!(r.labels||[]).some(x=>x.group===group))return false;if(target&&!(r.labels||[]).some(x=>x.id===target))return false;if(target==="guide:unconscious"&&r.file==="82689bebfa6a3c2fa9d6c7efbf78a5c542d60cb2.mp4")return false;if(!terms.length)return true;let text=cache.get(r);if(text===undefined){text=[r.title,r.author,...(r.labels||[]).flatMap(x=>[x.ru,x.en])].join(" ").normalize("NFC").toLowerCase().replaceAll("ё","е");cache.set(r,text)}return terms.every(term=>text.includes(term))})
 }
 function reviewCards(rows){
  const ru=state.lang==="ru";
