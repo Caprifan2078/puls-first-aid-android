@@ -737,3 +737,45 @@ test('guide archive is accessible before optional previews finish and stays exac
   assert.doesNotMatch(run('renderGuideArchiveLink({id:"cpr"})'),/#\/review\//);
  }
 });
+
+
+test('review-only archive inventory is separate, bilingual and available before previews',()=>{
+ const a=js.indexOf("let reviewMedia=null"),b=js.indexOf("function notifyEmergencyAwake(",a);
+ const ctx=createSliceContext({state:{lang:"ru"},esc:String,PAGES:[{id:"cpr"},{id:"stroke"},{id:"unconscious"}]});
+ vm.runInContext(js.slice(a,b),ctx);
+ const run=expr=>vm.runInContext(expr,ctx);
+ assert.equal(run("reviewLink()"),"");
+ assert.match(run("renderReviewInventory()"),/проверка наличия/);
+ run("reviewFailed=true");
+ assert.match(run("renderReviewInventory()"),/недоступен/);
+ run("reviewFailed=false");
+ ctx.rows=Array.from({length:5000},(_,i)=>({file:i.toString(16).padStart(40,"0")+(i%2?".jpg":".mp4"),labels:[{group:"guide",id:"guide:cpr"},{group:"guide",id:"guide:unknown"},{group:"medicine",id:"guide:stroke"}]}));
+ ctx.rows.push({file:"f".repeat(40)+".jpg",labels:[{group:"guide",id:"guide:stroke"}]});
+ run("guideOriginalRows=rows");
+ assert.deepEqual(JSON.parse(run("JSON.stringify(reviewInventory(PAGES,guideOriginalRows))")),{photos:2501,videos:2500,topics:2});
+ for(const lang of ["ru","en"]){
+  run("state.lang="+JSON.stringify(lang)+";reviewMedia=null");
+  const early=run("reviewLink()"),stats=run("renderReviewInventory()");
+  assert.match(early,/#\/review/);
+  assert.match(stats,/2501 (фото|photos) · 2500 (видео|videos)/);
+  assert.match(stats,/2 \/ 3/);
+  assert.match(stats,/Не входят в число проверенных|Not counted as clinically reviewed/);
+  run("reviewMedia=rows");
+  assert.equal(run("reviewLink()"),early);
+  assert.equal(run("renderReviewInventory()"),stats);
+  run("reviewMedia=[]");
+  assert.equal(run("reviewLink()"),"");
+  assert.match(run("renderReviewInventory()"),/0 (фото|photos) · 0 (видео|videos)/);
+ }
+});
+test('archive refresh does not replace identical link or inventory markup',()=>{
+ const a=js.indexOf("function refreshReviewAvailability("),b=js.indexOf("function reviewRouteTarget",a);
+ let writes=0,studyRefreshes=0;
+ const make=()=>({html:"",get innerHTML(){return this.html},set innerHTML(v){writes++;this.html=v}});
+ const slots={"#review-link-slot":make(),"#review-inventory-slot":make()};
+ const ctx=createSliceContext({$:id=>slots[id],reviewLink:()=>"link",renderReviewInventory:()=>"inventory",memoryRevealed:true,refreshMemoryMedia:()=>{studyRefreshes++}});
+ vm.runInContext(js.slice(a,b),ctx);
+ vm.runInContext("refreshReviewAvailability();refreshReviewAvailability()",ctx);
+ assert.equal(writes,2);
+ assert.equal(studyRefreshes,2);
+});
