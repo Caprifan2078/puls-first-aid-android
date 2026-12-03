@@ -7,7 +7,7 @@ on:
       - 'app/build.gradle'
       - 'app/src/main/AndroidManifest.xml'
       - 'tools/*Test.java'
-      - 'tools/video_candidate.py'
+      - 'tools/video_candidate*.py'
       - 'tools/test_video*.py'
       - 'tools/native_recovery_smoke.py'
       - 'tools/test_native_recovery_smoke.py'
@@ -46,6 +46,7 @@ jobs:
           command -v ffprobe
           python3 -m unittest discover -s tools -p 'test_video_candidate.py' -v
           python3 -m unittest discover -s tools -p 'test_video_quality_gate.py' -v
+          python3 -m unittest discover -s tools -p 'test_video_candidate_batch.py' -v
   recovery:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
