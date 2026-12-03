@@ -827,8 +827,11 @@ test('quarantined medical topic associations cannot surface through the visible 
  assert.deepEqual(JSON.parse(vm.runInContext("JSON.stringify(sanitizeReviewRows(rows)[0].labels.map(x=>x.id))",ctx)),["guide:other"]);
  assert.equal(ctx.rows[0].labels.length,2);
  const map=JSON.parse(js.split("const REVIEW_QUARANTINE=")[1].split(";")[0]);
- assert.equal(Object.keys(map).length,82);
- assert.equal(Object.values(map).flat().length,162);
+ assert.equal(Object.keys(map).length,83);
+ assert.equal(Object.values(map).flat().length,163);
+ ctx.rows=[{...base,file:'2378c2fe47d9d2e3d20f01c52e2d67d7669cde9b.mp4',labels:[{group:'guide',id:'guide:pulmonary-embolism'}]}];
+ assert.equal(vm.runInContext('sanitizeReviewRows(rows).length',ctx),0);
+ assert.equal(ctx.rows[0].labels.length,1);
 });
 
 test('discarded videos release source and decoder, background pause retains source',()=>{
