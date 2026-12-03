@@ -67,5 +67,19 @@ class MediaQualityAuditTest(unittest.TestCase):
             self.assertEqual(report(q,"bad-hash")["summary"]["decode_errors"],1)
 
 
+
+    def test_flat_hash_collisions_are_reported_separately(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp); review=root/"review";review.mkdir();main=root/"main";main.mkdir()
+            for name,color in (("dark.jpg",0),("grey.jpg",100),("white.jpg",255)):
+                Image.new("RGB",(800,480),(color,color,color)).save(review/name)
+            report=audit.audit(main,review,root/"out",1)
+            self.assertEqual(report["summary"]["low_contrast"],3)
+            self.assertEqual(report["summary"]["near_duplicate_pairs"],0)
+            self.assertEqual(report["summary"]["low_information_hash_pairs"],3)
+            self.assertEqual(len(report["low_information_hash_pairs"]),3)
+            self.assertEqual(len(report["records"]),3)
+
+
 if __name__ == "__main__":
     unittest.main()
