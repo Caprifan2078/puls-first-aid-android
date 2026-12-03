@@ -814,7 +814,11 @@ function loadReviewMedia(retry=false){
  }).catch(()=>{reviewFailed=true}).finally(()=>{reviewLoading=false;if(isReviewRoute(location.hash))route(true);else if(location.hash.startsWith("#/more")){const slot=$("#review-link-slot");if(slot)slot.innerHTML=reviewLink();refreshLibraryStatus();if(memoryRevealed)refreshMemoryMedia()}else if(location.hash==="#/topic/unconscious"){const p=PAGES.find(x=>x.id==="unconscious");if(p)refreshTopicMedia(p)}})
 }
 function reviewLink(){
- if(!reviewMedia){return ""}
+ if(!reviewMedia){
+  if(!reviewFailed)return "";
+  const ru=state.lang==="ru";
+  return '<a class="tile" href="#/review"><span class="tileicon" aria-hidden="true">▧</span><span style="flex:1;min-width:0"><span class="name">'+(ru?"Локальная галерея недоступна":"Local gallery unavailable")+'</span><span class="sub">'+(ru?"Проверить наличие материалов или повторить загрузку":"Check media availability or retry loading")+'</span></span><span class="arrow" aria-hidden="true">›</span></a>'
+ }
  if(!reviewMedia.length)return "";
  return '<a class="tile" href="#/review"><span class="tileicon">▧</span><span style="flex:1"><span class="name">'+(state.lang==="ru"?"Фото и видео — на проверке":"Photos and videos — pending review")+'</span><span class="sub">'+reviewMedia.filter(r=>r.file.endsWith(".jpg")).length+' '+(state.lang==="ru"?"фото":"photos")+' · '+reviewMedia.filter(r=>r.file.endsWith(".mp4")).length+' '+(state.lang==="ru"?"видео":"videos")+'</span></span><span class="arrow">›</span></a>'
 }
