@@ -1,7 +1,7 @@
 name: PULS restore complete illustrated QA edition
 on:
   pull_request:
-    branches: [qa/puls-gallery-stable-render-20261203, qa/puls-visible-guide-media-pilot-20261203, qa/puls-early-archive-access-20261203, qa/puls-immediate-gallery-20261203, qa/puls-honest-archive-inventory-20261203]
+    branches: [qa/puls-gallery-stable-render-20261203, qa/puls-visible-guide-media-pilot-20261203, qa/puls-early-archive-access-20261203, qa/puls-immediate-gallery-20261203, qa/puls-honest-archive-inventory-20261203, qa/puls-explicit-guide-video-20261203]
   workflow_dispatch:
 permissions:
   contents: read
@@ -55,6 +55,15 @@ jobs:
           python3 tools/restore_complete_qa.py restore --apk full-baseline/app-debug.apk --lock full-baseline-lock/puls-current-inventory-lock.json --out full-restored.json
           python3 tools/audit_media_rights.py --mode qa
           python3 -m pip install Pillow==11.3.0
+          python3 -m unittest discover -s tools -p 'test_review_guide_media.py' -v
+          python3 -m unittest discover -s tools -p 'test_media_quality_audit.py' -v
+      - name: Audit every original photo and sample every video
+        run: |
+          command -v ffmpeg
+          command -v ffprobe
+          python3 tools/media_quality_audit.py --main app/src/main/assets/media --review app/src/debug/assets/media/review --out full-quality
+      - name: Generate gallery thumbnails
+        run: |
           python3 tools/generate_review_previews.py --root app/src/debug/assets/media/review --out app/src/debug/assets/media/review-previews
       - name: Browser verification of full archive, gallery and inline photos
         run: |
@@ -72,7 +81,7 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
       - name: Generate complete guide review inventory
         run: |
-          python3 tools/review_guide_media.py dossier --review app/src/debug/assets/media/review --html app/src/main/assets/index.html --out full-guide-dossier.json
+          python3 tools/review_guide_media.py dossier --review app/src/debug/assets/media/review --html app/src/main/assets/index.html --out full-guide-dossier.json --require-quarantine-match
           python3 tools/exact_media_coverage.py --apk app/build/outputs/apk/debug/app-debug.apk --out full-exact-coverage.json --review-queue full-review-queue.tsv
       - uses: actions/upload-artifact@v4
         with:
@@ -107,6 +116,7 @@ jobs:
           path: |
             full-*.json
             full-review-queue.tsv
+            full-quality/
             puls-pilot-*.png
             native-*.*
           if-no-files-found: warn

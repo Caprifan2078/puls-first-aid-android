@@ -35,30 +35,55 @@ def candidates(root):
         rows[name]=r
     return rows
 
-def associations(rows,pages):
+def quarantine_map(html):
+    text=html.read_text(encoding="utf-8") if isinstance(html,Path) else html
+    m=re.search(r"const REVIEW_QUARANTINE\s*=\s*",text)
+    return json.JSONDecoder().raw_decode(text[m.end():])[0] if m else {}
+
+def excluded_association(name,topic,quarantine):
+    return (topic=="unconscious" and name=="82689bebfa6a3c2fa9d6c7efbf78a5c542d60cb2.mp4") or name[:16] in quarantine.get(topic,[])
+
+def associations(rows,pages,quarantine=None):
+    quarantine=quarantine or {}
     for name,row in sorted(rows.items()):
         topics={label.get("id","")[6:] for label in row.get("labels",[]) if label.get("group")=="guide" and label.get("id","").startswith("guide:")}
         for topic in sorted(topics & pages.keys()):
             # Preserve the original in QA storage, but never offer this misleading
             # recovery video as an eligible first-aid association.
-            if topic=="unconscious" and name=="82689bebfa6a3c2fa9d6c7efbf78a5c542d60cb2.mp4":continue
+            if excluded_association(name,topic,quarantine):continue
             yield name,topic,row,pages[topic]
 
-def dossier(review,html,out):
-    pages=guides(html); rows=candidates(review)
+def validate_quarantine_matches(rows,pages,quarantine):
+    matched=[]
+    for topic,prefixes in quarantine.items():
+        require(topic in pages,"unknown quarantined topic: "+topic)
+        require(len(prefixes)==len(set(prefixes)),"duplicate quarantine prefix")
+        for prefix in prefixes:
+            require(re.fullmatch(r"[a-f0-9]{16}",prefix) is not None,"invalid quarantine prefix")
+            names=[name for name in rows if name.startswith(prefix)]
+            require(len(names)==1,"missing or ambiguous quarantine prefix: "+prefix)
+            name=names[0];row=rows[name]
+            require(any(l.get("group")=="guide" and l.get("id")=="guide:"+topic for l in row.get("labels",[])),
+                    "quarantine association missing: "+topic+" "+name)
+            matched.append({"topic":topic,"file":name,"title":row["title"],"reason":"irrelevant, misleading or unsuitable for first-aid topic based on source title"})
+    return matched
+
+def dossier(review,html,out,require_quarantine_match=False):
+    pages=guides(html); rows=candidates(review); quarantine=quarantine_map(html)
+    matched=validate_quarantine_matches(rows,pages,quarantine) if require_quarantine_match else []
     result=[]; counts={t:{"photo":0,"video":0} for t in pages}
-    for name,topic,row,page in associations(rows,pages):
+    for name,topic,row,page in associations(rows,pages,quarantine):
         kind="photo" if name.endswith(".jpg") else "video"
         counts[topic][kind]+=1
         result.append({"file":name,"topic":topic,"media_sha256":row["sha256"],"guide_sha256":digest(page),"format":kind,"title":row["title"],"source":row["source"],"author":row["author"],"license":row["license"],"license_url":row["license_url"],"copyright_notice":row.get("copyright_notice",""),"restrictions_notice":row.get("restrictions_notice",""),"modifications":row["modifications"],"guide_ru":page["ru"],"guide_en":page["en"],"steps":[{"index":i,"ru":ru,"en":en} for i,(ru,en) in enumerate(zip(page["stepsRu"],page["stepsEn"]))],"decision":"pending","medical_review_ref":"","rights_review_ref":"","visual_review_ref":"","caption_ru":"","caption_en":"","step_index":None})
     result.sort(key=lambda r:(pages[r["topic"]].get("level")!="critical",r["topic"],r["format"],r["file"]))
-    write_json(out,{"schema":1,"notice":"Search associations are unverified. Review the actual file, source, current guide and exact step independently. Do not approve a batch by metadata alone.","rows":result,"coverage":counts,"missing_photos":[t for t,c in counts.items() if not c["photo"]],"missing_videos":[t for t,c in counts.items() if not c["video"]]})
+    write_json(out,{"schema":1,"notice":"Search associations are unverified. Review the actual file, source, current guide and exact step independently. Do not approve a batch by metadata alone.","rows":result,"quarantined":matched,"coverage":counts,"missing_photos":[t for t,c in counts.items() if not c["photo"]],"missing_videos":[t for t,c in counts.items() if not c["video"]]})
     return len(result)
 
 def stage(review,html,decisions,out):
     pages=guides(html); rows=candidates(review); data=read_json(decisions)
     require(data.get("schema")==1 and isinstance(data.get("rows"),list),"invalid decisions schema")
-    allowed={(name,topic) for name,topic,_,_ in associations(rows,pages)}
+    allowed={(name,topic) for name,topic,_,_ in associations(rows,pages,quarantine_map(html))}
     selected=[]; seen=set()
     for d in data["rows"]:
         decision=d.get("decision")
@@ -98,8 +123,9 @@ if __name__=="__main__":
     parser.add_argument("--html",type=Path,required=True)
     parser.add_argument("--out",type=Path,required=True)
     parser.add_argument("--decisions",type=Path)
+    parser.add_argument("--require-quarantine-match",action="store_true")
     args=parser.parse_args()
-    if args.action=="dossier":print("Pending review associations:",dossier(args.review,args.html,args.out))
+    if args.action=="dossier":print("Pending review associations:",dossier(args.review,args.html,args.out,args.require_quarantine_match))
     else:
         require(args.decisions is not None,"review decisions required")
         print("Staged reviewed records:",stage(args.review,args.html,args.decisions,args.out))
