@@ -675,3 +675,27 @@ test('gallery updates counts without rebuilding unchanged visible cards',()=>{
  ctx.rows=[];vm.runInContext("updateReviewGallery()",ctx);
  assert.equal(writes,5);assert.equal(elements["#review-next"].hidden,true);
 });
+
+test('guide media failure is retryable and refresh preserves decoded or zoomed photos',()=>{
+ const ctx=createSliceContext({PAGES:[{id:"unconscious"}],MED_LICENSE_URLS:new Set(),state:{lang:"ru"},esc:String,reviewMedia:null,reviewFailed:false});
+ vm.runInContext(js.slice(js.indexOf("const AID_MEDIA_LICENSES"),js.indexOf("const AID_REFERENCE")),ctx);
+ vm.runInContext('pin=GUIDE_STEP_EXAMPLES[0];p={id:pin.topic,stepsRu:[],stepsEn:[]};p.stepsRu[pin.step_index]=pin.step_ru;p.stepsEn[pin.step_index]=pin.step_en',ctx);
+ assert.match(vm.runInContext("renderGuideExampleStatus(p)",ctx),/Загрузка/);
+ vm.runInContext("reviewFailed=true",ctx);
+ assert.match(vm.runInContext("renderGuideExampleStatus(p)",ctx),/guide-example-retry/);
+ ctx.state.lang="en";
+ assert.match(vm.runInContext("renderGuideExampleStatus(p)",ctx),/Retry loading materials/);
+ vm.runInContext("reviewFailed=false;reviewMedia=[]",ctx);
+ assert.match(vm.runInContext("renderGuideExampleStatus(p)",ctx),/absent from this build/);
+ vm.runInContext('reviewMedia=[{...pin,clinical_approval:false,rights_review:"pending",visual_review:"pending"}]',ctx);
+ assert.equal(vm.runInContext("renderGuideExampleStatus(p)",ctx),"");
+ assert.equal(vm.runInContext('renderGuideExampleStatus({id:"unknown"})',ctx),"");
+ let writes=0,updates=0;
+ const photo={querySelector:q=>q===".aid-figure"?{}:null,dataset:{stepIndex:"0",exampleIndex:"0"},set innerHTML(v){writes++}};
+ const status={set innerHTML(v){updates++}};
+ ctx.$=q=>q==="#topic-media"?photo:q==="#guide-example-status"?status:null;
+ ctx.document.querySelectorAll=()=>[photo];
+ ctx.document.querySelector=()=>photo;
+ vm.runInContext("refreshTopicMedia(p)",ctx);
+ assert.equal(writes,0);assert.equal(updates,1);
+});
