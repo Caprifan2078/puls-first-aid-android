@@ -721,7 +721,7 @@ test('guide archive is accessible before optional previews finish and stays exac
  ctx.rows.push({file:"82689bebfa6a3c2fa9d6c7efbf78a5c542d60cb2.mp4",labels:[{id:"guide:unconscious",group:"guide"}]});
  const run=expr=>vm.runInContext(expr,ctx);
  assert.equal(run('renderGuideArchiveLink({id:"cpr"})'),"");
- run("guideOriginalRows=rows");
+ run("guideOriginalRows=rows;reviewLoading=true");
  for(const lang of ["ru","en"]){
   run('state.lang='+JSON.stringify(lang)+';reviewMedia=null');
   const early=run('renderGuideArchiveLink({id:"cpr"})');
