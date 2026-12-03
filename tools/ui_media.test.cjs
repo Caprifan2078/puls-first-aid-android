@@ -235,7 +235,8 @@ test('review gallery never auto-plays, filters and separates candidates from eme
  assert.equal(vm.runInContext('reviewRows("аптека","photo","medicine").length',ctx),1);
  assert.equal(vm.runInContext('reviewRows("","video","medicine").length',ctx),0);
  assert.match(vm.runInContext("renderReview()",ctx),/Не проверено врачом/);
- assert.match(vm.runInContext("reviewCards(records)",ctx),/preload="none"/);
+ assert.match(vm.runInContext("reviewCards(records)",ctx),/data-review-video=/);
+ assert.doesNotMatch(vm.runInContext("reviewCards(records)",ctx),/<video /);
  assert.doesNotMatch(vm.runInContext("reviewCards(records)",ctx),/autoplay/);
  assert.doesNotMatch(js.slice(js.indexOf("function renderTopic("),js.indexOf("function drawNav(")),/reviewMedia|media\/review/);
 });
@@ -844,4 +845,36 @@ test('discarded videos release source and decoder, background pause retains sour
  ctx.root={querySelectorAll:()=>[{pause(){throw Error("stale video")}},video]};
  vm.runInContext("releaseAidVideos(root);releaseAidVideos(null)",ctx);
  assert.deepEqual(events,["pause","remove src","load"]);
+});
+
+test('gallery activates only one exact local video and releases previous player',()=>{
+ const a=js.indexOf("function activateReviewVideo("),b=js.indexOf('document.addEventListener("click",ev=>{const b=ev.target.closest?.("button[data-review-video]")',a);
+ const ctx=createSliceContext({});
+ let created=0,released=0;
+ const hosts=[];
+ const root={querySelectorAll:()=>hosts.flatMap(h=>h.video?[h.video]:[])};
+ ctx.document={createElement(tag){assert.equal(tag,"video");created++;return {style:{},setAttribute(k,v){this[k]=v},focus(){},closest:()=>null}}};
+ ctx.releaseAidVideos=host=>{released++;host.video.src=null};
+ function make(file){
+  const host={dataset:{reviewFile:file},video:null,closest:()=>root,querySelector(selector){return selector==="video"?this.video:selector==="button[data-review-video]"?this.button:null}};
+  const button={dataset:{reviewVideo:file,videoTitle:"QA"},hidden:false,disabled:false,closest:()=>host,after(v){host.video=v;v.closest=()=>host;v.remove=()=>{host.video=null}}};
+  host.button=button;hosts.push(host);return host;
+ }
+ const one=make("a".repeat(40)+".mp4"),two=make("b".repeat(40)+".mp4"),wrong=make("c".repeat(40)+".mp4");
+ wrong.button.dataset.reviewVideo="../bad.mp4";
+ Object.assign(ctx,{one,two,wrong});
+ vm.runInContext(js.slice(a,b),ctx);
+ assert.equal(vm.runInContext("activateReviewVideo(wrong.button)",ctx),false);
+ assert.equal(created,0);
+ assert.equal(vm.runInContext("activateReviewVideo(one.button)",ctx),true);
+ assert.equal(one.video.src,"media/review/"+one.dataset.reviewFile);
+ assert.equal(one.video.preload,"none");assert.equal(one.video.controls,true);
+ assert.equal(one.video.playsInline,true);assert.equal(one.button.hidden,true);
+ assert.equal(vm.runInContext("activateReviewVideo(one.button)",ctx),false);
+ const old=one.video;
+ assert.equal(vm.runInContext("activateReviewVideo(two.button)",ctx),true);
+ assert.equal(old.src,null);assert.equal(one.video,null);assert.equal(one.button.hidden,false);
+ assert.equal(root.querySelectorAll().length,1);assert.equal(released,1);
+ assert.equal(vm.runInContext("activateReviewVideo(one.button)",ctx),true);
+ assert.equal(root.querySelectorAll().length,1);assert.equal(two.button.hidden,false);assert.equal(created,3);
 });
