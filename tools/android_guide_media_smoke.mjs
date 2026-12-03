@@ -64,6 +64,16 @@ try{
     stage="visibility "+lang+" "+topic+" "+pin.file;
     assert.equal(await cdp.eval("!!"+find+".closest('details:not([open])')"),false);
     const isVideo=pin.file.endsWith(".mp4");
+    if(isVideo){
+     stage="unopened video "+lang+" "+topic;
+     assert.equal(await cdp.eval("!!"+find+".querySelector('video')"),false,"no video element before explicit request");
+     assert.equal(await cdp.eval(find+".querySelector('[data-guide-video]').dataset.guideVideo"),pin.file);
+     console.log("PASS Android guide without initializing video");
+     stage="explicit video activation "+lang+" "+topic;
+     await cdp.eval(find+".querySelector('[data-guide-video]').click()",true);
+     console.log("QA Android video activation requested");
+     await until(()=>cdp.eval("!!"+find+".querySelector('video')"),"explicitly opened video");
+    }
     const media=find+".querySelector("+(isVideo?"'video'":"'img'")+")";
     stage="source "+lang+" "+topic+" "+pin.file;
     assert.equal(await cdp.eval(media+".getAttribute('src')"),"media/review/"+pin.file);
