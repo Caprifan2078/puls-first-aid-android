@@ -46,12 +46,15 @@ try{
   const expected=pins.filter(p=>p.topic===topic).length;
   await until(()=>cdp.eval("location.hash==="+JSON.stringify("#/topic/"+topic)+"&&document.querySelectorAll('.guide-step-example').length==="+expected),"exact examples "+topic);
  };
+ // Verify all still images in both languages before exercising the less stable emulator video stack.
+ for(const phase of ["photos","videos"]){
  for(const lang of ["ru","en"]){
   if(await cdp.eval("document.documentElement.lang")!==lang)await cdp.eval("document.querySelector('#langbtn').click()",true);
   await until(()=>cdp.eval("document.documentElement.lang==="+JSON.stringify(lang)),"language "+lang);
-  for(const topic of new Set(pins.map(p=>p.topic))){
+  const selected=pins.filter(p=>p.file.endsWith(".mp4")===(phase==="videos"));
+  for(const topic of new Set(selected.map(p=>p.topic))){
    await go(topic);
-   for(const pin of pins.filter(p=>p.topic===topic)){
+   for(const pin of selected.filter(p=>p.topic===topic)){
     console.log("QA Android media "+lang+" "+topic+" "+pin.step_index+" "+pin.file);
     const selector='.guide-step-examples[data-example-index="'+pin.step_index+'"] .guide-step-example[data-example-file="'+pin.file+'"]';
     const find="document.querySelector("+JSON.stringify(selector)+")";
@@ -62,6 +65,9 @@ try{
     assert.equal(await cdp.eval(media+".getAttribute('src')"),"media/review/"+pin.file);
     if(isVideo){
      assert.equal(await cdp.eval(media+".paused"),true,"no autoplay");
+     const range=await cdp.eval("(async()=>{const r=await fetch("+media+".src,{headers:{Range:'bytes=0-31'}});return {status:r.status,range:r.headers.get('Content-Range'),length:(await r.arrayBuffer()).byteLength}})()");
+     assert.equal(range.status,206);assert.match(range.range,/^bytes 0-31\/\d+$/);assert.equal(range.length,32);
+     console.log("PASS Android asset byte range");
      // Do not await a potentially unresolved media Promise in a CDP command.
      // Poll actual progress and expose decoder/network errors rather than timing out opaquely.
      const play=async()=>{
@@ -74,8 +80,8 @@ try{
         return !state.paused&&state.ready>=2&&state.time>initial+0.15;
        },"actual Android MP4 advancing");
       }catch(e){
-       console.error("VIDEO STATE",await cdp.eval("(()=>{const v="+media+";return {time:v.currentTime,paused:v.paused,ready:v.readyState,network:v.networkState,error:v.error?.message||'',code:v.error?.code||0,playError:window.__pulsPlayError||'',src:v.currentSrc}})()"));
-       console.error(String(adb("logcat","-d","-t","300","-s","PULS_QA:V","chromium:W","MediaCodec:W","CCodec:W")));
+       try{console.error("VIDEO STATE",await cdp.eval("(()=>{const v="+media+";return {time:v.currentTime,paused:v.paused,ready:v.readyState,network:v.networkState,error:v.error?.message||'',code:v.error?.code||0,playError:window.__pulsPlayError||'',src:v.currentSrc}})()"))}catch(diagnostic){console.error("Video state unavailable:",diagnostic.message)}
+       try{console.error(String(adb("logcat","-d","-t","300","-s","PULS_QA:V","chromium:W","MediaCodec:W","CCodec:W")))}catch(diagnostic){console.error("Android log unavailable:",diagnostic.message)}
        throw e;
       }
      };
@@ -102,6 +108,8 @@ try{
      assert.equal(await cdp.eval(zoom+".getAttribute('aria-pressed')"),"true");
      await cdp.eval(zoom+".click()",true);
      assert.equal(await cdp.eval(zoom+".getAttribute('aria-pressed')"),"false");
+     await cdp.eval(media+".scrollIntoView({block:'center'})");
+     await until(()=>cdp.eval("(()=>{const e="+media+";const r=e.getBoundingClientRect();return e.complete&&e.naturalWidth>0&&r.width>0&&r.height>0&&r.bottom>0&&r.top<innerHeight})()"),"decoded photo in viewport");
     }
     assert.equal(await cdp.eval("document.documentElement.scrollWidth<=innerWidth+1"),true,"horizontal overflow");
     await cdp.eval("new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true))))");
@@ -110,9 +118,14 @@ try{
     writeFileSync("native-pilot-"+lang+"-"+topic+"-"+pin.step_index+".png",png);
    }
   }
-  console.log("PASS actual Android WebView inline media, zoom, video seek and lifecycle: "+lang);
+  console.log("PASS actual Android WebView "+phase+": "+lang);
  }
+ }
+}catch(error){
+ console.error("Primary Android media failure:",error);
+ try{writeFileSync("native-pilot-adb-state.txt",adb("devices","-l"))}catch(diagnostic){console.error("ADB state unavailable:",diagnostic.message)}
+ throw error;
 }finally{
- cdp?.close();
- if(port)adb("forward","--remove","tcp:"+port);
+ try{cdp?.close()}catch(diagnostic){console.error("CDP cleanup:",diagnostic.message)}
+ if(port)try{adb("forward","--remove","tcp:"+port)}catch(diagnostic){console.error("ADB cleanup:",diagnostic.message)}
 }
