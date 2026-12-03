@@ -2,7 +2,7 @@
 import copy
 import unittest
 
-from package_guide_example_pilot import coverage_summary, validate_pilot_manifest, pins_from, HTML
+from package_guide_example_pilot import coverage_summary, validate_pilot_manifest, pins_from, HTML, jpeg_geometry, pin_geometry
 
 
 class PilotManifestTest(unittest.TestCase):
@@ -25,6 +25,25 @@ class PilotManifestTest(unittest.TestCase):
 
     def check(self, payload):
         return validate_pilot_manifest(payload, self.pins, self.topics)
+
+    def test_jpeg_geometry_and_malformed_segments(self):
+        def frame(w, h, marker=0xc0):
+            return b"\xff\xd8\xff" + bytes([marker]) + b"\x00\x0b\x08" + h.to_bytes(2, "big") + w.to_bytes(2, "big") + b"\x01\x01\x11\x00\xff\xd9"
+        self.assertEqual(jpeg_geometry(frame(1280, 852)), (1280, 852))
+        self.assertEqual(jpeg_geometry(frame(420, 1280, 0xc2)), (420, 1280))
+        for data in (b"", b"\xff\xd8\xff\xd9", frame(0, 10), frame(4097, 1),
+                     frame(4000, 4000), frame(10, 10)[:8], b"\xff\xd8\xff\xe0\x00\x01"):
+            with self.subTest(data=data), self.assertRaises(ValueError):
+                jpeg_geometry(data)
+
+    def test_pinned_geometry_types_and_limits(self):
+        self.assertIsNone(pin_geometry({"file": "example.mp4"}))
+        for geometry in ({}, {"width": True, "height": 10}, {"width": 1.5, "height": 20},
+                         {"width": 4000, "height": 4000}, {"width": -1, "height": 2}):
+            with self.subTest(geometry=geometry), self.assertRaises(ValueError):
+                pin_geometry({"file": "example.jpg", **geometry})
+        with self.assertRaises(ValueError):
+            pin_geometry({"file": "example.mp4", "width": 1})
 
     def test_exact_current_manifest(self):
         self.assertEqual(self.check(self.payload)["coverage"]["total_steps"], 504)
