@@ -188,7 +188,7 @@ input,textarea,select{max-width:100%;min-width:0}
 }
 @media(min-width:640px) and (max-height:520px){
  .appheader{position:relative}.head{height:52px}.shell{padding-top:9px}.navitem{min-height:42px;padding-block:6px}.navinner{gap:2px}
- html{scroll-padding-top:12px}.aid-figure,.aid-media,.step-media,.aid-media-primary{scroll-margin-top:12px}
+ html{scroll-padding-top:12px}.aid-figure,.aid-media,.step-media,.aid-media-primary,.guide-step-examples{scroll-margin-top:12px}
 }
 @media(min-width:1100px) and (min-height:521px){.shell{padding-top:25px}.home-links{gap:16px}.category-grid,.quick-grid{gap:14px}.review-card{padding:16px}}
 @media(min-width:1500px) and (min-height:521px){.head,.shell{max-width:1240px}.tiles{grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr))}}
@@ -1382,7 +1382,7 @@ document.addEventListener("click",e=>{
   requestAnimationFrame(()=>{const f=document.querySelector("#search");if(f){f.value=state.q;syncSearchClear(f);f.focus()}});
   return;
  }
- if(action==="media-jump"){e.stopImmediatePropagation();const first=document.querySelector(".step-media .aid-figure")?.closest(".step-media")||document.querySelector(".aid-media-primary .aid-figure")?.closest(".aid-media-primary")||document.querySelector(".aid-media .aid-figure")?.closest(".aid-media")||document.querySelector("#topic-media .aid-figure");if(first){if(first.tagName==="DETAILS")first.open=true;else if(!first.querySelector(":scope > .aid-figure")){const extra=first.querySelector(".step-extra-media");if(extra)extra.open=true}first.scrollIntoView({block:"start",behavior:"instant"});}return;}
+ if(action==="media-jump"){e.stopImmediatePropagation();const first=document.querySelector(".step-media .aid-figure,.guide-step-examples .aid-figure")?.closest(".step-media,.guide-step-examples")||document.querySelector(".aid-media-primary .aid-figure")?.closest(".aid-media-primary")||document.querySelector(".aid-media .aid-figure")?.closest(".aid-media")||document.querySelector("#topic-media .aid-figure");if(first){if(first.tagName==="DETAILS")first.open=true;else if(!first.querySelector(":scope > .aid-figure")){const extra=first.querySelector(".step-extra-media");if(extra)extra.open=true}first.scrollIntoView({block:"start",behavior:"instant"});}return;}
  if(!["backup-export","backup-copy","backup-import","hicontrast"].includes(action))return;
  e.stopImmediatePropagation();
  if(action==="backup-export")showBackup();
