@@ -1145,7 +1145,7 @@ function guideStepExamplePins(p,i){return GUIDE_STEP_EXAMPLES.filter(a=>a.topic=
 function guideExampleRows(){return typeof reviewMedia!=="undefined"&&Array.isArray(reviewMedia)?reviewMedia:typeof guideOriginalRows!=="undefined"?guideOriginalRows:null}
 function hasGuideExample(pin,rows){return Array.isArray(rows)&&rows.some(r=>r.file===pin.file&&r.sha256===pin.sha256&&r.source===pin.source&&r.author===pin.author&&r.license===pin.license&&r.license_url===pin.license_url&&r.clinical_approval===false&&r.rights_review==="pending"&&r.visual_review==="pending")}
 function renderDeferredGuideVideo(file,title){
- if(typeof file!=="string"||!/^[a-f0-9]{40}\\.mp4$/.test(file))return "";
+ if(typeof file!=="string"||!/^[a-f0-9]{40}\.mp4$/.test(file))return "";
  const ru=state.lang==="ru";
  return '<button type="button" class="mini guide-video-open" data-guide-video="'+esc(file)+'" data-video-title="'+esc(title)+'" style="min-height:48px;width:100%">'+(ru?"Открыть видеоплеер":"Open video player")+'</button><p class="minor">'+(ru?"Видео загружается только по запросу. Не откладывай помощь ради просмотра.":"Video loads only on request. Do not delay aid to watch it.")+'</p>';
 }
@@ -1377,7 +1377,7 @@ function liveSearch(){const q=$("#search");if(!q)return;state.q=q.value;let here
 document.addEventListener("click",ev=>{
  const button=ev.target.closest("[data-guide-video]");if(!button||button.disabled)return;
  const figure=button.closest(".guide-step-example"),file=button.dataset.guideVideo;
- if(!figure||figure.dataset.exampleFile!==file||!/^[a-f0-9]{40}\\.mp4$/.test(file)||figure.querySelector("video"))return;
+ if(!figure||figure.dataset.exampleFile!==file||!/^[a-f0-9]{40}\.mp4$/.test(file)||figure.querySelector("video"))return;
  button.disabled=true;
  const video=document.createElement("video");video.controls=true;video.playsInline=true;video.preload="none";video.setAttribute("aria-label",button.dataset.videoTitle||"");
  button.replaceWith(video);video.setAttribute("src","media/review/"+file);
