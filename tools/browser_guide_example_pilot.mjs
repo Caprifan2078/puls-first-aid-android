@@ -35,6 +35,20 @@ try{
   await page.goto(base+"/index.html#/topic/"+topic);
   const expected=pins.filter(p=>p.topic===topic);
   await page.waitForFunction(n=>document.querySelectorAll(".guide-step-example").length===n,expected.length);
+  // One-tap compact mode must preserve all actions and the exact media nodes.
+  const textToggle=page.locator("#guide-text-only");
+  const stepsBefore=await page.locator(".step-list .step-text").evaluateAll(nodes=>nodes.map(n=>n.firstChild?.textContent));
+  await page.evaluate(()=>{window.__pulsStep=document.querySelector(".step-list .step");window.__pulsFigure=document.querySelector(".guide-step-example")});
+  await textToggle.click();
+  assert.equal(await textToggle.getAttribute("aria-pressed"),"true");
+  assert.equal(await page.locator(".guide-step-example").first().isVisible(),false);
+  assert.equal(await page.locator("#media-jump").isVisible(),false);
+  assert.deepEqual(await page.locator(".step-list .step-text").evaluateAll(nodes=>nodes.map(n=>n.firstChild?.textContent)),stepsBefore);
+  assert.equal(await page.locator(".avoid").isVisible(),true);
+  await textToggle.click();
+  assert.equal(await textToggle.getAttribute("aria-pressed"),"false");
+  assert.equal(await page.locator(".guide-step-example").first().isVisible(),true);
+  assert.equal(await page.evaluate(()=>window.__pulsStep===document.querySelector(".step-list .step")&&window.__pulsFigure===document.querySelector(".guide-step-example")),true);
   await page.locator("#media-jump").click();
   await page.waitForFunction(()=>{
    const first=document.querySelector(".guide-step-examples .aid-figure");
@@ -52,7 +66,11 @@ try{
    if(pin.file.endsWith(".mp4")){
     await media.evaluate(async el=>{el.muted=true;await el.play()});
     await page.waitForFunction(()=>[...document.querySelectorAll(".guide-step-example video")].some(v=>v.currentTime>0.15));
-    await media.evaluate(el=>el.pause());
+    await textToggle.click();
+     assert.equal(await media.evaluate(el=>el.paused),true);
+     await textToggle.click();
+     assert.equal(await media.evaluate(el=>el.paused),true);
+     await fig.scrollIntoViewIfNeeded();
    }else{
     await page.waitForFunction(file=>[...document.images].some(im=>im.src.endsWith(file)&&im.naturalWidth>0),pin.file);
     assert.deepEqual(await media.evaluate(im=>[im.naturalWidth,im.naturalHeight]),[pin.width,pin.height]);
