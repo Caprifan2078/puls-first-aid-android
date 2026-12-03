@@ -1,7 +1,7 @@
 name: PULS native recovery diagnostic
 on:
   pull_request:
-    branches: [qa/puls-human-factors-20261130, qa/puls-native-recovery-20261202, qa/puls-native-search-regression-20261202, qa/puls-ci-repair-20261202, qa/puls-stream-integrity-20261202, qa/puls-offline-smoke-readiness-20261202, qa/puls-frame-integrity-integrated-20261203, qa/puls-sos-recovery-quality-20261203, qa/puls-gallery-error-recovery-20261203]
+    branches: [qa/puls-human-factors-20261130, qa/puls-native-recovery-20261202, qa/puls-native-search-regression-20261202, qa/puls-ci-repair-20261202, qa/puls-stream-integrity-20261202, qa/puls-offline-smoke-readiness-20261202, qa/puls-frame-integrity-integrated-20261203, qa/puls-sos-recovery-quality-20261203, qa/puls-gallery-error-recovery-20261203, qa/puls-single-media-recovery-20261203]
     paths:
       - 'app/src/main/java/**'
       - 'app/build.gradle'
@@ -23,6 +23,29 @@ on:
 permissions:
   contents: read
 jobs:
+  video-quality:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Ensure bounded video fixture dependencies
+        timeout-minutes: 3
+        run: |
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15 update
+            sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15 install -y --no-install-recommends ffmpeg
+          fi
+          ffmpeg -version
+          ffprobe -version
+      - name: Validate isolated video candidates (required QA gate)
+        timeout-minutes: 5
+        run: |
+          command -v ffmpeg
+          command -v ffprobe
+          python3 -m unittest discover -s tools -p 'test_video_candidate.py' -v
+          python3 -m unittest discover -s tools -p 'test_video_quality_gate.py' -v
   recovery:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -69,20 +92,6 @@ jobs:
           assert '!frame.isAttachedToWindow()' in m
           print('PASS: source guard; actual Android launch is tested separately')
           PY
-      - name: Ensure video fixture dependencies are installed
-        run: |
-          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
-            sudo apt-get update
-            sudo apt-get install -y --no-install-recommends ffmpeg
-          fi
-          ffmpeg -version
-          ffprobe -version
-      - name: Validate isolated video candidate on synthetic fixture
-        run: |
-          command -v ffmpeg
-          command -v ffprobe
-          python3 -m unittest discover -s tools -p 'test_video_candidate.py' -v
-          python3 -m unittest discover -s tools -p 'test_video_quality_gate.py' -v
       - name: Test offline rhythm training policy
         run: node --test tools/rhythm_practice.test.cjs tools/family_plan.test.cjs tools/water_plan.test.cjs tools/evac_checklist.test.cjs tools/title_typo.test.cjs tools/search_corpus.test.cjs tools/child_navigation.test.cjs tools/body_browser.test.cjs
       - name: Test every canonical native search phrase and target
