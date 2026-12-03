@@ -77,6 +77,23 @@ try{
   await page.screenshot({path:"puls-pilot-retry-"+lang+".png",animations:"disabled"});
   await page.unroute(pattern,failOnce);
  }
+
+ // A slow optional thumbnail manifest cannot block the original inside a guide.
+ const previewPattern="**/media/review-previews/manifest.json";
+ let releasePreview,previewFinished=false,previewStarted=false;
+ const previewGate=new Promise(resolve=>{releasePreview=resolve});
+ const heldPreview=async route=>{previewStarted=true;await previewGate;previewFinished=true;await route.fulfill({status:404,body:"no previews"})};
+ await page.route(previewPattern,heldPreview);
+ try{
+  await page.goto(base+"/index.html#/topic/cpr");
+  await page.locator(".guide-step-example img").scrollIntoViewIfNeeded({timeout:5000});
+  await page.waitForFunction(()=>document.querySelector(".guide-step-example img")?.naturalWidth>0,null,{timeout:5000});
+  assert.equal(previewStarted,true);assert.equal(previewFinished,false);
+  await page.evaluate(()=>{window.__pulsOriginalImage=document.querySelector(".guide-step-example img")});
+  releasePreview();
+  await page.waitForFunction(()=>reviewLoading===false);
+  assert.equal(await page.evaluate(()=>window.__pulsOriginalImage===document.querySelector(".guide-step-example img")),true);
+ }finally{releasePreview();await page.unroute(previewPattern,heldPreview)}
  assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
  console.log("PASS real archived images decoded and video played inside all six bound steps with no external requests");
 }finally{await browser?.close();await new Promise(r=>server.close(r))}
