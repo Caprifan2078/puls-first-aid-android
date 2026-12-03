@@ -826,6 +826,6 @@ test('quarantined medical topic associations cannot surface through the visible 
  assert.deepEqual(JSON.parse(vm.runInContext("JSON.stringify(sanitizeReviewRows(rows)[0].labels.map(x=>x.id))",ctx)),["guide:other"]);
  assert.equal(ctx.rows[0].labels.length,2);
  const map=JSON.parse(js.split("const REVIEW_QUARANTINE=")[1].split(";")[0]);
- assert.equal(Object.keys(map).length,64);
- assert.equal(Object.values(map).flat().length,121);
+ assert.equal(Object.keys(map).length,82);
+ assert.equal(Object.values(map).flat().length,161);
 });
