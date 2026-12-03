@@ -68,6 +68,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Test native media byte range and repeated seeking
+        run: |
+          mkdir -p /tmp/puls-range-test
+          javac -d /tmp/puls-range-test app/src/main/java/com/puls/firstaid/rebuild/MediaByteRange.java tools/MediaByteRangeTest.java
+          java -cp /tmp/puls-range-test com.puls.firstaid.rebuild.MediaByteRangeTest
       - uses: android-actions/setup-android@v3
         with:
           packages: platform-tools
