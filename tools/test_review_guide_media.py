@@ -49,3 +49,19 @@ class ReviewImportTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,"invalid or duplicate"):
                 r.stage(self.root,self.html,self.decisions,self.root/"blocked")
         self.assertFalse((self.root/"blocked").exists())
+
+
+    def test_quarantine_exact_match_and_stage_rejection(self):
+        self.html.write_text("const PAGES="+json.dumps([self.page])+";const REVIEW_QUARANTINE="+json.dumps({"cpr":[self.name[:16]]})+";")
+        self.assertEqual(r.dossier(self.root,self.html,self.decisions,True),0)
+        data=r.read_json(self.decisions)
+        self.assertEqual(data["quarantined"][0]["file"],self.name)
+        data["rows"]=[{"file":self.name,"topic":"cpr","decision":"approved"}]
+        r.write_json(self.decisions,data)
+        with self.assertRaisesRegex(ValueError,"invalid or duplicate"):
+            r.stage(self.root,self.html,self.decisions,self.root/"blocked-new")
+        with self.assertRaisesRegex(ValueError,"missing or ambiguous"):
+            r.validate_quarantine_matches({},{"cpr":self.page},{"cpr":[self.name[:16]]})
+        collision=self.name[:16]+"c"*24+".jpg"
+        with self.assertRaisesRegex(ValueError,"missing or ambiguous"):
+            r.validate_quarantine_matches({self.name:self.row,collision:self.row},{"cpr":self.page},{"cpr":[self.name[:16]]})
