@@ -89,7 +89,7 @@ try{
   assert.deepEqual({missing:expectedFiles.filter(f=>!actualSet.has(f)),unexpected:actualFiles.filter(f=>!expectedSet.has(f))},{missing:[],unexpected:[]},"archive eligibility differs from independent manifest oracle");
   assert.equal(actualFiles.length,expectedFiles.length,"archive must not duplicate records");
   const inventoryText=await stats.innerText();
-  assert.match(inventoryText,new RegExp("(?:^|\\\n)"+photos+" (?:фото|photos) · "+videos+" (?:видео|videos)(?:\\\n|$)"),"incorrect inventory: "+inventoryText);
+  assert.ok(inventoryText.split(/\r?\n/).some(line=>line===photos+" фото · "+videos+" видео"||line===photos+" photos · "+videos+" videos"),"incorrect inventory: "+inventoryText);
   assert.match(await stats.innerText(),/Не входят в число проверенных|Not counted as clinically reviewed/);
   await page.evaluate(()=>{window.__archiveLink=document.querySelector("#review-link-slot a");window.__archiveStats=document.querySelector("#review-inventory-slot .review-inventory")});
   releaseFirstPreview();
