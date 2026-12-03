@@ -603,6 +603,18 @@ test('local review manifest isolates corrupt labels, duplicate files and exclude
  assert.equal(vm.runInContext("sanitizeReviewRows(rows).length",ctx),5000);
 });
 
+test('review media conflicts are rejected in either order; identical duplicates remain deduplicated',()=>{
+ const ctx=createSliceContext({});
+ vm.runInContext(js.slice(js.indexOf("function sanitizeReviewRows("),js.indexOf("async function fetchReviewManifest(")),ctx);
+ const base={file:"a".repeat(40)+".jpg",clinical_approval:false,rights_review:"pending",visual_review:"pending",author:"QA",license:"CC0",license_url:"https://creativecommons.org/publicdomain/zero/1.0/",source:"https://commons.wikimedia.org/wiki/File:QA.jpg",sha256:"a".repeat(64)};
+ for(const conflict of [{sha256:"b".repeat(64)},{author:"Different author"},{license_url:"https://creativecommons.org/licenses/by/4.0/"},{clinical_approval:true}]){
+  for(const rows of [[base,{...base,...conflict}],[{...base,...conflict},base]]){
+   ctx.rows=rows;assert.equal(vm.runInContext("sanitizeReviewRows(rows).length",ctx),0);
+  }
+ }
+ ctx.rows=[base,{...base}];assert.equal(vm.runInContext("sanitizeReviewRows(rows).length",ctx),1);
+});
+
 test('study navigation snapshot restores independent session, answer and exercise state',()=>{
  const ctx=createSliceContext({memoryId:"cpr",memoryRevealed:true,memoryPractice:"cpr",memoryScope:"critical",memorySkipped:new Set(["burn"]),memoryOrder:{id:"cpr",shuffled:[2,1,0],picked:[2]},memorySession:{target:5,again:1,partial:0,remembered:2}});
  vm.runInContext(js.slice(js.indexOf("function studyNavSnapshot()"),js.indexOf("function rememberNav(y)")),ctx);
