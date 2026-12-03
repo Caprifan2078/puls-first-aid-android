@@ -886,8 +886,9 @@ test('visually unusable black images and unrelated archival items stay hidden ac
  const a=js.indexOf("function sanitizeReviewRows("),b=js.indexOf("function selectReviewPreviews(",a);
  const ctx=createSliceContext({});vm.runInContext(js.slice(a,b),ctx);
  const hidden=JSON.parse(js.split("const REVIEW_HIDDEN_FILES=")[1].split(";")[0]);
- assert.equal(hidden.length,15);
- assert.equal(new Set(hidden).size,15);
+ assert.equal(hidden.length,23);
+ assert.equal(new Set(hidden).size,23);
+ assert.ok(hidden.includes('ecac292c944649f0e11584eab98a0285aaaa17e0.mp4'));
  const base={clinical_approval:false,rights_review:"pending",visual_review:"pending",author:"QA",license:"CC0",source:"https://commons.wikimedia.org/wiki/File:QA.jpg"};
  for(const file of hidden){
   ctx.rows=[{...base,file,labels:[{group:"medicine",id:"medicine:test"},{group:"equipment",id:"equipment:home:10"}]}];
