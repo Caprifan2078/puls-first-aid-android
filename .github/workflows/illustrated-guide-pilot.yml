@@ -44,6 +44,12 @@ jobs:
           run-id: 46195915101
           name: PULS-guide-gap-0
           path: pilot-input/stroke
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46193308983
+          name: PULS-guide-review-2
+          path: pilot-input/asthma-glucagon
       - name: Test exact media manifest contract
         run: python3 -m unittest discover -s tools -p test_guide_example_pilot.py -v
       - name: Assemble exact small educational media pack
