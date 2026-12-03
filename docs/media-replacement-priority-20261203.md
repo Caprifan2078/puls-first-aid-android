@@ -1,8 +1,8 @@
 # PULS — Priority visual replacement queue (2026-12-03)
 
-This is a research and acquisition queue, not approved medical content. The exact compiled #59 QA dossier (artifact 15706817200) had 499 guide/media associations; metadata inspection identified 121 unsuitable links in 64 topics (119 distinct files). The remaining 378 associations are still unverified. Do not copy external artwork without rights review. Do not depict an unsafe demonstration merely to fill a slot.
+This is a research and acquisition queue, not approved medical content. The exact compiled #59 QA dossier (artifact 15706817200) had 499 guide/media associations; two metadata screening rounds identified 161 unsuitable links in 82 topics. The remaining 338 associations are still unverified. Round two excludes 40 additional associations, including historic CPR, unrelated clinical research and incorrectly matched diseases. Do not copy external artwork without rights review. Do not depict an unsafe demonstration merely to fill a slot.
 
-## No remaining eligible topic candidates after quarantine (11)
+## No remaining eligible topic candidates after quarantine (16)
 
 | Guide ID | Desired visual, not a medical instruction | Primary source to compare |
 | --- | --- | --- |
@@ -17,6 +17,12 @@ This is a research and acquisition queue, not approved medical content. The exac
 | swallowed-object | Recognisable objects with separate high-risk battery/magnet category; no removal manoeuvre | [Alder Hey swallowed something](https://www.alderhey.nhs.uk/conditions/symptoms-checker/swallowed-something/) |
 | nose-ear-object | Contextual photo of common foreign objects; no blind removal technique | [NHS child accidents](https://www.nhs.uk/baby/first-aid-and-safety/first-aid/what-to-do-if-your-child-has-an-accident/) |
 | faint | Clinician-reviewed position and breathing assessment demonstration; do not use ammonia inhalant advertising | [NHS Fainting](https://www.nhs.uk/symptoms/fainting/) |
+
+| childfever | Age-appropriate recognition illustration and clear thermometer example, not a single disease-specific video | NHS child fever guidance (verify exact source before reuse) |
+| cord-prolapse | Clinician-reviewed educational visual that matches current emergency guidance; do not reuse historical obstetric diagrams | Professional maternity emergency guidance (verify exact source before reuse) |
+| priapism | Discreet, non-graphic recognition card with appropriate urgency; no unrelated ultrasound images | Clinical patient guidance (verify exact source before reuse) |
+| rectal-bleeding | Non-graphic symptom/urgency card; no single syndrome-specific diagnostic photograph | Clinical patient guidance (verify exact source before reuse) |
+| reduced-fetal-movement | Plain-language recognition card, not an ultrasound-service advertisement or image that implies reassurance | Professional maternity guidance (verify exact source before reuse) |
 
 ## Acceptance rubric
 
