@@ -53,7 +53,12 @@ try{
     await media.evaluate(async el=>{el.muted=true;await el.play()});
     await page.waitForFunction(()=>[...document.querySelectorAll(".guide-step-example video")].some(v=>v.currentTime>0.15));
     await media.evaluate(el=>el.pause());
-   }else await page.waitForFunction(file=>[...document.images].some(im=>im.src.endsWith(file)&&im.naturalWidth>0),pin.file);
+   }else{
+    await page.waitForFunction(file=>[...document.images].some(im=>im.src.endsWith(file)&&im.naturalWidth>0),pin.file);
+    assert.deepEqual(await media.evaluate(im=>[im.naturalWidth,im.naturalHeight]),[pin.width,pin.height]);
+    assert.deepEqual(await media.evaluate(im=>[Number(im.getAttribute("width")),Number(im.getAttribute("height"))]),[pin.width,pin.height]);
+    await fig.locator("[data-aid-zoom]").waitFor();
+   }
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
    await page.screenshot({path:"puls-pilot-"+topic+"-"+pin.step_index+".png",animations:"disabled"});
   }
