@@ -35,6 +35,14 @@ try{
   await page.goto(base+"/index.html#/topic/"+topic);
   const expected=pins.filter(p=>p.topic===topic);
   await page.waitForFunction(n=>document.querySelectorAll(".guide-step-example").length===n,expected.length);
+  await page.locator("#media-jump").click();
+  await page.waitForFunction(()=>{
+   const first=document.querySelector(".guide-step-examples .aid-figure");
+   if(!first)return false;
+   const r=first.getBoundingClientRect();
+   return r.top>=-1 && r.top<innerHeight*0.7;
+  },null,{timeout:5000});
+
   for(const pin of expected){
    const fig=page.locator('.guide-step-examples[data-example-index="'+pin.step_index+'"] .guide-step-example[data-example-file="'+pin.file+'"]');
    await fig.scrollIntoViewIfNeeded();
