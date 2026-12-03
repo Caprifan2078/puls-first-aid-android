@@ -68,6 +68,27 @@ class MediaQualityAuditTest(unittest.TestCase):
 
 
 
+    def test_gate_diagnostics_preserve_blocking_rules(self):
+        def report(rows, files=None, decode_errors=None, visible_short=None):
+            return {"summary": {
+                "files": len(rows) if files is None else files,
+                "decode_errors": sum(r["error"] is not None for r in rows) if decode_errors is None else decode_errors,
+                "visible_too_short_videos": sum("too_short_for_video" in r["flags"] and not r["fully_quarantined"] for r in rows) if visible_short is None else visible_short,
+            }, "records": rows}
+        short = {"category": "review", "file": "clip.mp4", "error": None,
+                 "flags": ["too_short_for_video"], "fully_quarantined": False,
+                 "duration_seconds": 0.58}
+        hidden = dict(short, fully_quarantined=True)
+        broken = {"category": "review", "file": "broken.jpg", "error": "checksum mismatch",
+                  "flags": ["decode_or_integrity_error"], "fully_quarantined": True}
+        self.assertEqual(audit.gate_failures(report([hidden])), [])
+        self.assertEqual(audit.gate_failures(report([short])), ["review/clip.mp4: visible short video (0.58 s)"])
+        self.assertEqual(audit.gate_failures(report([broken, hidden])), ["review/broken.jpg: decode/integrity failure: checksum mismatch"])
+        self.assertEqual(len(audit.gate_failures(report([short, broken]))), 2)
+        self.assertEqual(audit.gate_failures(report([])), ["No media files found"])
+        self.assertTrue(audit.gate_failures(report([hidden], decode_errors=1)))
+        self.assertTrue(audit.gate_failures(report([hidden], visible_short=1)))
+
     def test_flat_hash_collisions_are_reported_separately(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp); review=root/"review";review.mkdir();main=root/"main";main.mkdir()

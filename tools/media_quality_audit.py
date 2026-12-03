@@ -170,6 +170,24 @@ def audit(main, review, out, workers=4, quarantine=None):
     return report
 
 
+def gate_failures(report):
+    """Report exact blocking records, without changing the technical gate."""
+    summary = report["summary"]
+    failures = []
+    if not summary["files"]:
+        failures.append("No media files found")
+    for row in report["records"]:
+        key = f'{row["category"]}/{row["file"]}'
+        if row.get("error") is not None:
+            failures.append(f'{key}: decode/integrity failure: {row["error"]}')
+        if "too_short_for_video" in row["flags"] and not row["fully_quarantined"]:
+            failures.append(f'{key}: visible short video ({row.get("duration_seconds", "?")} s)')
+    # Preserve the original summary-based gate even if evidence is inconsistent.
+    if (summary["decode_errors"] or summary["visible_too_short_videos"]) and not failures:
+        failures.append("Technical failure reported without a matching record")
+    return failures
+
+
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--main", type=Path, required=True)
@@ -182,5 +200,6 @@ if __name__ == "__main__":
     m = re.search(r"const REVIEW_QUARANTINE\s*=\s*", html)
     quarantine = json.JSONDecoder().raw_decode(html[m.end():])[0] if m else {}
     result = audit(args.main, args.review, args.out, args.workers, quarantine)
-    if not result["summary"]["files"] or result["summary"]["decode_errors"] or result["summary"]["visible_too_short_videos"]:
-        raise SystemExit("No media or technical failures; inspect quality report before distribution")
+    failures = gate_failures(result)
+    if failures:
+        raise SystemExit("Media audit blocked:\n" + "\n".join(failures))
