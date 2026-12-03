@@ -2,7 +2,7 @@
 """Exact per-guide, step and medicine inventory from an APK; never approves assets."""
 import argparse, csv, hashlib, json, re, zipfile
 from pathlib import Path
-from review_guide_media import quarantine_map, excluded_association
+from review_guide_media import quarantine_map, excluded_association, hidden_files
 
 def array(html, name):
     m=re.search(r"const "+name+r"\s*=\s*", html)
@@ -80,7 +80,7 @@ def audit(apk):
         def approved(r, clinical=False):
             return r.get("rights_review")=="approved" and r.get("visual_review")=="approved" and bool(r.get("review_ref")) and (not clinical or r.get("clinical_approval") is True)
         html=z.read("assets/index.html").decode()
-        pages=array(html,"PAGES"); meds=array(html,"MEDICINES"); quarantine=quarantine_map(html)
+        pages=array(html,"PAGES"); meds=array(html,"MEDICINES"); quarantine=quarantine_map(html); hidden=hidden_files(html)
         quarantined=[]
         guides={p["id"]:{"name":p["ru"],"level":p.get("level","common"),"photos":0,"videos":0,"candidate_photos":0,"candidate_videos":0,"steps":[{"index":i,"text":t,"photos":0,"videos":0} for i,t in enumerate(p["stepsRu"])]} for p in pages}
         medicines={m["id"]:{"name":m["ru"],"local_photo":False,"approved_photo":False,"candidate_photos":0} for m in meds}
@@ -126,6 +126,7 @@ def audit(apk):
             name=r["file"]
             if not physical("review",r,name):
                 issues.append({"category":"review","file":name});continue
+            if name in hidden:continue
             labels=r.get("labels",[])
             if not isinstance(labels,list):
                 issues.append({"category":"review_label","file":name});continue
@@ -149,7 +150,7 @@ def audit(apk):
         summary={"guides":len(g),"steps":len(steps),"medicines":len(m),"guides_with_approved_photo":sum(x["photos"]>0 for x in g),"guides_with_approved_video":sum(x["videos"]>0 for x in g),"guides_with_candidate_photo":sum(x["candidate_photos"]>0 for x in g),"guides_with_candidate_video":sum(x["candidate_videos"]>0 for x in g),"steps_with_approved_photo":sum(x["photos"]>0 for x in steps),"steps_with_approved_video":sum(x["videos"]>0 for x in steps),"medicines_with_local_photo":sum(x["local_photo"] for x in m),"medicines_with_approved_photo":sum(x["approved_photo"] for x in m),"medicines_with_candidate_photo":sum(x["candidate_photos"]>0 for x in m)}
         # A topic-level picture never counts for a specific step, and candidates never count as approved.
         complete=not issues and all(summary[k]==summary[target] for k,target in [("guides_with_approved_photo","guides"),("guides_with_approved_video","guides"),("steps_with_approved_photo","steps"),("steps_with_approved_video","steps"),("medicines_with_approved_photo","medicines")])
-        return {"summary":summary,"complete":complete,"issues":issues,"quarantined_associations":quarantined,"guides":guides,"medicines":medicines}
+        return {"summary":summary,"complete":complete,"issues":issues,"quarantined_associations":quarantined,"hidden_files":sorted(hidden),"guides":guides,"medicines":medicines}
 def main():
     p=argparse.ArgumentParser();p.add_argument("--apk",type=Path,required=True);p.add_argument("--out",type=Path,required=True);p.add_argument("--require-complete",action="store_true");p.add_argument("--review-queue",type=Path);a=p.parse_args()
     report=audit(a.apk);a.out.write_text(json.dumps(report,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
