@@ -194,4 +194,73 @@ try{
   console.log("PASS: delayed optional manifest publishes one complete gallery snapshot");
   await ctx.close();
  }
+
+ // Direct topic entry must not construct unrelated media; equivalent visible results retain the DOM.
+ for(const lang of ["ru","en"]){
+  const ctx=await browser.newContext({viewport:{width:320,height:568},isMobile:true,hasTouch:true});
+  await ctx.addInitScript(lang=>localStorage.setItem("puls3.lang",JSON.stringify(lang)),lang);
+  const p=await ctx.newPage(),issues=[],requests=[];
+  p.on("pageerror",e=>issues.push(e.message));
+  const common={author:"QA",license:"CC BY-SA 3.0",license_url:"https://creativecommons.org/licenses/by-sa/3.0/",source:"https://commons.wikimedia.org/wiki/File:QA.jpg",clinical_approval:false,rights_review:"pending",visual_review:"pending",sha256:"c".repeat(64)};
+  const unrelated={...common,file:"a".repeat(40)+".jpg",title:"Unrelated",labels:[{id:"guide:burn",group:"guide",ru:"Ожог",en:"Burn"}]};
+  const rows=Array.from({length:25},(_,i)=>({...common,file:(i+2).toString(16).padStart(40,"0")+".jpg",title:i<12?"Alpha Beta":"Alpha Gamma",labels:[{id:"guide:cpr",group:"guide",ru:"СЛР",en:"CPR"}]}));
+  await p.route("**/media/review/manifest.json",r=>r.fulfill({json:{schema:1,review_only:[unrelated,...rows]}}));
+  await p.route("**/media/review-previews/manifest.json",r=>r.fulfill({status:404}));
+  await p.route("**/media/review/*.jpg",r=>{requests.push(r.request().url());return r.fulfill({contentType:"image/svg+xml",body:'<svg xmlns="http://www.w3.org/2000/svg" width="160" height="90"><rect width="160" height="90" fill="gray"/></svg>'})});
+  await p.goto("http://127.0.0.1:"+server.address().port+"/index.html#/review/guide/cpr");
+  await p.locator(".review-card").first().waitFor();
+  assert.equal(await p.locator(".review-card").count(),12);
+  assert.equal(await p.locator("#review-topic").inputValue(),"guide:cpr");
+  assert.ok(!requests.some(url=>url.endsWith(unrelated.file)));
+  await p.evaluate(()=>{window.originalCard=document.querySelector(".review-card");window.originalImage=document.querySelector(".review-card img")});
+  await p.locator("#review-q").fill("Alpha");
+  await p.locator("#review-q").fill("Alpha Beta");
+  assert.equal(await p.evaluate(()=>window.originalCard===document.querySelector(".review-card")&&window.originalImage===document.querySelector(".review-card img")),true);
+  assert.match(await p.locator("#review-count").innerText(),/12/);
+  assert.ok(await p.locator("#review-next").isHidden());
+  await p.locator("#review-q").fill("Alpha Gamma");
+  assert.equal(await p.evaluate(()=>window.originalCard===document.querySelector(".review-card")),false);
+  assert.ok(await p.locator("#review-next").isVisible());
+  await p.locator("#review-next").click();
+  assert.equal(await p.locator(".review-card").count(),1);
+  assert.ok(await p.locator("#review-next").isHidden());
+  await p.locator("#review-prev").click();
+  assert.equal(await p.locator(".review-card").count(),12);
+  assert.deepEqual(issues,[]);
+  await p.screenshot({path:"puls-media-stable-page-"+lang+".png",animations:"disabled"});
+  console.log("PASS: direct topic first render, stable DOM on equivalent visible results, counts and pagination",lang);
+  await ctx.close();
+ }
+
+ // Missing manifest in More must expose the same recovery route, not a dead end.
+ for(const lang of ["ru","en"]){
+  const ctx=await browser.newContext({viewport:{width:320,height:568},isMobile:true,hasTouch:true});
+  await ctx.addInitScript(lang=>localStorage.setItem("puls3.lang",JSON.stringify(lang)),lang);
+  const p=await ctx.newPage(),issues=[];let attempts=0;
+  p.on("pageerror",e=>issues.push(e.message));
+  const file="e".repeat(40)+".jpg";
+  const row={file,title:"Recovered gallery",author:"QA",license:"CC BY-SA 3.0",license_url:"https://creativecommons.org/licenses/by-sa/3.0/",source:"https://commons.wikimedia.org/wiki/File:QA.jpg",clinical_approval:false,rights_review:"pending",visual_review:"pending",sha256:"c".repeat(64),labels:[]};
+  await p.route("**/media/review/manifest.json",r=>{attempts++;return attempts===1?r.fulfill({status:503}):r.fulfill({json:{schema:1,review_only:[row]}})});
+  await p.route("**/media/review-previews/manifest.json",r=>r.fulfill({status:404}));
+  await p.route("**/media/review/"+file,r=>r.fulfill({contentType:"image/svg+xml",body:'<svg xmlns="http://www.w3.org/2000/svg" width="160" height="90"><rect width="160" height="90" fill="gray"/></svg>'}));
+  await p.goto("http://127.0.0.1:"+server.address().port+"/index.html#/more");
+  const link=p.locator('#review-link-slot a[href="#/review"]');
+  await link.waitFor({state:"visible"});
+  assert.match(await link.innerText(),lang==="ru"?/недоступна/:/unavailable/);
+  assert.equal(attempts,1);
+  await link.click();
+  await p.locator("#review-retry").click();
+  await p.locator(".review-card").waitFor();
+  assert.equal(attempts,2);
+  await p.locator('#nav a[href="#/sos"]').click();
+  await p.waitForFunction(()=>renderedHash==="#/sos");
+  assert.equal(await p.locator("#review-link-slot,#review-retry,.review-card").count(),0);
+  await p.locator('#nav a[href="#/more"]').click();
+  await link.waitFor({state:"visible"});
+  assert.doesNotMatch(await link.innerText(),/недоступна|unavailable/);
+  assert.equal(attempts,2);
+  assert.deepEqual(issues,[]);
+  console.log("PASS: missing gallery entry in More can recover, no SOS clutter",lang);
+  await ctx.close();
+ }
 }finally{await browser?.close();await new Promise(r=>server.close(r))}

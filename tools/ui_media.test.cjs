@@ -546,7 +546,9 @@ test('review page restoration clamps offsets and normalizes equivalent queries',
  assert.equal(vm.runInContext('reviewPageOffset(25,-12)',ctx),0);
  assert.equal(vm.runInContext('reviewPageOffset(25,13)',ctx),12);
  assert.equal(vm.runInContext('reviewPageOffset(25,NaN)',ctx),0);
- assert.equal(vm.runInContext('reviewRenderKey({q:"  ОЖЁГ   ТЕСТ ",kind:"photo",group:"guide",topic:"guide:burn"})===reviewRenderKey({q:"ожег тест",kind:"photo",group:"guide",topic:"guide:burn"})',ctx),true);
+ ctx.rows=Array.from({length:25},(_,i)=>({file:i+".jpg"}));
+ assert.equal(vm.runInContext('reviewRenderKey(rows)===reviewRenderKey(rows.slice())',ctx),true);
+ assert.equal(vm.runInContext('reviewRenderKey(rows)===reviewRenderKey(rows.slice().reverse())',ctx),false);
 });
 test('review thumbnail geometry accepts only bounded preview dimensions',()=>{
  const ctx=createSliceContext({state:{lang:"ru"},reviewOffset:0,reviewPreviewFiles:new Set(["a".repeat(40)+".jpg"]),reviewPreviewDimensions:new Map(),esc:String});
@@ -635,6 +637,32 @@ test('gallery Unicode canonical equivalence preserves matching rows and render k
   ctx.q=q;ctx.q2=q.normalize("NFD");
   const a=vm.runInContext('reviewRows(q).map(x=>x.file).join(",")',ctx),b=vm.runInContext('reviewRows(q2).map(x=>x.file).join(",")',ctx);
   assert.equal(a,b);assert.equal(a.split(",").length,count);
-  assert.equal(vm.runInContext('reviewRenderKey({q})===reviewRenderKey({q:q2})',ctx),true);
+  assert.equal(vm.runInContext('reviewRenderKey(reviewRows(q))===reviewRenderKey(reviewRows(q2))',ctx),true);
  }
+});
+
+
+test('gallery updates counts without rebuilding unchanged visible cards',()=>{
+ let writes=0,pauses=0;
+ const elements={"#review-results":{dataset:{},set innerHTML(value){writes++;this.html=value}},"#review-count":{},"#review-prev":{},"#review-next":{}};
+ const ctx=createSliceContext({$:id=>elements[id],state:{lang:"ru"},reviewOffset:0,
+  reviewFilterSnapshot:()=>({q:"",kind:"",group:"",topic:""}),
+  reviewRows:()=>ctx.rows,reviewCards:rows=>rows.slice(ctx.reviewOffset,ctx.reviewOffset+12).map(x=>x.file).join(","),
+  reviewResultCount:rows=>String(rows.length),pauseAidVideos:()=>{pauses++}});
+ vm.runInContext(js.slice(js.indexOf("function reviewPageOffset("),js.indexOf("function reviewTopicOptions(")),ctx);
+ ctx.rows=Array.from({length:5000},(_,i)=>({file:i+".jpg"}));
+ vm.runInContext("updateReviewGallery()",ctx);
+ assert.equal(writes,1);
+ ctx.rows=ctx.rows.slice(0,100);
+ vm.runInContext("updateReviewGallery()",ctx);
+ assert.equal(writes,1);assert.equal(pauses,1);assert.equal(elements["#review-count"].textContent,"100");
+ ctx.rows=ctx.rows.slice(1);
+ vm.runInContext("updateReviewGallery()",ctx);
+ assert.equal(writes,2);
+ vm.runInContext("reviewOffset=12;updateReviewGallery(false)",ctx);
+ assert.equal(writes,3);assert.equal(elements["#review-prev"].hidden,false);
+ vm.runInContext('state.lang="en";updateReviewGallery(false)',ctx);
+ assert.equal(writes,4);
+ ctx.rows=[];vm.runInContext("updateReviewGallery()",ctx);
+ assert.equal(writes,5);assert.equal(elements["#review-next"].hidden,true);
 });
