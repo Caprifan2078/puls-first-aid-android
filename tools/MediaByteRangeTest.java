@@ -47,6 +47,30 @@ public final class MediaByteRangeTest {
             try { bounded.readAllBytes(); throw new AssertionError("Truncated body accepted"); }
             catch (EOFException expected) { }
         }
+        // Chromium skips the requested prefix again, while other readers may read directly.
+        for (String request : new String[]{"bytes=2-4","bytes=2-","bytes=-3","bytes=0-2",null}) {
+            MediaByteRange r=MediaByteRange.parse(request,data.length);
+            byte[] expected=Arrays.copyOfRange(data,(int)r.start,(int)r.end+1);
+            try(InputStream direct=r.webViewBody(new ByteArrayInputStream(data))) {
+                check(Arrays.equals(direct.readAllBytes(),expected));
+            }
+            try(InputStream twice=r.webViewBody(new ByteArrayInputStream(data))) {
+                check(twice.available()==r.end+1);
+                MediaByteRange.skipFully(twice,r.start);
+                check(twice.available()==r.length());
+                check(Arrays.equals(twice.readAllBytes(),expected));
+            }
+        }
+        byte[] large=new byte[4096];
+        for(int i=0;i<large.length;i++)large[i]=(byte)(i*13);
+        for(int start=1;start<large.length;start+=17){
+            int end=Math.min(start+31,large.length-1);
+            MediaByteRange r=MediaByteRange.parse("bytes="+start+"-"+end,large.length);
+            try(InputStream in=r.webViewBody(new ByteArrayInputStream(large))){
+                MediaByteRange.skipFully(in,start);
+                check(Arrays.equals(in.readAllBytes(),Arrays.copyOfRange(large,start,end+1)));
+            }
+        }
         System.out.println("PASS MediaByteRange: full, bounded, open-ended, suffix, invalid, large offsets, EOF, skip");
     }
 }
