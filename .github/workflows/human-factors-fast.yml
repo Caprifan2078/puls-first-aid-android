@@ -1,7 +1,7 @@
 name: PULS human factors fast UI gate
 on:
   pull_request:
-    branches: [qa/puls-clean-emergency-ui-20261130, qa/puls-human-factors-20261130, qa/puls-native-search-regression-20261202, qa/puls-ci-repair-20261202, qa/puls-frame-integrity-integrated-20261203, qa/puls-sos-recovery-quality-20261203, qa/puls-audio-timing-integrity-20261203, qa/puls-gallery-manifest-recovery-20261203, qa/puls-single-media-recovery-20261203]
+    branches: [qa/puls-clean-emergency-ui-20261130, qa/puls-human-factors-20261130, qa/puls-native-search-regression-20261202, qa/puls-ci-repair-20261202, qa/puls-frame-integrity-integrated-20261203, qa/puls-sos-recovery-quality-20261203, qa/puls-audio-timing-integrity-20261203, qa/puls-gallery-manifest-recovery-20261203, qa/puls-single-media-recovery-20261203, qa/puls-independent-video-ci-20261203]
 permissions:
   contents: read
 jobs:
@@ -14,6 +14,7 @@ jobs:
           persist-credentials: false
       - run: python3 -m unittest discover -s tools -p 'test_exact_media_coverage.py'
       - run: python3 -m unittest discover -s tools -p 'test_apk_size_inventory.py'
+      - run: python3 -m unittest discover -s tools -p 'test_gradle_ci.py'
       - name: Verify native local route restoration
         run: |
           TMP="$(mktemp -d)"
