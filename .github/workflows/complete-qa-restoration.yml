@@ -31,9 +31,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.13'
-      - name: Preflight compiler and regression tests
+      - name: Independent source regression tests
         run: |
-          python3 tools/gradle_ci.py :app:compileDebugJavaWithJavac --delay 25
           python3 -m unittest discover -s tools -p 'test_guide_example_pilot.py' -v
           python3 -m unittest discover -s tools -p 'test_restore_review_media.py' -v
           node --test tools/ui_media.test.cjs
@@ -81,6 +80,7 @@ jobs:
           node tools/browser_review_smoke.mjs
       - name: Compile full APK and verify no archived media lost
         run: |
+          python3 tools/gradle_ci.py :app:compileDebugJavaWithJavac --delay 25
           python3 tools/gradle_ci.py :app:assembleDebug --delay 25
           APK=app/build/outputs/apk/debug/app-debug.apk
           python3 tools/restore_complete_qa.py verify --apk "$APK" --lock full-baseline-lock/puls-current-inventory-lock.json --out full-preservation.json
