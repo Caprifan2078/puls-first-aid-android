@@ -49,6 +49,9 @@ jobs:
       - name: Assemble exact small educational media pack
         run: python3 tools/package_guide_example_pilot.py
       - run: node --test tools/ui_media.test.cjs
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
       - name: Test actual inline media in Chromium
         run: |
           npm install --no-save --ignore-scripts playwright@1.56.1
@@ -87,7 +90,10 @@ jobs:
           profile: pixel_6
           emulator-options: -no-snapshot -no-window -no-audio -gpu swiftshader
           disable-animations: true
-          script: python3 tools/native_recovery_smoke.py
+          script: |
+            python3 tools/native_recovery_smoke.py
+            node tools/android_guide_media_smoke.mjs
+            PYTHONPATH=tools python3 -c 'from native_recovery_smoke import verify_offline, assert_no_app_crash; verify_offline(evidence_path="native-pilot-network-final.txt"); assert_no_app_crash("native-pilot-final")'
       - run: |
           cd app/build/outputs/apk/debug
           sha256sum app-debug.apk > apk.sha256
