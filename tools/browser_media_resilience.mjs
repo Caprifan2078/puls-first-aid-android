@@ -194,4 +194,41 @@ try{
   console.log("PASS: delayed optional manifest publishes one complete gallery snapshot");
   await ctx.close();
  }
+
+ // Direct topic entry must not construct unrelated media; equivalent visible results retain the DOM.
+ for(const lang of ["ru","en"]){
+  const ctx=await browser.newContext({viewport:{width:320,height:568},isMobile:true,hasTouch:true});
+  await ctx.addInitScript(lang=>localStorage.setItem("puls3.lang",JSON.stringify(lang)),lang);
+  const p=await ctx.newPage(),issues=[],requests=[];
+  p.on("pageerror",e=>issues.push(e.message));
+  const common={author:"QA",license:"CC BY-SA 3.0",license_url:"https://creativecommons.org/licenses/by-sa/3.0/",source:"https://commons.wikimedia.org/wiki/File:QA.jpg",clinical_approval:false,rights_review:"pending",visual_review:"pending",sha256:"c".repeat(64)};
+  const unrelated={...common,file:"a".repeat(40)+".jpg",title:"Unrelated",labels:[{id:"guide:burn",group:"guide",ru:"Ожог",en:"Burn"}]};
+  const rows=Array.from({length:25},(_,i)=>({...common,file:(i+2).toString(16).padStart(40,"0")+".jpg",title:i<12?"Alpha Beta":"Alpha Gamma",labels:[{id:"guide:cpr",group:"guide",ru:"СЛР",en:"CPR"}]}));
+  await p.route("**/media/review/manifest.json",r=>r.fulfill({json:{schema:1,review_only:[unrelated,...rows]}}));
+  await p.route("**/media/review-previews/manifest.json",r=>r.fulfill({status:404}));
+  await p.route("**/media/review/*.jpg",r=>{requests.push(r.request().url());return r.fulfill({contentType:"image/svg+xml",body:'<svg xmlns="http://www.w3.org/2000/svg" width="160" height="90"><rect width="160" height="90" fill="gray"/></svg>'})});
+  await p.goto("http://127.0.0.1:"+server.address().port+"/index.html#/review/guide/cpr");
+  await p.locator(".review-card").first().waitFor();
+  assert.equal(await p.locator(".review-card").count(),12);
+  assert.equal(await p.locator("#review-topic").inputValue(),"guide:cpr");
+  assert.ok(!requests.some(url=>url.endsWith(unrelated.file)));
+  await p.evaluate(()=>{window.originalCard=document.querySelector(".review-card");window.originalImage=document.querySelector(".review-card img")});
+  await p.locator("#review-q").fill("Alpha");
+  await p.locator("#review-q").fill("Alpha Beta");
+  assert.equal(await p.evaluate(()=>window.originalCard===document.querySelector(".review-card")&&window.originalImage===document.querySelector(".review-card img")),true);
+  assert.match(await p.locator("#review-count").innerText(),/12/);
+  assert.ok(await p.locator("#review-next").isHidden());
+  await p.locator("#review-q").fill("Alpha Gamma");
+  assert.equal(await p.evaluate(()=>window.originalCard===document.querySelector(".review-card")),false);
+  assert.ok(await p.locator("#review-next").isVisible());
+  await p.locator("#review-next").click();
+  assert.equal(await p.locator(".review-card").count(),1);
+  assert.ok(await p.locator("#review-next").isHidden());
+  await p.locator("#review-prev").click();
+  assert.equal(await p.locator(".review-card").count(),12);
+  assert.deepEqual(issues,[]);
+  await p.screenshot({path:"puls-media-stable-page-"+lang+".png",animations:"disabled"});
+  console.log("PASS: direct topic first render, stable DOM on equivalent visible results, counts and pagination",lang);
+  await ctx.close();
+ }
 }finally{await browser?.close();await new Promise(r=>server.close(r))}
