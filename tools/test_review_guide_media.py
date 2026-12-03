@@ -65,3 +65,17 @@ class ReviewImportTest(unittest.TestCase):
         collision=self.name[:16]+"c"*24+".jpg"
         with self.assertRaisesRegex(ValueError,"missing or ambiguous"):
             r.validate_quarantine_matches({self.name:self.row,collision:self.row},{"cpr":self.page},{"cpr":[self.name[:16]]})
+
+
+    def test_hidden_original_cannot_be_staged_or_counted(self):
+        self.html.write_text("const PAGES="+json.dumps([self.page])+";const REVIEW_HIDDEN_FILES="+json.dumps([self.name])+";")
+        self.assertEqual(r.dossier(self.root,self.html,self.decisions,True),0)
+        data=r.read_json(self.decisions)
+        self.assertEqual(data["hidden_files"],[self.name])
+        data["rows"]=[{"file":self.name,"topic":"cpr","decision":"approved"}]
+        r.write_json(self.decisions,data)
+        with self.assertRaisesRegex(ValueError,"invalid or duplicate"):
+            r.stage(self.root,self.html,self.decisions,self.root/"hidden-stage")
+        with patch.object(r,"candidates",return_value={}):
+            with self.assertRaisesRegex(ValueError,"missing hidden original"):
+                r.dossier(self.root,self.html,self.decisions,True)

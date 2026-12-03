@@ -1,4 +1,5 @@
 import json
+import hashlib
 from pathlib import Path
 import shutil
 import subprocess
@@ -41,6 +42,29 @@ class MediaQualityAuditTest(unittest.TestCase):
             self.assertIn("decode_or_integrity_error",rows["broken.jpg"]["flags"])
             self.assertTrue((root/"out/sheet-001.jpg").is_file())
             self.assertEqual(json.loads((root/"out/report.json").read_text())["summary"],report["summary"])
+
+
+    def test_single_frame_mp4_is_not_corruption_but_must_not_be_visible(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp); review=root/"review";review.mkdir();main=root/"main";main.mkdir()
+            name="a"*40+".mp4";p=review/name
+            subprocess.run(["ffmpeg","-v","error","-f","lavfi","-i","testsrc2=size=1280x720:rate=25","-frames:v","1","-c:v","libx264","-pix_fmt","yuv420p","-y",str(p)],check=True,timeout=30)
+            meta={"file":name,"sha256":hashlib.sha256(p.read_bytes()).hexdigest(),"labels":[{"group":"guide","id":"guide:burn"}]}
+            def report(quarantine,out):
+                (review/"manifest.json").write_text(json.dumps({"review_only":[meta]}))
+                return audit.audit(main,review,root/out,1,quarantine)
+            q={"burn":["a"*16]}
+            hidden=report(q,"hidden");r=hidden["records"][0]
+            self.assertEqual(r["duration_seconds"],0.04)
+            self.assertEqual(r["sampled_frames"],1)
+            self.assertIsNone(r["error"])
+            self.assertEqual(hidden["summary"]["too_short_videos"],1)
+            self.assertEqual(hidden["summary"]["visible_too_short_videos"],0)
+            self.assertEqual(report({},"visible")["summary"]["visible_too_short_videos"],1)
+            meta["labels"].append({"group":"medicine","id":"medicine:test"})
+            self.assertEqual(report(q,"mixed")["summary"]["visible_too_short_videos"],1)
+            meta["sha256"]="b"*64
+            self.assertEqual(report(q,"bad-hash")["summary"]["decode_errors"],1)
 
 
 if __name__ == "__main__":

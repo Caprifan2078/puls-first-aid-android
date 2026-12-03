@@ -1,6 +1,6 @@
 # PULS — Priority visual replacement queue (2026-12-03)
 
-This is a research and acquisition queue, not approved medical content. The exact compiled #59 QA dossier (artifact 15706817200) had 499 guide/media associations; two metadata screening rounds identified 161 unsuitable links in 82 topics. The remaining 338 associations are still unverified. Round two excludes 40 additional associations, including historic CPR, unrelated clinical research and incorrectly matched diseases. Do not copy external artwork without rights review. Do not depict an unsafe demonstration merely to fill a slot.
+This is a research and acquisition queue, not approved medical content. The exact compiled #59 QA dossier (artifact 15706817200) had 499 guide/media associations; two metadata screening rounds identified 162 unsuitable links in 82 topics. The remaining 337 associations are still unverified. Round two excludes 40 additional associations, including historic CPR, unrelated clinical research and incorrectly matched diseases. Do not copy external artwork without rights review. Do not depict an unsafe demonstration merely to fill a slot.
 
 ## No remaining eligible topic candidates after quarantine (16)
 
@@ -37,3 +37,13 @@ This is a research and acquisition queue, not approved medical content. The exac
 ## Current structural text audit
 
 162 guides, 504 RU/EN step pairs, zero empty steps, zero mismatched step counts, zero exact repeated Russian steps within a guide, all 162 include RU/EN avoid sections, 3–5 steps per guide. This is a structure check only, not a clinical content/completeness certification.
+
+## Full original-media technical audit (PR #63)
+
+Actual CI run 47088177239, evidence artifact 15710516451: 1,264 physical files, including 1,040 JPEGs and 224 MP4s. Four sample errors, 27 low-resolution flags, 10 low-contrast flags, no exact duplicate groups, 74 perceptual duplicate candidates. Contact sheets and per-file metadata are preserved in that artifact.
+
+The four sample errors have reported duration 0.04 seconds. All four associations were already quarantined. Decode the first frame and flag them as unusable video; a real checksum/decode error still blocks the full QA gate. A visible subsecond video also blocks it. Synthetic one-frame H.264 regression confirmed this distinction, including an alternate unblocked label and corrupted expected checksum.
+
+Visual inspection of the flagged contact sheet revealed ten black-looking chemical diagrams, one unrelated typeface sample, two unrelated historical newspaper clippings, and a Heatstroke film banner. Thirteen exact originals are hidden across all categories, and the film banner association is quarantined. Bytes remain preserved. A contact sheet cannot establish medical correctness, original legibility or full video quality. The 74 perceptual duplicate pairs require comparison before deletion.
+
+The review gallery now starts with zero video elements per twelve-card page and maintains at most one opened player, releasing its source before opening another. Actual Chromium and Android regression results for this revision remain pending.

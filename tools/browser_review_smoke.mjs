@@ -9,7 +9,8 @@ const rawRows=JSON.parse(await readFile(debug+"/media/review/manifest.json","utf
 const quarantineSource=await readFile(main+"/index.html","utf8");
 const quarantine=JSON.parse(quarantineSource.split("const REVIEW_QUARANTINE=")[1].split(";")[0]);
 const blocked=(r,l)=>l.group==="guide"&&Object.hasOwn(quarantine,l.id.slice(6))&&quarantine[l.id.slice(6)].includes(r.file.slice(0,16));
-const rows=rawRows.map(r=>({...r,labels:(r.labels||[]).filter(l=>!blocked(r,l))})).filter((r,i)=>r.labels.length||!(rawRows[i].labels||[]).some(l=>blocked(rawRows[i],l)));
+const hiddenFiles=new Set(JSON.parse(quarantineSource.split("const REVIEW_HIDDEN_FILES=")[1].split(";")[0]));
+const rows=rawRows.map(r=>({...r,labels:(r.labels||[]).filter(l=>!blocked(r,l))})).filter((r,i)=>!hiddenFiles.has(r.file)&&(r.labels.length||!(rawRows[i].labels||[]).some(l=>blocked(rawRows[i],l))));
 assert.ok(rows.some(r=>r.file.endsWith(".jpg")));
 assert.ok(rows.some(r=>r.file.endsWith(".mp4")));
 const server=createServer(async(req,res)=>{
@@ -106,6 +107,17 @@ try{
  await page.locator("#review-topic").selectOption("");
  await page.locator("#review-group").selectOption("");
  await page.locator("#review-kind").selectOption("video");
+ assert.equal(await page.locator(".review-card video").count(),0,"gallery must not allocate decoders before request");
+ const openers=page.locator("button[data-review-video]");
+ assert.ok(await openers.count()>=2,"real full archive contains multiple videos");
+ await openers.first().click();
+ await page.locator(".review-card video").evaluate(v=>{window.__galleryFirstPlayer=v});
+ await openers.nth(1).click();
+ assert.equal(await page.locator(".review-card video").count(),1);
+ assert.equal(await page.evaluate(()=>!window.__galleryFirstPlayer.isConnected&&!window.__galleryFirstPlayer.hasAttribute("src")&&window.__galleryFirstPlayer.paused),true);
+ assert.equal(await openers.first().isVisible(),true);
+ await openers.first().click();
+ assert.equal(await page.locator(".review-card video").count(),1);
  const video=page.locator(".review-card video").first();
  await video.scrollIntoViewIfNeeded();
  assert.equal(await video.evaluate(v=>v.paused),true);
