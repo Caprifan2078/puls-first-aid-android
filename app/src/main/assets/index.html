@@ -784,7 +784,7 @@ function sanitizeReviewRows(rows){
    if(!l||typeof l.id!=="string"||!["guide","medicine","kit","equipment"].includes(l.group)||ids.has(l.id))continue;
    const validId=l.group==="equipment"?(/^(equipment:[a-z0-9-]+(?::[0-9]+)?|guide:equipment)$/.test(l.id)):(l.id.startsWith(l.group+":")&&/^[a-z0-9-]+$/.test(l.id.slice(l.group.length+1)));
    if(!validId)continue;
-   if(l.group==="guide"&&(REVIEW_QUARANTINE[l.id.slice(6)]||[]).includes(r.file.slice(0,16))){quarantined=true;continue}
+   if(l.group==="guide"&&Object.hasOwn(REVIEW_QUARANTINE,l.id.slice(6))&&REVIEW_QUARANTINE[l.id.slice(6)].includes(r.file.slice(0,16))){quarantined=true;continue}
    if(r.file==="82689bebfa6a3c2fa9d6c7efbf78a5c542d60cb2.mp4"&&l.id==="guide:unconscious")continue;
    ids.add(l.id);labels.push({id:l.id,group:l.group,ru:typeof l.ru==="string"?l.ru:l.id,en:typeof l.en==="string"?l.en:l.id});
   }
