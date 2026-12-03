@@ -44,6 +44,8 @@ jobs:
           run-id: 46195915101
           name: PULS-guide-gap-0
           path: pilot-input/stroke
+      - name: Test exact media manifest contract
+        run: python3 -m unittest discover -s tools -p test_guide_example_pilot.py -v
       - name: Assemble exact small educational media pack
         run: python3 tools/package_guide_example_pilot.py
       - run: node --test tools/ui_media.test.cjs
