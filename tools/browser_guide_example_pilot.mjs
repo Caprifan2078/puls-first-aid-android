@@ -107,5 +107,5 @@ try{
  }finally{releasePreview();await page.unroute(previewPattern,heldPreview)}
  console.log("PASS guide originals before optional previews");
  assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
- console.log("PASS real archived images decoded and video played inside all six bound steps with no external requests");
+ console.log("PASS real archived images decoded and video played inside all bound steps with no external requests");
 }finally{await browser?.close();await new Promise(r=>server.close(r))}
