@@ -828,7 +828,7 @@ test('quarantined medical topic associations cannot surface through the visible 
  assert.equal(ctx.rows[0].labels.length,2);
  const map=JSON.parse(js.split("const REVIEW_QUARANTINE=")[1].split(";")[0]);
  assert.equal(Object.keys(map).length,82);
- assert.equal(Object.values(map).flat().length,161);
+ assert.equal(Object.values(map).flat().length,162);
 });
 
 test('discarded videos release source and decoder, background pause retains source',()=>{
@@ -877,4 +877,20 @@ test('gallery activates only one exact local video and releases previous player'
  assert.equal(root.querySelectorAll().length,1);assert.equal(released,1);
  assert.equal(vm.runInContext("activateReviewVideo(one.button)",ctx),true);
  assert.equal(root.querySelectorAll().length,1);assert.equal(two.button.hidden,false);assert.equal(created,3);
+});
+
+test('visually unusable black images and unrelated archival items stay hidden across all labels',()=>{
+ const a=js.indexOf("function sanitizeReviewRows("),b=js.indexOf("function selectReviewPreviews(",a);
+ const ctx=createSliceContext({});vm.runInContext(js.slice(a,b),ctx);
+ const hidden=JSON.parse(js.split("const REVIEW_HIDDEN_FILES=")[1].split(";")[0]);
+ assert.equal(hidden.length,13);
+ assert.equal(new Set(hidden).size,13);
+ const base={clinical_approval:false,rights_review:"pending",visual_review:"pending",author:"QA",license:"CC0",source:"https://commons.wikimedia.org/wiki/File:QA.jpg"};
+ for(const file of hidden){
+  ctx.rows=[{...base,file,labels:[{group:"medicine",id:"medicine:test"},{group:"equipment",id:"equipment:home:10"}]}];
+  assert.equal(vm.runInContext("sanitizeReviewRows(rows).length",ctx),0);
+  assert.equal(ctx.rows[0].labels.length,2);
+ }
+ ctx.rows=[{...base,file:"a".repeat(40)+".jpg",labels:[{group:"medicine",id:"medicine:test"}]}];
+ assert.equal(vm.runInContext("sanitizeReviewRows(rows).length",ctx),1);
 });
