@@ -49,6 +49,12 @@ try{
    const fig=page.locator('.guide-step-examples[data-example-index="'+pin.step_index+'"] .guide-step-example[data-example-file="'+pin.file+'"]');
    await fig.scrollIntoViewIfNeeded();
    assert.equal(await fig.evaluate(e=>!!e.closest("details:not([open])")),false);
+   if(pin.file.endsWith(".mp4")){
+    assert.equal(await fig.locator("video").count(),0,"guide must not initialize video automatically");
+    await fig.locator("[data-guide-video]").click();
+    assert.equal(await fig.locator("video").count(),1);
+    assert.equal(await fig.locator("video").evaluate(v=>v.paused),true);
+   }
    const media=fig.locator(pin.file.endsWith(".mp4")?"video":"img");
    assert.equal(await media.getAttribute("src"),"media/review/"+pin.file);
    if(pin.file.endsWith(".mp4")){
