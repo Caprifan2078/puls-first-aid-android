@@ -669,7 +669,7 @@ test('gallery updates counts without rebuilding unchanged visible cards',()=>{
  const ctx=createSliceContext({$:id=>elements[id],state:{lang:"ru"},reviewOffset:0,
   reviewFilterSnapshot:()=>({q:"",kind:"",group:"",topic:""}),
   reviewRows:()=>ctx.rows,reviewCards:rows=>rows.slice(ctx.reviewOffset,ctx.reviewOffset+12).map(x=>x.file).join(","),
-  reviewResultCount:rows=>String(rows.length),pauseAidVideos:()=>{pauses++}});
+  reviewResultCount:rows=>String(rows.length),releaseAidVideos:()=>{pauses++}});
  vm.runInContext(js.slice(js.indexOf("function reviewPageOffset("),js.indexOf("function reviewTopicOptions(")),ctx);
  ctx.rows=Array.from({length:5000},(_,i)=>({file:i+".jpg"}));
  vm.runInContext("updateReviewGallery()",ctx);
@@ -828,4 +828,20 @@ test('quarantined medical topic associations cannot surface through the visible 
  const map=JSON.parse(js.split("const REVIEW_QUARANTINE=")[1].split(";")[0]);
  assert.equal(Object.keys(map).length,82);
  assert.equal(Object.values(map).flat().length,161);
+});
+
+test('discarded videos release source and decoder, background pause retains source',()=>{
+ const a=js.indexOf("function pauseAidVideos("),b=js.indexOf('document.addEventListener("toggle"',a);
+ const events=[];
+ const video={pause:()=>events.push("pause"),removeAttribute:k=>events.push("remove "+k),load:()=>events.push("load")};
+ const root={querySelectorAll:()=>[video]};
+ const ctx=createSliceContext({root});
+ vm.runInContext(js.slice(a,b),ctx);
+ vm.runInContext("pauseAidVideos(root)",ctx);
+ assert.deepEqual(events,["pause"]);events.length=0;
+ vm.runInContext("releaseAidVideos(root)",ctx);
+ assert.deepEqual(events,["pause","remove src","load"]);events.length=0;
+ ctx.root={querySelectorAll:()=>[{pause(){throw Error("stale video")}},video]};
+ vm.runInContext("releaseAidVideos(root);releaseAidVideos(null)",ctx);
+ assert.deepEqual(events,["pause","remove src","load"]);
 });
