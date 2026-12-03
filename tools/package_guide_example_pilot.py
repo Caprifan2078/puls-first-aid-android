@@ -16,10 +16,61 @@ HTML = ROOT / "app/src/main/assets/index.html"
 DEST = ROOT / "app/src/debug/assets/media/review"
 FIELDS = ("sha256", "source", "author", "license", "license_url")
 MAX_BYTES = 10_000_000
+MAX_IMAGE_SIDE = 4096
+MAX_IMAGE_PIXELS = 8_000_000
 
 
 def digest(data):
     return hashlib.sha256(data).hexdigest()
+
+
+def jpeg_geometry(data):
+    """Read JPEG frame dimensions without dependencies or full pixel allocation."""
+    if len(data) < 4 or data[:2] != b"\xff\xd8":
+        raise ValueError("invalid JPEG header")
+    i = 2
+    sof = {0xc0, 0xc1, 0xc2, 0xc3, 0xc5, 0xc6, 0xc7, 0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf}
+    while i < len(data):
+        if data[i] != 0xff:
+            break
+        while i < len(data) and data[i] == 0xff:
+            i += 1
+        if i >= len(data):
+            break
+        marker = data[i]
+        i += 1
+        if marker in (0xd9, 0xda):
+            break
+        if marker == 0x01 or 0xd0 <= marker <= 0xd7:
+            continue
+        if i + 2 > len(data):
+            break
+        length = int.from_bytes(data[i:i+2], "big")
+        if length < 2 or i + length > len(data):
+            break
+        if marker in sof:
+            if length < 8:
+                break
+            height = int.from_bytes(data[i+3:i+5], "big")
+            width = int.from_bytes(data[i+5:i+7], "big")
+            if not (0 < width <= MAX_IMAGE_SIDE and 0 < height <= MAX_IMAGE_SIDE
+                    and width * height <= MAX_IMAGE_PIXELS):
+                raise ValueError("JPEG geometry outside pilot budget")
+            return width, height
+        i += length
+    raise ValueError("missing or truncated JPEG frame")
+
+
+def pin_geometry(pin):
+    if pin["file"].endswith(".mp4"):
+        if "width" in pin or "height" in pin:
+            raise ValueError("unexpected photo geometry on video")
+        return None
+    w, h = pin.get("width"), pin.get("height")
+    if (type(w) is not int or type(h) is not int or not 0 < w <= MAX_IMAGE_SIDE
+            or not 0 < h <= MAX_IMAGE_SIDE or w*h > MAX_IMAGE_PIXELS):
+        raise ValueError("invalid pinned photo geometry")
+    return w, h
 
 
 def pins_from(html):
@@ -40,6 +91,7 @@ def pins_from(html):
             raise ValueError("invalid pilot filename")
         if not re.fullmatch(r"[a-f0-9]{64}", pin["sha256"]):
             raise ValueError("invalid pilot digest")
+        geometry = pin_geometry(pin)
         p = topics[pin["topic"]]
         i = pin["step_index"]
         if type(i) is not int or i < 0 or i >= len(p["stepsRu"]) or pin["step_ru"] != p["stepsRu"][i] or pin["step_en"] != p["stepsEn"][i]:
@@ -48,7 +100,8 @@ def pins_from(html):
         if key in bindings:
             raise ValueError("duplicate step binding")
         bindings.add(key)
-        if file in result and any(result[file][0][k] != pin[k] for k in FIELDS):
+        if file in result and (any(result[file][0][k] != pin[k] for k in FIELDS)
+                               or pin_geometry(result[file][0]) != geometry):
             raise ValueError("conflicting media provenance")
         result.setdefault(file, []).append(pin)
     return result, topics
@@ -126,6 +179,8 @@ def make_pack(source, dest, html=HTML):
             if not path.is_file():
                 path = report.parent / raw
             validate(row, path)
+            if file.endswith(".jpg") and jpeg_geometry(path.read_bytes()) != pin_geometry(pins[file][0]):
+                raise ValueError("archived JPEG geometry mismatch " + file)
             if file in selected:
                 raise ValueError("ambiguous pilot source " + file)
             selected[file] = (row, path)
@@ -167,8 +222,11 @@ def verify_apk(apk, dest, html=HTML):
         if actual != set(expected) or any(n.startswith("assets/media/review-previews/") for n in names):
             raise ValueError("unexpected review assets in illustrated pilot")
         for name, sha in expected.items():
-            if digest(z.read(name)) != sha:
+            data = z.read(name)
+            if digest(data) != sha:
                 raise ValueError("pilot APK digest mismatch " + name)
+            if name.endswith(".jpg") and jpeg_geometry(data) != pin_geometry(pins[name[len(root):]][0]):
+                raise ValueError("packaged JPEG geometry mismatch " + name)
         payload = json.loads(z.read(root + "manifest.json"))
         summary = validate_pilot_manifest(payload, pins, topics)
         for row in payload["review_only"]:
