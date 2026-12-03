@@ -18,6 +18,20 @@ def command(args, timeout=30):
     return p.stdout
 
 
+def geometry_flags(w, h, *, video=False):
+    """Separate narrow diagrams from genuinely small originals, retaining legacy flags."""
+    if min(w, h) <= 0:
+        raise ValueError("invalid media geometry")
+    short, long = min(w, h), max(w, h)
+    flags = []
+    if short < (360 if video else 320) or (not video and long < 640):
+        flags.append("low_original_resolution")
+        flags.append("low_long_edge" if long < 640 else "low_short_edge_only")
+    if long / short >= 4:
+        flags.append("extreme_aspect_ratio")
+    return flags
+
+
 def photo_metrics(img):
     w, h = img.size
     small = ImageOps.grayscale(img.copy())
@@ -25,9 +39,7 @@ def photo_metrics(img):
     tiny = small.resize((9, 8), Image.Resampling.LANCZOS)
     px = list(tiny.getdata())
     dhash = sum((px[y*9+x] > px[y*9+x+1]) << (y*8+x) for y in range(8) for x in range(8))
-    flags = []
-    if min(w, h) < 320 or max(w, h) < 640:
-        flags.append("low_original_resolution")
+    flags = geometry_flags(w, h)
     if ImageStat.Stat(small).stddev[0] < 8:
         flags.append("low_contrast_or_flat")
     return {"width": w, "height": h, "dhash": f"{dhash:016x}", "flags": flags}
@@ -66,8 +78,7 @@ def inspect_file(item):
             if not math.isfinite(duration) or duration <= 0 or min(w, h) <= 0:
                 raise ValueError("invalid video geometry or duration")
             result.update(width=w, height=h, duration_seconds=round(duration, 3), codec=stream.get("codec_name"))
-            if min(w, h) < 360:
-                result["flags"].append("low_original_resolution")
+            result["flags"].extend(geometry_flags(w, h, video=True))
             # Single-frame / extremely short MP4s are not useful instructional clips.
             # Decode their first frame without seeking past it; preserve integrity checks.
             too_short = duration < 1.0
@@ -159,6 +170,9 @@ def audit(main, review, out, workers=4, quarantine=None):
     summary = {"files": len(records), "photos": sum(r["file"].endswith(".jpg") for r in records),
                "videos": sum(r["file"].endswith(".mp4") for r in records), "decode_errors": sum(r["error"] is not None for r in records),
                "low_resolution": sum("low_original_resolution" in r["flags"] for r in records),
+               "low_long_edge": sum("low_long_edge" in r["flags"] for r in records),
+               "low_short_edge_only": sum("low_short_edge_only" in r["flags"] for r in records),
+               "extreme_aspect_ratio": sum("extreme_aspect_ratio" in r["flags"] for r in records),
                "low_contrast": sum("low_contrast_or_flat" in r["flags"] for r in records),
                "exact_duplicate_groups": len(exact), "near_duplicate_pairs": len(near), "low_information_hash_pairs": len(low_information_pairs),
                "too_short_videos": sum("too_short_for_video" in r["flags"] for r in records),
