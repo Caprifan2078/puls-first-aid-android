@@ -86,6 +86,12 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
       - run: |
           if [ -e /dev/kvm ]; then sudo chmod a+rw /dev/kvm; fi
+      # The host emulator process disappeared during AVC decoding in repeated QA runs.
+      # Use the guest software codec for CI, without changing production app settings.
+      - name: Configure emulator software media decoding
+        run: |
+          mkdir -p "$HOME/.android"
+          printf '\x25s\n' 'HardwareDecoder = off' 'Vulkan = off' >> "$HOME/.android/advancedFeatures.ini"
       - uses: reactivecircus/android-emulator-runner@v2
         env:
           ANDROID_I_WANT_MY_TCG: 'yes'
@@ -94,7 +100,7 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_6
-          emulator-options: -no-snapshot -no-window -no-audio -gpu swiftshader
+          emulator-options: -no-snapshot -no-window -no-audio -gpu swiftshader -feature -Vulkan
           disable-animations: true
           script: |
             python3 tools/native_recovery_smoke.py
