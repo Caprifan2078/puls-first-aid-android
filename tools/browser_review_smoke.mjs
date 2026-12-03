@@ -32,8 +32,12 @@ try{
  await context.route("**/*",route=>{if(route.request().url().startsWith(url+"/"))return route.continue();external.push(route.request().url());return route.abort()});
  const page=await context.newPage();page.on("pageerror",e=>errors.push(e.message));
  // A slow local media inventory must not rebuild the study UI.
- let releaseManifest;
+ let releaseManifest,releaseFirstPreview;
  const manifestGate=new Promise(resolve=>{releaseManifest=resolve});
+ const firstPreviewGate=new Promise(resolve=>{releaseFirstPreview=resolve});
+ const firstPreviewPattern="**/media/review-previews/manifest.json";
+ const holdFirstPreview=async route=>{await firstPreviewGate;await route.continue()};
+ await page.route(firstPreviewPattern,holdFirstPreview);
  await page.route("**/media/review/manifest.json",async route=>{await manifestGate;await route.continue()});
  await page.goto(url+"/index.html#/more");
  await page.locator(".study-section > summary").click();
@@ -45,6 +49,22 @@ try{
  assert.equal(await page.evaluate(()=>window.studyBeforeMedia===document.querySelector("#memory-card")),true,"media arrival must not replace the active study card");
  assert.match(await gallery.innerText(),/фото|photos/);
  assert.match(await gallery.innerText(),/видео|videos/);
+ try{
+  assert.equal(await page.evaluate(()=>reviewMedia===null&&Array.isArray(guideOriginalRows)),true);
+  const library=page.locator(".library-status");
+  if(!(await library.evaluate(d=>d.open)))await library.locator("summary").click();
+  const stats=library.locator(".review-inventory");
+  await stats.waitFor();
+  const photos=rows.filter(r=>r.file.endsWith(".jpg")).length,videos=rows.filter(r=>r.file.endsWith(".mp4")).length;
+  assert.ok((await stats.innerText()).includes(String(photos)));
+  assert.ok((await stats.innerText()).includes(String(videos)));
+  assert.match(await stats.innerText(),/Не входят в число проверенных|Not counted as clinically reviewed/);
+  await page.evaluate(()=>{window.__archiveLink=document.querySelector("#review-link-slot a");window.__archiveStats=document.querySelector("#review-inventory-slot .review-inventory")});
+  releaseFirstPreview();
+  await page.waitForFunction(()=>!reviewLoading&&Array.isArray(reviewMedia));
+  assert.equal(await page.evaluate(()=>window.__archiveLink===document.querySelector("#review-link-slot a")&&window.__archiveStats===document.querySelector("#review-inventory-slot .review-inventory")&&window.studyBeforeMedia===document.querySelector("#memory-card")),true);
+  console.log("PASS review-only inventory and gallery link available before optional previews");
+ }finally{releaseFirstPreview();await page.unroute(firstPreviewPattern,holdFirstPreview)}
  await gallery.click();
  await page.locator("#review-results").waitFor();
  assert.equal(await page.locator(".review-card").count(),Math.min(12,rows.length));
