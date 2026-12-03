@@ -69,6 +69,9 @@ jobs:
         run: |
           APK=app/build/outputs/apk/debug/app-debug.apk
           python3 tools/package_guide_example_pilot.py --apk "$APK"
+          # The CLI emits verified guide/phrase counts consumed by the offline emulator smoke.
+          python3 tools/verify_native_assets.py --apk "$APK"
+          test -s native-guide-count.txt && test -s native-phrase-count.txt
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
       - run: |
           if [ -e /dev/kvm ]; then sudo chmod a+rw /dev/kvm; fi
