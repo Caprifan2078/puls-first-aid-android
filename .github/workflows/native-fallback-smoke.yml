@@ -1,13 +1,15 @@
 name: PULS native recovery diagnostic
 on:
   pull_request:
-    branches: [qa/puls-human-factors-20261130, qa/puls-native-recovery-20261202, qa/puls-native-search-regression-20261202, qa/puls-ci-repair-20261202, qa/puls-stream-integrity-20261202, qa/puls-offline-smoke-readiness-20261202, qa/puls-frame-integrity-integrated-20261203, qa/puls-sos-recovery-quality-20261203, qa/puls-gallery-error-recovery-20261203, qa/puls-single-media-recovery-20261203]
+    branches: [qa/puls-human-factors-20261130, qa/puls-native-recovery-20261202, qa/puls-native-search-regression-20261202, qa/puls-ci-repair-20261202, qa/puls-stream-integrity-20261202, qa/puls-offline-smoke-readiness-20261202, qa/puls-frame-integrity-integrated-20261203, qa/puls-sos-recovery-quality-20261203, qa/puls-gallery-error-recovery-20261203, qa/puls-single-media-recovery-20261203, qa/puls-independent-video-ci-20261203]
     paths:
       - 'app/src/main/java/**'
       - 'app/build.gradle'
       - 'app/src/main/AndroidManifest.xml'
       - 'tools/*Test.java'
       - 'tools/video_candidate*.py'
+      - 'tools/gradle_ci.py'
+      - 'tools/test_gradle_ci.py'
       - 'tools/test_video*.py'
       - 'tools/native_recovery_smoke.py'
       - 'tools/test_native_recovery_smoke.py'
@@ -100,7 +102,9 @@ jobs:
       - name: Test native smoke diagnostic harness
         run: python3 -m unittest discover -s tools -p 'test_native_recovery_smoke.py' -v
       - name: Compile internal diagnostic only (not a distribution build)
-        run: gradle --no-daemon :app:assembleDebug
+        run: |
+          python3 -m unittest discover -s tools -p 'test_gradle_ci.py' -v
+          python3 tools/gradle_ci.py :app:assembleDebug --delay 25 --timeout 360
       - name: Verify native assets equal exact canonical source
         run: |
           python3 -m unittest discover -s tools -p 'test_verify_native_assets.py' -v
