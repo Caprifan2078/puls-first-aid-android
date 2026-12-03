@@ -354,7 +354,7 @@ test('exact guide examples appear only beside their bound steps',()=>{
  const ctx=createSliceContext({PAGES:[{id:"unconscious"}],MED_LICENSE_URLS:new Set(),state:{lang:"ru"},esc:String,reviewMedia:[]});
  vm.runInContext(js.slice(js.indexOf("const AID_MEDIA_LICENSES"),js.indexOf("const AID_REFERENCE")),ctx);
  const pins=vm.runInContext("GUIDE_STEP_EXAMPLES",ctx);
- assert.equal(pins.length,6);
+ assert.equal(pins.length,9);
  for(const pin of pins){
   ctx.pin=pin;
   vm.runInContext('PAGES[0]={id:pin.topic,stepsRu:[],stepsEn:[]};PAGES[0].stepsRu[pin.step_index]=pin.step_ru;PAGES[0].stepsEn[pin.step_index]=pin.step_en;reviewMedia=[]',ctx);
