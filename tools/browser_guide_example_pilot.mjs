@@ -26,7 +26,7 @@ const server=createServer(async(req,res)=>{
 await new Promise(r=>server.listen(0,"127.0.0.1",r));
 let browser;
 try{
- browser=await chromium.launch({headless:true,args:["--no-sandbox"]});
+ browser=await chromium.launch({channel:"chrome",headless:true,args:["--no-sandbox"]});
  const page=await browser.newPage({viewport:{width:360,height:780},isMobile:true,hasTouch:true});
  const base="http://127.0.0.1:"+server.address().port,errors=[],external=[];
  page.on("pageerror",e=>errors.push(e.message));
