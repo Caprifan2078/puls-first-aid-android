@@ -57,8 +57,9 @@ try{
   const pattern="**/media/review/manifest.json";
   const failOnce=async route=>{requests++;if(requests===1)return route.fulfill({status:503,body:"unavailable"});return route.fallback()};
   await page.route(pattern,failOnce);
-  await page.goto(base+"/index.html#/topic/cpr");
+  await page.goto(base+"/index.html?qa=retry-"+lang+"#/topic/cpr");
   await page.waitForFunction(()=>document.querySelector("#guide-example-retry"));
+  assert.equal(requests,1,"fresh document must issue the intercepted manifest request");
   if(await page.locator("html").getAttribute("lang")!==lang)await page.locator("#langbtn").click();
   const retry=page.locator("#guide-example-retry");
   await retry.waitFor();
@@ -75,7 +76,9 @@ try{
   assert.equal(await page.evaluate(()=>window.__pulsOriginalStep===document.querySelector(".step-list .step")),true);
   assert.equal(requests,2);
   await page.screenshot({path:"puls-pilot-retry-"+lang+".png",animations:"disabled"});
+  await page.waitForFunction(()=>reviewLoading===false);
   await page.unroute(pattern,failOnce);
+  console.log("PASS guide manifest recovery "+lang);
  }
 
  // A slow optional thumbnail manifest cannot block the original inside a guide.
@@ -85,7 +88,7 @@ try{
  const heldPreview=async route=>{previewStarted=true;await previewGate;previewFinished=true;await route.fulfill({status:404,body:"no previews"})};
  await page.route(previewPattern,heldPreview);
  try{
-  await page.goto(base+"/index.html#/topic/cpr");
+  await page.goto(base+"/index.html?qa=held-preview#/topic/cpr");
   await page.locator(".guide-step-example img").scrollIntoViewIfNeeded({timeout:5000});
   await page.waitForFunction(()=>document.querySelector(".guide-step-example img")?.naturalWidth>0,null,{timeout:5000});
   assert.equal(previewStarted,true);assert.equal(previewFinished,false);
@@ -94,6 +97,7 @@ try{
   await page.waitForFunction(()=>reviewLoading===false);
   assert.equal(await page.evaluate(()=>window.__pulsOriginalImage===document.querySelector(".guide-step-example img")),true);
  }finally{releasePreview();await page.unroute(previewPattern,heldPreview)}
+ console.log("PASS guide originals before optional previews");
  assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
  console.log("PASS real archived images decoded and video played inside all six bound steps with no external requests");
 }finally{await browser?.close();await new Promise(r=>server.close(r))}
