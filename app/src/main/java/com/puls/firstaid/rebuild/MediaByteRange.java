@@ -67,6 +67,61 @@ final class MediaByteRange {
         }
     }
 
+    /**
+     * Android WebView may apply its HTTP Range to the returned stream again.
+     * The descriptor has already been positioned at the requested offset.
+     * Advertise a virtual, skip-only prefix so Chromium's second seek cannot
+     * discard the requested bytes. If a reader consumes the HTTP body directly,
+     * it sees only the real bounded bytes, never padding or pre-range data.
+     */
+    InputStream webViewBody(InputStream input) throws IOException {
+        skipFully(input, start);
+        InputStream body = limit(input, length());
+        if (!partial || start == 0) return body;
+        return new FilterInputStream(body) {
+            private long prefix = start;
+            private boolean closed;
+            private void ensureOpen() throws IOException {
+                if (closed) throw new IOException("Closed media stream");
+            }
+            @Override public int available() throws IOException {
+                ensureOpen();
+                int remaining = in.available();
+                return prefix >= Integer.MAX_VALUE - (long)remaining
+                        ? Integer.MAX_VALUE : (int)(prefix + remaining);
+            }
+            @Override public long skip(long n) throws IOException {
+                ensureOpen();
+                if (n <= 0) return 0;
+                long virtual = Math.min(prefix, n);
+                prefix -= virtual;
+                return virtual + (n > virtual ? in.skip(n - virtual) : 0);
+            }
+            @Override public int read() throws IOException {
+                ensureOpen();
+                prefix = 0;
+                return in.read();
+            }
+            @Override public int read(byte[] b, int off, int len) throws IOException {
+                Objects.requireNonNull(b);
+                ensureOpen();
+                if (off < 0 || len < 0 || off > b.length - len) throw new IndexOutOfBoundsException();
+                if (len == 0) return 0;
+                prefix = 0;
+                return in.read(b, off, len);
+            }
+            @Override public boolean markSupported() { return false; }
+            @Override public synchronized void mark(int limit) { }
+            @Override public synchronized void reset() throws IOException { throw new IOException("mark/reset unsupported"); }
+            @Override public synchronized void close() throws IOException {
+                if (!closed) {
+                    closed = true;
+                    super.close();
+                }
+            }
+        };
+    }
+
     static InputStream limit(InputStream input, long count) {
         Objects.requireNonNull(input);
         if (count < 0) throw new IllegalArgumentException("Negative range length");

@@ -24,9 +24,9 @@ try{
  page.on("pageerror",e=>errors.push(e.message));
  await page.route("**/*",r=>{if(r.request().url().startsWith(base+"/"))return r.continue();external.push(r.request().url());return r.abort()});
  await page.goto(base+"/index.html#/topic/unconscious");
- const pic=page.locator("#topic-media .recovery-study-photo img");
+ const pic=page.locator(".guide-step-examples[data-example-index=\"1\"] img");
  await pic.waitFor({state:"visible",timeout:20000});
- await page.waitForFunction(()=>document.querySelector("#topic-media .recovery-study-photo img")?.naturalWidth>0);
+ await page.waitForFunction(()=>document.querySelector(".guide-step-examples[data-example-index=\"1\"] img")?.naturalWidth>0);
  assert.equal(await pic.getAttribute("src"),"media/review/"+photo);
  assert.equal(await pic.evaluate(e=>!!e.closest("details:not([open])")),false);
  assert.ok(await page.evaluate(()=>document.querySelector(".step-list").compareDocumentPosition(document.querySelector("#topic-media"))&Node.DOCUMENT_POSITION_FOLLOWING));
@@ -34,7 +34,7 @@ try{
  assert.equal(await page.locator("#topic-media video[src*='82689beb']").count(),0);
  assert.ok(await page.locator("#topic-media a[href*='redcross.org.uk']").isVisible());
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
- await page.locator("#topic-media").scrollIntoViewIfNeeded();
+ await pic.scrollIntoViewIfNeeded();
  await page.screenshot({path:"puls-recovery-guide-inline.png",animations:"disabled"});
  assert.equal(await page.locator(".guide-options").evaluate(e=>e.open),false);
  assert.equal(await page.locator(".step-cue,.guide-visual").count(),0);
@@ -51,5 +51,5 @@ try{
  assert.equal(await page.locator(".step-cue,.guide-visual").count(),0);
  await page.screenshot({path:"puls-burn-clean.png",fullPage:true,animations:"disabled"});
  assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
- console.log("PASS actual recovery-guide photograph decoded offline below steps; unrelated video excluded; online video labelled.");
+ console.log("PASS actual recovery-guide photograph decoded offline inside step two; unrelated video excluded; online video labelled.");
 }finally{await browser?.close();await new Promise(r=>server.close(r))}

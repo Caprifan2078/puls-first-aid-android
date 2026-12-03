@@ -350,15 +350,24 @@ test('bulk guide supplements cover 24 existing topics with bilingual text and NH
  ctx.state.lang="en";assert.equal(vm.runInContext('ids.every(id=>renderGuideExplanation({id}).includes("not independently clinically reviewed"))',ctx),true);
 });
 
-test('recovery guide uses only exact pinned local training photograph; unrelated video is never promoted',()=>{
+test('exact guide examples appear only beside their bound steps',()=>{
  const ctx=createSliceContext({PAGES:[{id:"unconscious"}],MED_LICENSE_URLS:new Set(),state:{lang:"ru"},esc:String,reviewMedia:[]});
  vm.runInContext(js.slice(js.indexOf("const AID_MEDIA_LICENSES"),js.indexOf("const AID_REFERENCE")),ctx);
- const empty=vm.runInContext('renderTopicMedia(PAGES[0])',ctx);
- assert.doesNotMatch(empty,/<img/);assert.match(empty,/Офлайн-видео не добавлено/);
- vm.runInContext('reviewMedia=[{...PINNED_RECOVERY_PHOTO,clinical_approval:false,labels:[{id:"guide:unconscious"}]},{file:"82689bebfa6a3c2fa9d6c7efbf78a5c542d60cb2.mp4",labels:[{id:"guide:unconscious"}]}]',ctx);
- const out=vm.runInContext('renderTopicMedia(PAGES[0])',ctx);
- assert.match(out,/<img loading="eager"/);assert.match(out,/55c4924b3c7800d4c241b8ac6035185f9310991f.jpg/);assert.doesNotMatch(out,/82689beb/);assert.match(out,/Независимая медицинская проверка не завершена/);
- vm.runInContext('reviewMedia[0].sha256="wrong"',ctx);assert.doesNotMatch(vm.runInContext('renderTopicMedia(PAGES[0])',ctx),/<img/);
+ const pins=vm.runInContext("GUIDE_STEP_EXAMPLES",ctx);
+ assert.equal(pins.length,16);
+ for(const pin of pins){
+  ctx.pin=pin;
+  vm.runInContext('PAGES[0]={id:pin.topic,stepsRu:[],stepsEn:[]};PAGES[0].stepsRu[pin.step_index]=pin.step_ru;PAGES[0].stepsEn[pin.step_index]=pin.step_en;reviewMedia=[]',ctx);
+  assert.equal(vm.runInContext('renderGuideStepExamples(PAGES[0],pin.step_index)',ctx),"");
+  vm.runInContext('reviewMedia=[{...pin,clinical_approval:false,rights_review:"pending",visual_review:"pending"}]',ctx);
+  const out=vm.runInContext('renderGuideStepExamples(PAGES[0],pin.step_index)',ctx);
+  assert.match(out,/guide-step-example/);assert.ok(out.includes(pin.file));
+  assert.equal(vm.runInContext('renderGuideStepExamples(PAGES[0],99)',ctx),"");
+  vm.runInContext('reviewMedia[0].sha256="wrong"',ctx);
+  assert.equal(vm.runInContext('renderGuideStepExamples(PAGES[0],pin.step_index)',ctx),"");
+  vm.runInContext('reviewMedia[0].sha256=pin.sha256;PAGES[0].stepsRu[pin.step_index]+=" changed"',ctx);
+  assert.equal(vm.runInContext('renderGuideStepExamples(PAGES[0],pin.step_index)',ctx),"");
+ }
 });
 test('guide media is after the complete step list and first video is not in collapsed extras',()=>{
  const body=js.slice(js.indexOf("function renderTopic(p)"),js.indexOf("function drawNav("));
@@ -594,6 +603,18 @@ test('local review manifest isolates corrupt labels, duplicate files and exclude
  assert.equal(vm.runInContext("sanitizeReviewRows(rows).length",ctx),5000);
 });
 
+test('review media conflicts are rejected in either order; identical duplicates remain deduplicated',()=>{
+ const ctx=createSliceContext({});
+ vm.runInContext(js.slice(js.indexOf("function sanitizeReviewRows("),js.indexOf("async function fetchReviewManifest(")),ctx);
+ const base={file:"a".repeat(40)+".jpg",clinical_approval:false,rights_review:"pending",visual_review:"pending",author:"QA",license:"CC0",license_url:"https://creativecommons.org/publicdomain/zero/1.0/",source:"https://commons.wikimedia.org/wiki/File:QA.jpg",sha256:"a".repeat(64)};
+ for(const conflict of [{sha256:"b".repeat(64)},{author:"Different author"},{license_url:"https://creativecommons.org/licenses/by/4.0/"},{clinical_approval:true}]){
+  for(const rows of [[base,{...base,...conflict}],[{...base,...conflict},base]]){
+   ctx.rows=rows;assert.equal(vm.runInContext("sanitizeReviewRows(rows).length",ctx),0);
+  }
+ }
+ ctx.rows=[base,{...base}];assert.equal(vm.runInContext("sanitizeReviewRows(rows).length",ctx),1);
+});
+
 test('study navigation snapshot restores independent session, answer and exercise state',()=>{
  const ctx=createSliceContext({memoryId:"cpr",memoryRevealed:true,memoryPractice:"cpr",memoryScope:"critical",memorySkipped:new Set(["burn"]),memoryOrder:{id:"cpr",shuffled:[2,1,0],picked:[2]},memorySession:{target:5,again:1,partial:0,remembered:2}});
  vm.runInContext(js.slice(js.indexOf("function studyNavSnapshot()"),js.indexOf("function rememberNav(y)")),ctx);
@@ -665,4 +686,28 @@ test('gallery updates counts without rebuilding unchanged visible cards',()=>{
  assert.equal(writes,4);
  ctx.rows=[];vm.runInContext("updateReviewGallery()",ctx);
  assert.equal(writes,5);assert.equal(elements["#review-next"].hidden,true);
+});
+
+test('guide media failure is retryable and refresh preserves decoded or zoomed photos',()=>{
+ const ctx=createSliceContext({PAGES:[{id:"unconscious"}],MED_LICENSE_URLS:new Set(),state:{lang:"ru"},esc:String,reviewMedia:null,reviewFailed:false});
+ vm.runInContext(js.slice(js.indexOf("const AID_MEDIA_LICENSES"),js.indexOf("const AID_REFERENCE")),ctx);
+ vm.runInContext('pin=GUIDE_STEP_EXAMPLES[0];p={id:pin.topic,stepsRu:[],stepsEn:[]};p.stepsRu[pin.step_index]=pin.step_ru;p.stepsEn[pin.step_index]=pin.step_en',ctx);
+ assert.match(vm.runInContext("renderGuideExampleStatus(p)",ctx),/Загрузка/);
+ vm.runInContext("reviewFailed=true",ctx);
+ assert.match(vm.runInContext("renderGuideExampleStatus(p)",ctx),/guide-example-retry/);
+ ctx.state.lang="en";
+ assert.match(vm.runInContext("renderGuideExampleStatus(p)",ctx),/Retry loading materials/);
+ vm.runInContext("reviewFailed=false;reviewMedia=[]",ctx);
+ assert.match(vm.runInContext("renderGuideExampleStatus(p)",ctx),/absent from this build/);
+ vm.runInContext('reviewMedia=[{...pin,clinical_approval:false,rights_review:"pending",visual_review:"pending"}]',ctx);
+ assert.equal(vm.runInContext("renderGuideExampleStatus(p)",ctx),"");
+ assert.equal(vm.runInContext('renderGuideExampleStatus({id:"unknown"})',ctx),"");
+ let writes=0,updates=0;
+ const photo={querySelector:q=>q===".aid-figure"?{}:null,dataset:{stepIndex:"0",exampleIndex:"0"},set innerHTML(v){writes++}};
+ const status={set innerHTML(v){updates++}};
+ ctx.$=q=>q==="#topic-media"?photo:q==="#guide-example-status"?status:null;
+ ctx.document.querySelectorAll=()=>[photo];
+ ctx.document.querySelector=()=>photo;
+ vm.runInContext("refreshTopicMedia(p)",ctx);
+ assert.equal(writes,0);assert.equal(updates,1);
 });
