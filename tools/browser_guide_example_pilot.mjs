@@ -106,6 +106,32 @@ try{
   assert.equal(await page.evaluate(()=>window.__pulsOriginalImage===document.querySelector(".guide-step-example img")),true);
  }finally{releasePreview();await page.unroute(previewPattern,heldPreview)}
  console.log("PASS guide originals before optional previews");
+
+ // Hold the real original image until its loading status and disabled zoom are visible.
+ const photoPattern="**/media/review/"+pins[0].file;
+ let releasePhoto,photoRequests=0;
+ const photoGate=new Promise(resolve=>{releasePhoto=resolve});
+ const delayPhoto=async route=>{photoRequests++;if(photoRequests===1){await photoGate;return route.fulfill({status:503,body:"unavailable"})}return route.fallback()};
+ await page.route(photoPattern,delayPhoto);
+ try{
+  await page.goto(base+"/index.html?qa=photo-state#/topic/cpr",{waitUntil:"domcontentloaded"});
+  const figure=page.locator(".guide-step-example");
+  await figure.scrollIntoViewIfNeeded();
+  await page.waitForFunction(()=>document.querySelector(".example-photo-progress:not([hidden])"));
+  assert.equal(await figure.locator("[data-aid-zoom]").isDisabled(),true);
+  assert.equal(await figure.locator(".aid-photo-viewport").getAttribute("aria-busy"),"true");
+  releasePhoto();
+  await figure.locator(".media-recovery button").waitFor();
+  assert.equal(await figure.locator(".example-photo-progress").isVisible(),false);
+  await figure.locator(".media-recovery button").click();
+  await page.waitForFunction(()=>{const img=document.querySelector(".guide-step-example img");return img?.naturalWidth>0&&!img.hidden});
+  assert.equal(await figure.locator("[data-aid-zoom]").isEnabled(),true);
+  assert.equal(await figure.locator(".aid-photo-viewport").getAttribute("aria-busy"),"false");
+  assert.equal(await figure.locator(".example-photo-progress").isVisible(),false);
+  assert.equal(await page.locator(".step-list .step").count(),5);
+  assert.ok(photoRequests>=2);
+  console.log("PASS actual photo loading, failure, retry and zoom readiness");
+ }finally{releasePhoto();await page.unroute(photoPattern,delayPhoto)}
  assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
  console.log("PASS real archived images decoded and video played inside all bound steps with no external requests");
 }finally{await browser?.close();await new Promise(r=>server.close(r))}
