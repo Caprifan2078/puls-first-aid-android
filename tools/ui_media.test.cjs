@@ -779,3 +779,35 @@ test('archive refresh does not replace identical link or inventory markup',()=>{
  assert.equal(writes,2);
  assert.equal(studyRefreshes,2);
 });
+
+
+test('guide video requires explicit activation, exact local file and no autoplay',()=>{
+ const a=js.indexOf("function renderDeferredGuideVideo("),b=js.indexOf("function renderGuideStepExamples(",a);
+ const ctx=createSliceContext({state:{lang:"ru"},esc:String});
+ vm.runInContext(js.slice(a,b),ctx);
+ ctx.file="a".repeat(40)+".mp4";
+ const run=expr=>vm.runInContext(expr,ctx);
+ for(const lang of ["ru","en"]){
+  run("state.lang="+JSON.stringify(lang));
+  const html=run('renderDeferredGuideVideo(file,"Training clip")');
+  assert.match(html,/data-guide-video/);assert.doesNotMatch(html,/<video|src=|autoplay/);
+  assert.match(html,/Открыть видеоплеер|Open video player/);
+  assert.equal(run('renderDeferredGuideVideo("../bad.mp4","bad")'),"");
+  assert.equal(run('renderDeferredGuideVideo(file+".jpg","bad")'),"");
+ }
+ let handler,created=0,attached=null;
+ const figure={dataset:{exampleFile:ctx.file},querySelector:()=>attached};
+ const button={disabled:false,dataset:{guideVideo:ctx.file,videoTitle:"Training clip"},closest:()=>figure,replaceWith:v=>{attached=v}};
+ const attrs={};
+ const dom={addEventListener:(type,fn)=>{if(type==="click")handler=fn},createElement:tag=>{assert.equal(tag,"video");created++;return {setAttribute:(k,v)=>attrs[k]=v,focus(){}}}};
+ const start=js.lastIndexOf('document.addEventListener("click",ev=>{',js.indexOf('const button=ev.target.closest("[data-guide-video]")'));
+ const stop=js.indexOf("function setGuidePhotoState(",start);
+ vm.runInContext(js.slice(start,stop),createSliceContext({document:dom}));
+ figure.dataset.exampleFile="b".repeat(40)+".mp4";
+ handler({target:{closest:()=>button}});assert.equal(created,0);
+ figure.dataset.exampleFile=ctx.file;
+ handler({target:{closest:()=>button}});assert.equal(created,1);
+ assert.equal(attached.controls,true);assert.equal(attached.playsInline,true);assert.equal(attached.preload,"none");
+ assert.equal(attrs.src,"media/review/"+ctx.file);assert.equal(attrs["aria-label"],"Training clip");
+ handler({target:{closest:()=>button}});assert.equal(created,1);
+});
