@@ -790,8 +790,7 @@ public final class MainActivity extends Activity {
             }
             stream = fd.createInputStream();
             fd = null; // The auto-closing stream owns the descriptor.
-            MediaByteRange.skipFully(stream, range.start);
-            InputStream bounded = MediaByteRange.limit(stream, range.length());
+            InputStream bounded = range.webViewBody(stream);
             WebResourceResponse response = new WebResourceResponse("video/mp4", null, range.partial ? 206 : 200,
                     range.partial ? "Partial Content" : "OK", headers, bounded);
             stream = null; // WebView owns the response body.
