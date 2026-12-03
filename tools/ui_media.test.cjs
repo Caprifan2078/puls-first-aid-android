@@ -883,8 +883,8 @@ test('visually unusable black images and unrelated archival items stay hidden ac
  const a=js.indexOf("function sanitizeReviewRows("),b=js.indexOf("function selectReviewPreviews(",a);
  const ctx=createSliceContext({});vm.runInContext(js.slice(a,b),ctx);
  const hidden=JSON.parse(js.split("const REVIEW_HIDDEN_FILES=")[1].split(";")[0]);
- assert.equal(hidden.length,13);
- assert.equal(new Set(hidden).size,13);
+ assert.equal(hidden.length,15);
+ assert.equal(new Set(hidden).size,15);
  const base={clinical_approval:false,rights_review:"pending",visual_review:"pending",author:"QA",license:"CC0",source:"https://commons.wikimedia.org/wiki/File:QA.jpg"};
  for(const file of hidden){
   ctx.rows=[{...base,file,labels:[{group:"medicine",id:"medicine:test"},{group:"equipment",id:"equipment:home:10"}]}];
@@ -893,4 +893,15 @@ test('visually unusable black images and unrelated archival items stay hidden ac
  }
  ctx.rows=[{...base,file:"a".repeat(40)+".jpg",labels:[{group:"medicine",id:"medicine:test"}]}];
  assert.equal(vm.runInContext("sanitizeReviewRows(rows).length",ctx),1);
+});
+
+test('redundant medicine photos hidden while same-topic higher quality originals remain',()=>{
+ const a=js.indexOf("function sanitizeReviewRows("),b=js.indexOf("function selectReviewPreviews(",a);
+ const ctx=createSliceContext({});vm.runInContext(js.slice(a,b),ctx);
+ const base={clinical_approval:false,rights_review:"pending",visual_review:"pending",author:"QA",license:"CC0",source:"https://commons.wikimedia.org/wiki/File:QA.jpg"};
+ const keep=["4b1e126ab51f4965b411e77ad0fd58e31ceac9a7.jpg","f0bbc37aa1559c3b7ac85aec5508c1a9ea2a6c10.jpg"];
+ const hide=["d4a758696390db2a1d663c936d18804b5a49992a.jpg","6fad69fd082179177114e6c9305b67ee899defd9.jpg"];
+ ctx.rows=[...keep,...hide].map((file,i)=>({...base,file,labels:[{group:"medicine",id:"medicine:"+(i%2?"bismuth-subsalicylate":"mebendazole")}]}));
+ assert.deepEqual(JSON.parse(vm.runInContext("JSON.stringify(sanitizeReviewRows(rows).map(r=>r.file))",ctx)),keep);
+ assert.equal(ctx.rows.length,4);
 });
