@@ -89,6 +89,24 @@ class MediaQualityAuditTest(unittest.TestCase):
         self.assertTrue(audit.gate_failures(report([hidden], decode_errors=1)))
         self.assertTrue(audit.gate_failures(report([hidden], visible_short=1)))
 
+    def test_geometry_triage_keeps_resolution_warning(self):
+        for size in [(1280, 157), (157, 1280)]:
+            flags = audit.geometry_flags(*size)
+            self.assertIn("low_original_resolution", flags)
+            self.assertIn("low_short_edge_only", flags)
+            self.assertIn("extreme_aspect_ratio", flags)
+            self.assertNotIn("low_long_edge", flags)
+        self.assertEqual(audit.geometry_flags(200, 120), ["low_original_resolution", "low_long_edge"])
+        self.assertEqual(audit.geometry_flags(800, 480), [])
+        self.assertEqual(audit.geometry_flags(1280, 260, video=True), ["low_original_resolution", "low_short_edge_only", "extreme_aspect_ratio"])
+        self.assertEqual(audit.geometry_flags(1280, 320, video=True), ["low_original_resolution", "low_short_edge_only", "extreme_aspect_ratio"])
+        self.assertEqual(audit.geometry_flags(1280, 320), ["extreme_aspect_ratio"])
+        self.assertEqual(audit.geometry_flags(640, 360, video=True), [])
+        with self.assertRaises(ValueError):
+            audit.geometry_flags(0, 480)
+        image = Image.new("RGB", (1280, 157), "white")
+        self.assertIn("low_short_edge_only", audit.photo_metrics(image)["flags"])
+
     def test_flat_hash_collisions_are_reported_separately(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp); review=root/"review";review.mkdir();main=root/"main";main.mkdir()
