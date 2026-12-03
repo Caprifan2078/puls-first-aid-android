@@ -54,6 +54,58 @@ def pins_from(html):
     return result, topics
 
 
+def coverage_summary(pins, topics):
+    """Count unique bound steps, not files or repeated associations."""
+    bound = {(pin["topic"], pin["step_index"]) for rows in pins.values() for pin in rows}
+    return {
+        "guide_count": len(topics),
+        "total_steps": sum(len(p["stepsRu"]) for p in topics.values()),
+        "guides_with_examples": len({topic for topic, _ in bound}),
+        "steps_with_examples": len(bound),
+        "critical_steps": sum(len(p["stepsRu"]) for p in topics.values() if p.get("level") == "critical"),
+        "critical_steps_with_examples": sum(topics[topic].get("level") == "critical" for topic, _ in bound),
+        "approved_pilot_steps": 0,
+    }
+
+
+def validate_pilot_manifest(payload, pins, topics):
+    """Independently verify the manifest semantics, not just its ZIP digest."""
+    if not isinstance(payload, dict) or type(payload.get("schema")) is not int or payload["schema"] != 1:
+        raise ValueError("invalid pilot manifest schema")
+    rows = payload.get("review_only")
+    if not isinstance(rows, list) or len(rows) != len(pins):
+        raise ValueError("pilot manifest row count mismatch")
+    seen = set()
+    total_bytes = 0
+    for row in rows:
+        if not isinstance(row, dict):
+            raise ValueError("invalid pilot row")
+        file = row.get("file")
+        if not isinstance(file, str) or file not in pins or file in seen:
+            raise ValueError("unexpected or duplicate pilot row")
+        seen.add(file)
+        if any(row.get(k) != pins[file][0][k] for k in FIELDS):
+            raise ValueError("pilot manifest provenance mismatch")
+        if (row.get("publication") != "debug-review-only" or row.get("clinical_approval") is not False
+                or row.get("visual_review") != "pending" or row.get("rights_review") != "pending"):
+            raise ValueError("pilot review state changed")
+        labels = [{"id": "guide:"+p, "group": "guide", "ru": topics[p]["ru"], "en": topics[p]["en"]}
+                  for p in sorted({x["topic"] for x in pins[file]})]
+        if row.get("labels") != labels:
+            raise ValueError("pilot manifest labels differ from exact bindings")
+        size = row.get("bytes")
+        if type(size) is not int or not 0 < size <= MAX_BYTES:
+            raise ValueError("invalid pilot row size")
+        total_bytes += size
+    expected = {"photos": sum(f.endswith(".jpg") for f in pins), "videos": sum(f.endswith(".mp4") for f in pins),
+                "bytes": total_bytes, "approved": 0, "step_examples": sum(map(len, pins.values())),
+                "coverage": coverage_summary(pins, topics)}
+    summary = payload.get("summary")
+    if not 0 < total_bytes <= MAX_BYTES or summary != expected:
+        raise ValueError("incorrect pilot coverage or size summary")
+    return expected
+
+
 def make_pack(source, dest, html=HTML):
     pins, topics = pins_from(html)
     if dest.exists():
@@ -91,13 +143,16 @@ def make_pack(source, dest, html=HTML):
         records.append({**row, "file": file, "labels": labels, "publication": "debug-review-only",
                         "clinical_approval": False, "visual_review": "pending", "rights_review": "pending"})
     summary = {"photos": sum(f.endswith(".jpg") for f in pins), "videos": sum(f.endswith(".mp4") for f in pins),
-               "bytes": size, "approved": 0, "step_examples": sum(map(len, pins.values()))}
-    (dest / "manifest.json").write_text(json.dumps({"schema": 1, "review_only": records, "summary": summary}, ensure_ascii=False), encoding="utf-8")
+               "bytes": size, "approved": 0, "step_examples": sum(map(len, pins.values())),
+               "coverage": coverage_summary(pins, topics)}
+    payload = {"schema": 1, "review_only": records, "summary": summary}
+    validate_pilot_manifest(payload, pins, topics)
+    (dest / "manifest.json").write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
     return summary
 
 
 def verify_apk(apk, dest, html=HTML):
-    pins, _ = pins_from(html)
+    pins, topics = pins_from(html)
     verify_native(apk, html)
     root = "assets/media/review/"
     expected = {root + file: pins[file][0]["sha256"] for file in pins}
@@ -114,6 +169,12 @@ def verify_apk(apk, dest, html=HTML):
         for name, sha in expected.items():
             if digest(z.read(name)) != sha:
                 raise ValueError("pilot APK digest mismatch " + name)
+        payload = json.loads(z.read(root + "manifest.json"))
+        summary = validate_pilot_manifest(payload, pins, topics)
+        for row in payload["review_only"]:
+            if z.getinfo(root + row["file"]).file_size != row["bytes"]:
+                raise ValueError("pilot APK media size metadata mismatch")
+        print(json.dumps(summary["coverage"], ensure_ascii=False, sort_keys=True))
     return len(pins)
 
 
