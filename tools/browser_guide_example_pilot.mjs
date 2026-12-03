@@ -50,6 +50,33 @@ try{
    await page.screenshot({path:"puls-pilot-"+topic+"-"+pin.step_index+".png",animations:"disabled"});
   }
  }
+
+ // A failed manifest must be recoverable from the guide itself, without reloading or losing the text.
+ for(const lang of ["ru","en"]){
+  let requests=0;
+  const pattern="**/media/review/manifest.json";
+  const failOnce=async route=>{requests++;if(requests===1)return route.fulfill({status:503,body:"unavailable"});return route.fallback()};
+  await page.route(pattern,failOnce);
+  await page.goto(base+"/index.html#/topic/cpr");
+  await page.waitForFunction(()=>document.querySelector("#guide-example-retry"));
+  if(await page.locator("html").getAttribute("lang")!==lang)await page.locator("#langbtn").click();
+  const retry=page.locator("#guide-example-retry");
+  await retry.waitFor();
+  assert.match(await retry.innerText(),lang==="ru"?/Повторить/:/Retry/);
+  const stepCount=await page.locator(".step-list .step").count();
+  assert.equal(stepCount,5);
+  await page.evaluate(()=>{window.__pulsOriginalStep=document.querySelector(".step-list .step")});
+  await retry.click();
+  const image=page.locator(".guide-step-example img");
+  await image.scrollIntoViewIfNeeded();
+  await page.waitForFunction(()=>document.querySelector(".guide-step-example img")?.naturalWidth>0);
+  assert.equal(await page.locator("#guide-example-retry").count(),0);
+  assert.equal(await page.locator(".step-list .step").count(),stepCount);
+  assert.equal(await page.evaluate(()=>window.__pulsOriginalStep===document.querySelector(".step-list .step")),true);
+  assert.equal(requests,2);
+  await page.screenshot({path:"puls-pilot-retry-"+lang+".png",animations:"disabled"});
+  await page.unroute(pattern,failOnce);
+ }
  assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
  console.log("PASS real archived images decoded and video played inside all six bound steps with no external requests");
 }finally{await browser?.close();await new Promise(r=>server.close(r))}
