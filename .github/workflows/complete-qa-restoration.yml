@@ -1,7 +1,7 @@
 name: PULS restore complete illustrated QA edition
 on:
   pull_request:
-    branches: [qa/puls-gallery-stable-render-20261203, qa/puls-visible-guide-media-pilot-20261203, qa/puls-early-archive-access-20261203, qa/puls-immediate-gallery-20261203, qa/puls-honest-archive-inventory-20261203, qa/puls-explicit-guide-video-20261203, qa/puls-media-relevance-quality-20261203, qa/puls-media-audit-environment-20261203]
+    branches: [qa/puls-gallery-stable-render-20261203, qa/puls-visible-guide-media-pilot-20261203, qa/puls-early-archive-access-20261203, qa/puls-immediate-gallery-20261203, qa/puls-honest-archive-inventory-20261203, qa/puls-explicit-guide-video-20261203, qa/puls-media-relevance-quality-20261203, qa/puls-media-audit-environment-20261203, qa/puls-single-gallery-player-20261203]
   workflow_dispatch:
 permissions:
   contents: read
