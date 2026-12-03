@@ -10,7 +10,29 @@ const quarantineSource=await readFile(main+"/index.html","utf8");
 const quarantine=JSON.parse(quarantineSource.split("const REVIEW_QUARANTINE=")[1].split(";")[0]);
 const blocked=(r,l)=>l.group==="guide"&&Object.hasOwn(quarantine,l.id.slice(6))&&quarantine[l.id.slice(6)].includes(r.file.slice(0,16));
 const hiddenFiles=new Set(JSON.parse(quarantineSource.split("const REVIEW_HIDDEN_FILES=")[1].split(";")[0]));
-const rows=rawRows.map(r=>({...r,labels:(r.labels||[]).filter(l=>!blocked(r,l))})).filter((r,i)=>!hiddenFiles.has(r.file)&&(r.labels.length||!(rawRows[i].labels||[]).some(l=>blocked(rawRows[i],l))));
+// Independent expected inventory: enforce the public archive eligibility contract,
+// not just the raw manifest count or the application's computed output.
+const validFile=r=>r&&typeof r.file==="string"&&/^[a-f0-9]{40}\.(jpg|mp4)$/.test(r.file);
+const provenance=r=>JSON.stringify([r.sha256,r.source,r.author,r.license,r.license_url,r.clinical_approval,r.rights_review,r.visual_review]);
+const groups=new Map();
+for(const r of rawRows.filter(validFile)){
+ if(!groups.has(r.file))groups.set(r.file,[]);
+ groups.get(r.file).push(r);
+}
+const rows=[];
+for(const [file,entries] of groups){
+ if(hiddenFiles.has(file)||new Set(entries.map(provenance)).size!==1)continue;
+ const r=entries[0];
+ if(r.clinical_approval!==false||r.rights_review!=="pending"||r.visual_review!=="pending"||typeof r.author!=="string"||typeof r.license!=="string"||typeof r.source!=="string"||!r.source.startsWith("https://commons.wikimedia.org/wiki/File:"))continue;
+ const valid=(Array.isArray(r.labels)?r.labels:[]).filter(l=>{
+  if(!l||typeof l.id!=="string")return false;
+  if(l.group==="equipment")return /^(equipment:[a-z0-9-]+(?::[0-9]+)?|guide:equipment)$/.test(l.id);
+  return ["guide","medicine","kit"].includes(l.group)&&l.id.startsWith(l.group+":")&&/^[a-z0-9-]+$/.test(l.id.slice(l.group.length+1));
+ });
+ const labels=[...new Map(valid.filter(l=>!blocked(r,l)&&!(file==="82689bebfa6a3c2fa9d6c7efbf78a5c542d60cb2.mp4"&&l.id==="guide:unconscious")).map(l=>[l.id,l])).values()];
+ if(!labels.length&&valid.some(l=>blocked(r,l)))continue;
+ rows.push({...r,labels});
+}
 assert.ok(rows.some(r=>r.file.endsWith(".jpg")));
 assert.ok(rows.some(r=>r.file.endsWith(".mp4")));
 const server=createServer(async(req,res)=>{
@@ -61,8 +83,13 @@ try{
   const stats=library.locator(".review-inventory");
   await stats.waitFor();
   const photos=rows.filter(r=>r.file.endsWith(".jpg")).length,videos=rows.filter(r=>r.file.endsWith(".mp4")).length;
-  assert.ok((await stats.innerText()).includes(String(photos)));
-  assert.ok((await stats.innerText()).includes(String(videos)));
+  const actualFiles=await page.evaluate(()=>guideOriginalRows.map(r=>r.file).sort());
+  const expectedFiles=rows.map(r=>r.file).sort();
+  const actualSet=new Set(actualFiles),expectedSet=new Set(expectedFiles);
+  assert.deepEqual({missing:expectedFiles.filter(f=>!actualSet.has(f)),unexpected:actualFiles.filter(f=>!expectedSet.has(f))},{missing:[],unexpected:[]},"archive eligibility differs from independent manifest oracle");
+  assert.equal(actualFiles.length,expectedFiles.length,"archive must not duplicate records");
+  const inventoryText=await stats.innerText();
+  assert.match(inventoryText,new RegExp("(?:^|\\\n)"+photos+" (?:фото|photos) · "+videos+" (?:видео|videos)(?:\\\n|$)"),"incorrect inventory: "+inventoryText);
   assert.match(await stats.innerText(),/Не входят в число проверенных|Not counted as clinically reviewed/);
   await page.evaluate(()=>{window.__archiveLink=document.querySelector("#review-link-slot a");window.__archiveStats=document.querySelector("#review-inventory-slot .review-inventory")});
   releaseFirstPreview();
