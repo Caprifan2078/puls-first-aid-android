@@ -101,11 +101,17 @@ def inspect_file(item):
 
 
 def inventory(main, review):
+    if main.is_symlink():
+        raise ValueError("unsafe main media root")
     groups = [("review", review)] + [(c, main / c) for c in ("firstaid", "medicines", "kits")]
     for category, root in groups:
+        if root.is_symlink():
+            raise ValueError(f"{category}: unsafe media root")
         if not root.exists():
             continue
         manifest = root / "manifest.json"
+        if manifest.is_symlink():
+            raise ValueError(f"{category}: unsafe media manifest")
         data = json.loads(manifest.read_text(encoding="utf-8")) if manifest.exists() else ({"review_only": []} if category == "review" else [])
         if category == "review":
             data = data.get("review_only", [])
@@ -123,8 +129,11 @@ def inventory(main, review):
                 raise ValueError(f"{category}/{name}: registered media missing or unsafe")
             meta[name] = r
         for path in sorted(root.iterdir()):
-            if path.is_file() and path.suffix in (".jpg", ".mp4"):
-                yield path, category, meta.get(path.name, {})
+            if path.suffix not in (".jpg", ".mp4"):
+                continue
+            if path.is_symlink() or not path.is_file():
+                raise ValueError(f"{category}/{path.name}: unsafe media entry")
+            yield path, category, meta.get(path.name, {})
 
 
 def save_sheet(sheet, out, number):
