@@ -88,6 +88,38 @@ class MediaQualityAuditTest(unittest.TestCase):
             manifest.write_text(json.dumps({"review_only":[{"file":name}]}))
             self.assertEqual(len(list(audit.inventory(main, review))),1)
 
+    def test_inventory_rejects_symlinked_inputs(self):
+        for mode in ("media", "broken", "manifest", "category", "review", "main", "regular"):
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                main = root / "main"
+                review = root / "review"
+                outside = root / "outside"
+                for directory in (main, review, outside):
+                    directory.mkdir()
+                (outside / "sample.jpg").write_bytes(b"synthetic fixture")
+                (outside / "manifest.json").write_text('{"review_only":[]}')
+                if mode == "media":
+                    (review / "linked.jpg").symlink_to(outside / "sample.jpg")
+                elif mode == "broken":
+                    (review / "linked.jpg").symlink_to(outside / "missing.jpg")
+                elif mode == "manifest":
+                    (review / "manifest.json").symlink_to(outside / "manifest.json")
+                elif mode == "category":
+                    (outside / "manifest.json").write_text("[]")
+                    (main / "firstaid").symlink_to(outside, target_is_directory=True)
+                elif mode in ("review", "main"):
+                    target = review if mode == "review" else main
+                    target.rmdir()
+                    target.symlink_to(outside, target_is_directory=True)
+                else:
+                    (review / "regular.jpg").write_bytes(b"fixture")
+                if mode == "regular":
+                    self.assertEqual(len(list(audit.inventory(main, review))), 1)
+                else:
+                    with self.assertRaisesRegex(ValueError, "unsafe"):
+                        list(audit.inventory(main, review))
+
     def test_gate_diagnostics_preserve_blocking_rules(self):
         def report(rows, files=None, decode_errors=None, visible_short=None):
             return {"summary": {
