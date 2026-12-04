@@ -3,7 +3,7 @@ on:
   pull_request:
     branches: [qa/puls-gallery-stable-render-20261203, qa/puls-visible-guide-media-pilot-20261203, qa/puls-early-archive-access-20261203, qa/puls-immediate-gallery-20261203, qa/puls-honest-archive-inventory-20261203, qa/puls-explicit-guide-video-20261203, qa/puls-media-relevance-quality-20261203, qa/puls-media-audit-environment-20261203, qa/puls-single-gallery-player-20261203, qa/puls-duplicate-triage-20261203, qa/puls-short-clip-quarantine-20261203, qa/puls-actionable-media-errors-20261203, qa/puls-archive-visibility-contract-20261203, qa/puls-quality-geometry-triage-20261203]
   push:
-    branches: [qa/puls-launcher-obstruction-20261203]
+    branches: [qa/puls-launcher-obstruction-20261203, qa/puls-atomic-previews-20261204]
   workflow_dispatch:
 permissions:
   contents: read
@@ -64,6 +64,7 @@ jobs:
           python3 tools/restore_complete_qa.py restore --apk full-baseline/app-debug.apk --lock full-baseline-lock/puls-current-inventory-lock.json --out full-restored.json
           python3 tools/audit_media_rights.py --mode qa
           python3 -m pip install Pillow==11.3.0
+          python3 -m unittest discover -s tools -p 'test_atomic_previews.py' -v
           python3 -m unittest discover -s tools -p 'test_review_guide_media.py' -v
           python3 -m unittest discover -s tools -p 'test_media_quality_audit.py' -v
       - name: Audit every original photo and sample every video

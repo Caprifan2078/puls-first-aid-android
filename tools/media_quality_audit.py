@@ -109,7 +109,19 @@ def inventory(main, review):
         data = json.loads(manifest.read_text(encoding="utf-8")) if manifest.exists() else ({"review_only": []} if category == "review" else [])
         if category == "review":
             data = data.get("review_only", [])
-        meta = {r.get("file", str(r.get("id", ""))+".jpg"): r for r in data}
+        if not isinstance(data, list):
+            raise ValueError(f"{category}: invalid media manifest")
+        meta = {}
+        for r in data:
+            if not isinstance(r, dict):
+                raise ValueError(f"{category}: invalid media record")
+            name = r.get("file", str(r.get("id", ""))+".jpg")
+            if not isinstance(name, str) or not re.fullmatch(r"[a-zA-Z0-9_-]+\.(?:jpg|mp4)", name) or name in meta:
+                raise ValueError(f"{category}: invalid or duplicate manifest filename")
+            path = root / name
+            if not path.is_file() or path.is_symlink():
+                raise ValueError(f"{category}/{name}: registered media missing or unsafe")
+            meta[name] = r
         for path in sorted(root.iterdir()):
             if path.is_file() and path.suffix in (".jpg", ".mp4"):
                 yield path, category, meta.get(path.name, {})

@@ -68,6 +68,26 @@ class MediaQualityAuditTest(unittest.TestCase):
 
 
 
+    def test_manifest_missing_media_duplicate_and_unsafe_names_fail_closed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            review = root / "review"
+            review.mkdir()
+            main = root / "main"
+            main.mkdir()
+            name = "a"*40 + ".jpg"
+            Image.new("RGB", (800,480), "white").save(review/name)
+            manifest = review/"manifest.json"
+            for rows in ([{"file": "b"*40+".jpg"}],
+                         [{"file": name}, {"file": name}],
+                         [{"file": "../escape.jpg"}],
+                         [{"file": 123}]):
+                manifest.write_text(json.dumps({"review_only":rows}))
+                with self.assertRaises(ValueError):
+                    list(audit.inventory(main, review))
+            manifest.write_text(json.dumps({"review_only":[{"file":name}]}))
+            self.assertEqual(len(list(audit.inventory(main, review))),1)
+
     def test_gate_diagnostics_preserve_blocking_rules(self):
         def report(rows, files=None, decode_errors=None, visible_short=None):
             return {"summary": {
