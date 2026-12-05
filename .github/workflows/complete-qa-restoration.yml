@@ -3,7 +3,7 @@ on:
   pull_request:
     branches: [qa/puls-gallery-stable-render-20261203, qa/puls-visible-guide-media-pilot-20261203, qa/puls-early-archive-access-20261203, qa/puls-immediate-gallery-20261203, qa/puls-honest-archive-inventory-20261203, qa/puls-explicit-guide-video-20261203, qa/puls-media-relevance-quality-20261203, qa/puls-media-audit-environment-20261203, qa/puls-single-gallery-player-20261203, qa/puls-duplicate-triage-20261203, qa/puls-short-clip-quarantine-20261203, qa/puls-actionable-media-errors-20261203, qa/puls-archive-visibility-contract-20261203, qa/puls-quality-geometry-triage-20261203]
   push:
-    branches: [qa/puls-launcher-obstruction-20261203, qa/puls-atomic-previews-20261204, qa/puls-media-symlink-guard-20261205, qa/puls-exif-audit-20261205]
+    branches: [qa/puls-launcher-obstruction-20261203, qa/puls-atomic-previews-20261204, qa/puls-media-symlink-guard-20261205, qa/puls-exif-audit-20261205, qa/puls-current-full-apk-20261205]
   workflow_dispatch:
 permissions:
   contents: read
@@ -37,6 +37,9 @@ jobs:
         run: |
           python3 -m unittest discover -s tools -p 'test_guide_example_pilot.py' -v
           python3 -m unittest discover -s tools -p 'test_restore_review_media.py' -v
+          python3 -m unittest discover -s tools -p 'test_gradle_ci.py' -v
+          python3 -m unittest discover -s tools -p 'test_exact_media_coverage.py' -v
+          python3 tools/audit_medical_reference.py
           node --test tools/ui_media.test.cjs
       - uses: actions/download-artifact@v4
         with:
@@ -90,6 +93,26 @@ jobs:
           python3 tools/audit_media_rights.py --mode qa --apk "$APK" --review-root app/src/debug/assets/media/review
           python3 tools/verify_native_assets.py --apk "$APK"
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
+      - name: Record exact APK build provenance
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os, subprocess
+          from pathlib import Path
+          apk = Path("app/build/outputs/apk/debug/app-debug.apk")
+          digest = hashlib.sha256()
+          with apk.open("rb") as source:
+              for chunk in iter(lambda: source.read(1024 * 1024), b""):
+                  digest.update(chunk)
+          commit = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+          if commit != os.environ["GITHUB_SHA"]:
+              raise SystemExit("checkout commit does not match workflow commit")
+          html = Path("app/src/main/assets/index.html")
+          info = {"commit": commit, "run_id": os.environ["GITHUB_RUN_ID"],
+                  "apk_bytes": apk.stat().st_size, "apk_sha256": digest.hexdigest(),
+                  "index_sha256": hashlib.sha256(html.read_bytes()).hexdigest(),
+                  "edition": "QA only; independent clinical review pending"}
+          Path("full-build-provenance.json").write_text(json.dumps(info, indent=2) + "\n")
+          PY
       - name: Generate complete guide review inventory
         run: |
           python3 tools/review_guide_media.py dossier --review app/src/debug/assets/media/review --html app/src/main/assets/index.html --out full-guide-dossier.json --require-quarantine-match
