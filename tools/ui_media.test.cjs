@@ -928,7 +928,7 @@ test('medicine photo states distinguish missing, pending, reviewed and failed in
    assert.ok(rendered.includes(expected),lang+' '+mode);
    assert.equal(rendered.includes('<img'),!!metadata);
    if(mode==='reviewed'){
-    const status={textContent:''};let removed=false;
+    const status={textContent:'',dataset:{}};let removed=false;
     const row={dataset:{medId:'m'},querySelector:s=>s==='.medicine-photo-status'?status:{remove:()=>{removed=true}}};
     ctx.brokenImage={closest:()=>row};
     vm.runInContext('handleMedicinePhotoError(brokenImage)',ctx);
@@ -1046,4 +1046,23 @@ test('gallery pagination bounds and labels remain consistent for large inventori
  }
  assert.match(vm.runInContext("renderReviewPagination(true)",ctx),/review-next-top/);
  ctx.state.lang="en";assert.match(vm.runInContext("renderReviewPagination()",ctx),/Next page/);
+});
+
+
+test('medicine archive availability distinguishes no inline photo and preserves error state',()=>{
+ const status={textContent:"Фото пока нет",dataset:{}},slot={dataset:{medicineArchive:"m"},innerHTML:"",closest:()=>({querySelector:()=>status})};
+ const ctx=createSliceContext({state:{lang:"ru"},medicineMedia:{},esc:String,document:{querySelectorAll:()=>[slot]},reviewMedia:null,guideOriginalRows:null});
+ vm.runInContext(js.slice(js.indexOf("function medicinePhotoStatus("),js.indexOf("function renderMedicineGroups(")),ctx);
+ assert.equal(vm.runInContext("medicinePhotoStatus(null,false,3)",ctx),"Фото в карточке нет");
+ assert.equal(vm.runInContext("medicinePhotoStatus(null,false,0)",ctx),"Фото пока нет");
+ ctx.reviewMedia=[{file:"a.jpg",labels:[{group:"medicine",id:"medicine:m"}]}];
+ vm.runInContext("refreshMedicineArchiveLinks()",ctx);
+ assert.equal(status.textContent,"Фото в карточке нет");
+ assert.match(slot.innerHTML,/на проверке: 1/);
+ const unchanged=slot.innerHTML;
+ status.dataset.photoFailed="true";status.textContent="Фото недоступно";
+ vm.runInContext("refreshMedicineArchiveLinks()",ctx);
+ assert.equal(status.textContent,"Фото недоступно");assert.equal(slot.innerHTML,unchanged);
+ ctx.state.lang="en";assert.equal(vm.runInContext("medicinePhotoStatus(null,false,1)",ctx),"No inline photo");
+ for(const bad of [-1,NaN,Infinity,"1",1.5]){ctx.bad=bad;assert.equal(vm.runInContext("medicinePhotoStatus(null,false,bad)",ctx),"No photo yet")}
 });
