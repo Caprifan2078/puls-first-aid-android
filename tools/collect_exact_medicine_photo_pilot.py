@@ -2,6 +2,7 @@
 """Exact-title medicine photo pilot. Isolated output, never edits packaged assets."""
 import argparse
 import json
+import hashlib
 import re
 import time
 import urllib.parse
@@ -29,11 +30,46 @@ TARGETS = (
 MAX_ORIGINAL_BYTES = 48_000_000
 
 def selected(coverage, html):
-    catalog = {r["id"]: r for r in array(html, "MEDICINES")}
+    entries = array(html, "MEDICINES")
     baseline = coverage["medicines"]
-    if set(catalog) != set(baseline) or len(catalog) != 534:
+    if not isinstance(entries, list) or not isinstance(baseline, dict) or len(entries) != 534:
+        raise ValueError("invalid coverage inventory shape")
+    ids = [r.get("id") if isinstance(r, dict) else None for r in entries]
+    if any(not isinstance(i, str) or not i for i in ids) or len(set(ids)) != len(ids) or set(ids) != set(baseline):
         raise ValueError("coverage inventory does not match current catalog")
+    if any(t[0] not in baseline for t in TARGETS):
+        raise ValueError("pilot target missing from catalog")
+    for r in baseline.values():
+        if (not isinstance(r, dict) or type(r.get("local_photo")) is not bool
+                or type(r.get("candidate_photos")) is not int or r["candidate_photos"] < 0):
+            raise ValueError("invalid photo coverage row")
     return [t for t in TARGETS if not baseline[t[0]]["local_photo"] and not baseline[t[0]]["candidate_photos"]]
+
+def collect_candidate(c, out, seen):
+    """Only return an intact, pending-review JPEG; never overwrite a prior result."""
+    slug = c["id"]
+    if not re.fullmatch(r"guide-[0-9a-f]{40}", slug) or slug in seen:
+        raise ValueError("duplicate or invalid candidate identity")
+    paths = [out / (slug + ext) for ext in (".jpg", ".mp4")]
+    if any(p.exists() or p.is_symlink() for p in paths):
+        raise ValueError("candidate output already exists")
+    try:
+        rec = base.collector.collect(c)
+        target = paths[0]
+        if (rec.get("file") != target.name or rec.get("original_sha1") != c["reviewed_original_sha1"]
+                or rec.get("clinical_approval") is not False or rec.get("rights_review") != "pending"
+                or rec.get("visual_review") != "pending" or rec.get("review_ref") != ""
+                or not target.is_file() or target.is_symlink() or paths[1].exists() or paths[1].is_symlink()
+                or type(rec.get("bytes")) is not int or rec["bytes"] <= 0
+                or rec["bytes"] != target.stat().st_size
+                or rec.get("sha256") != hashlib.sha256(target.read_bytes()).hexdigest()):
+            raise ValueError("candidate output failed integrity or review gate")
+    except Exception:
+        for path in paths:
+            path.unlink(missing_ok=True)
+        raise
+    seen.add(slug)
+    return rec
 
 def query_file(title):
     params = urllib.parse.urlencode({"action":"query","format":"json","formatversion":2,
@@ -59,7 +95,7 @@ def main():
     todo=selected(json.loads(a.baseline.read_text()),(base.ROOT/"app/src/main/assets/index.html").read_text())
     a.out.mkdir(parents=True)
     base.collector.OUT=a.out
-    rows=[]; statuses=[]; used=0
+    rows=[]; statuses=[]; used=0; seen=set()
     for ident,title,words in todo:
         status={"target":"medicine:"+ident,"title":title,"status":"unresolved"}
         try:
@@ -70,9 +106,7 @@ def main():
             if used+c["max_bytes"]>MAX_ORIGINAL_BYTES:
                 raise ValueError("original byte budget")
             used+=c["max_bytes"]
-            rec=base.collector.collect(c)
-            if not rec["file"].endswith(".jpg"):
-                raise ValueError("not a JPEG derivative")
+            rec=collect_candidate(c,a.out,seen)
             rows.append({**rec,"matches":[{"target":"medicine:"+ident,"evidence":"exact_file_description_pending_visual_review","query":title}],"status":"downloaded_and_decoded"})
             status["status"]="candidate"
         except Exception as e:
