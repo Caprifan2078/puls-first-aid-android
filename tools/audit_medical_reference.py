@@ -86,7 +86,7 @@ def audit(html):
         id=m["id"]; detail=details.get(id,{})
         if m.get("group") not in group_ids or not all((m.get("ru"),m.get("en"),detail.get("ru"),detail.get("en"))):
             errors.append("invalid medicine record: "+id)
-        for field in ("caution","interaction","redflag"):
+        for field in ("caution","interaction","redflag","safetyNote"):
             if field in detail and not (isinstance(detail[field],list) and len(detail[field])==2 and all(isinstance(s,str) and s.strip() for s in detail[field])):
                 errors.append("invalid bilingual "+field+": "+id)
         url=detail.get("source")
@@ -99,6 +99,10 @@ def audit(html):
             if not isinstance(form,list) or len(form)!=2 or not allowed(url) or urllib.parse.urlsplit(url).hostname!=expected:
                 errors.append("invalid product-specific reference: "+id)
         add("medicine",id,url,scope)
+        if "safetyNote" in detail or "safetySource" in detail:
+            url=detail.get("safetySource")
+            if not url or not detail.get("safetyNote"):errors.append("incomplete precaution: "+id)
+            add("precaution",id,url,"individual" if url else "missing")
         if detail.get("interaction"):
             url=detail.get("interactionSource")
             if not url:errors.append("missing interaction source: "+id)
@@ -121,7 +125,7 @@ def main():
     if args.online and not report["errors"]:
         with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
             report["url_checks"]=dict(zip(urls,pool.map(check,urls)))
-    report["summary"]={kind:{scope:sum(e["kind"]==kind and e["scope"]==scope for e in report["entries"]) for scope in ("individual","candidate","context","index","external-reference","product-leaflet","product-label","missing")} for kind in ("guide","medicine","interaction","redflag")}
+    report["summary"]={kind:{scope:sum(e["kind"]==kind and e["scope"]==scope for e in report["entries"]) for scope in ("individual","candidate","context","index","external-reference","product-leaflet","product-label","missing")} for kind in ("guide","medicine","interaction","redflag","precaution")}
     report["reachability_summary"]={status:sum(v["status"]==status for v in report["url_checks"].values()) for status in ("reachable","http-error","unverified","blocked","retired")}
     for url,result in report["url_checks"].items():
         if result["status"]!="reachable" or result.get("redirected"):
