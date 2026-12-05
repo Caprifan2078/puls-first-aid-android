@@ -986,3 +986,13 @@ test('medicine navigation snapshot preserves query and identity-based disclosure
  assert.equal(newB.info.open,false);assert.equal(newB.credit.open,true);
  assert.equal(newC.info.open,false);assert.equal(newC.credit.open,false);
 });
+
+test('medicine archive counts handle malformed metadata and reuse immutable snapshots',()=>{
+ const ctx=createSliceContext({});
+ vm.runInContext(js.slice(js.indexOf("function medicineArchiveCounts("),js.indexOf("function medicineArchiveLink(")),ctx);
+ ctx.rows=[null,{file:"x.jpg",labels:[null,{group:"medicine"},{group:"medicine",id:"medicine:a"},{group:"medicine",id:"medicine:a"},{group:"medicine",id:"medicine:../b"}]},{file:"y.mp4",labels:[{group:"medicine",id:"medicine:a"}]},{file:"bad.jpg",labels:{}}];
+ assert.equal(vm.runInContext('medicineArchiveCounts(rows).get("a")',ctx),1);
+ assert.equal(vm.runInContext('medicineArchiveCounts(rows).size',ctx),1);
+ assert.equal(vm.runInContext('medicineArchiveCounts(rows)===medicineArchiveCounts(rows)',ctx),true);
+ assert.equal(vm.runInContext('medicineArchiveCounts([...rows,{file:"z.jpg",labels:[{group:"medicine",id:"medicine:a"}]}]).get("a")',ctx),2);
+});
