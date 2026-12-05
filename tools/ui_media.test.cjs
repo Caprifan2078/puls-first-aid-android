@@ -230,6 +230,7 @@ test('review gallery never auto-plays, filters and separates candidates from eme
  const a=js.indexOf("let reviewMedia=null"),b=js.indexOf("function notifyEmergencyAwake(",a);
  const ctx=createSliceContext({state:{lang:"ru"},esc:v=>String(v||"").replace(/"/g,"&quot;"),title:v=>"<h1>"+v+"</h1>",document:{addEventListener(){}},fetch:()=>Promise.resolve({ok:false})});
  vm.runInContext(js.slice(a,b),ctx);
+ vm.runInContext(js.slice(js.indexOf("function medicineArchiveCounts("),js.indexOf("function renderMedicineGroups(")),ctx);
  ctx.records=[{file:"a".repeat(40)+".jpg",title:"Test image",author:"QA",license:"CC0",labels:[{group:"medicine",ru:"Аптека",en:"Pharmacy"}]},{file:"b".repeat(40)+".mp4",title:"Test video",author:"QA",license:"CC0",labels:[{group:"guide",ru:"Проверка",en:"Review"}]}];
  vm.runInContext("reviewMedia=records",ctx);
  assert.equal(vm.runInContext('reviewRows("аптека","photo","medicine").length',ctx),1);
@@ -719,6 +720,7 @@ test('guide archive is accessible before optional previews finish and stays exac
  const a=js.indexOf("let reviewMedia=null"),b=js.indexOf("function notifyEmergencyAwake(",a);
  const ctx=createSliceContext({state:{lang:"ru"},esc:String,title:String});
  vm.runInContext(js.slice(a,b),ctx);
+ vm.runInContext(js.slice(js.indexOf("function medicineArchiveCounts("),js.indexOf("function renderMedicineGroups(")),ctx);
  ctx.rows=Array.from({length:5000},(_,i)=>({file:i.toString(16).padStart(40,"0")+(i%3?".jpg":".mp4"),title:"Аптека",author:"QA",labels:[{id:i%2?"guide:cpr":"guide:child-cpr",group:"guide"},{id:"medicine:x",group:"medicine"}]}));
  ctx.rows.push({file:"82689bebfa6a3c2fa9d6c7efbf78a5c542d60cb2.mp4",labels:[{id:"guide:unconscious",group:"guide"}]});
  const run=expr=>vm.runInContext(expr,ctx);
@@ -962,4 +964,25 @@ test('medicine gallery links count only exact photo associations and preserve re
  assert.match(vm.runInContext('reviewTopicOptions()',ctx),/value="medicine:missing"[^>]*>Нет · нет материалов/);
  ctx.state.lang="en";
  assert.match(vm.runInContext('medicineArchiveLink("m",1)',ctx),/pending review: 1/);
+});
+
+test('medicine navigation snapshot preserves query and identity-based disclosures rather than DOM positions',()=>{
+ const make=(id,infoOpen=false,creditOpen=false)=>{
+  const info={open:infoOpen,classList:{contains:c=>c==="med-info"}},credit={open:creditOpen,classList:{contains:()=>false}};
+  return {dataset:{medId:id},info,credit,querySelectorAll:()=>[info,credit].filter(d=>d.open),querySelector:s=>s===".med-info"?info:credit};
+ };
+ const a=make("a",true),b=make("b",false,true);let rows=[a,b],groups=[{dataset:{group:"pain"},open:true},{dataset:{group:"skin"},open:false}];
+ const root={querySelectorAll:s=>s==="[data-med-id]"?rows:s===".medicine-group[open]"?groups.filter(d=>d.open):groups};
+ const ctx=createSliceContext({document:{querySelector:s=>s==="#medicine-results"?root:s==="#medicine-search"?{value:"aspirin"}:null,querySelectorAll:()=>groups},medicineQuery:"aspirin",medicineBrowseGroups:["pain"],root});
+ vm.runInContext(js.slice(js.indexOf("function restoreMedicineGroups("),js.indexOf("function medicinePhotoStatus(")),ctx);
+ vm.runInContext(js.slice(js.indexOf("function medicineDisclosureSnapshot("),js.indexOf("function loadMedicineMedia(")),ctx);
+ vm.runInContext(js.slice(js.indexOf("function medicineNavSnapshot("),js.indexOf("function rememberNav(y)")),ctx);
+ vm.runInContext('var snapshot=medicineNavSnapshot();medicineQuery="other";medicineBrowseGroups=["skin"]',ctx);
+ const newB=make("b"),newA=make("a"),newC=make("c");rows=[newB,newC,newA];
+ vm.runInContext("restoreMedicineNavState(snapshot);restoreMedicineNavView(snapshot)",ctx);
+ assert.equal(vm.runInContext("medicineQuery",ctx),"aspirin");
+ assert.equal(vm.runInContext("medicineBrowseGroups.join(',')",ctx),"pain");
+ assert.equal(newA.info.open,true);assert.equal(newA.credit.open,false);
+ assert.equal(newB.info.open,false);assert.equal(newB.credit.open,true);
+ assert.equal(newC.info.open,false);assert.equal(newC.credit.open,false);
 });
