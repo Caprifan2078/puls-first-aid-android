@@ -148,7 +148,7 @@ try {
  assert.equal(await page.locator(".medicine-row .photo-credit").count(),0);
  assert.match(await page.locator(".medicine-photo-status").innerText(),/недоступно|unavailable/);
  await page.locator(".med-info summary").click();
- assert.ok(await page.locator(".med-info a.link").isVisible());
+ assert.ok(await page.locator('.med-info > a.link[href="https://www.nhs.uk/medicines/paracetamol-for-adults/"]').isVisible());
  assert.deepEqual(errors,[]);
  console.log("PASS late medicine media, malformed manifest entry and focus preservation");
  await ctx.close();

@@ -209,6 +209,7 @@ try{
   await page.locator('nav a[href="#/more"]').click();
   await page.locator('.library-status summary').click();
   assert.ok((await page.locator('.library-status').innerText()).includes("162 guides"));
+  await page.locator(".settings-panel > summary").click();
   await page.locator('[data-action="theme"]').click();
   assert.ok(await page.locator("body").evaluate(el=>el.classList.contains("light")));
   await page.locator('[data-action="hicontrast"]').click();
