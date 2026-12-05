@@ -153,7 +153,7 @@ body,body.light{background:var(--bg)}.appheader,.nav{background:var(--bg);backdr
 .topbtn,.mini,.back,.sav{min-height:44px}
 #review-kind,#review-group{font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:10px;min-height:44px;padding:8px 10px;flex:1 1 140px;max-width:100%}
 #review-q,#review-topic{min-height:44px}
-.review-card [data-review-original]{margin-top:7px;min-height:44px;width:100%}
+.review-pagination{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:8px;margin:12px 0}.review-pagination[hidden]{display:none}.review-pagination .topbtn{min-height:44px;min-width:0;white-space:normal;overflow-wrap:anywhere}.review-pagination .topbtn:disabled{opacity:.5;cursor:default}.review-pagination span{text-align:center;white-space:nowrap}#review-count{scroll-margin-top:84px}.review-card [data-review-original]{margin-top:7px;min-height:44px;width:100%}
 .review-card img,.review-card video{background:var(--surface2);border-radius:10px}
 .review-card .minor{line-height:1.45}
 .study-row label{flex-shrink:0}
@@ -969,6 +969,24 @@ function reviewFilterSnapshot(){const q=$("#review-q");return q?{q:q.value,kind:
 function restoreReviewFilters(snapshot){if(!snapshot||!$("#review-q"))return;$("#review-q").value=snapshot.q;$("#review-kind").value=snapshot.kind;$("#review-group").value=snapshot.group;$("#review-topic").value=snapshot.topic;reviewOffset=snapshot.offset;updateReviewGallery(false)}
 function reviewPageOffset(count,offset){return Math.min(Math.max(0,Math.floor((count-1)/12)*12),Math.max(0,Math.floor((Number.isFinite(offset)?offset:0)/12)*12))}
 function reviewRenderKey(rows){return JSON.stringify([state.lang,...rows.slice(reviewOffset,reviewOffset+12).map(r=>r.file)])}
+function reviewPagination(count,offset){
+ const safe=reviewPageOffset(count,offset);
+ return {page:count?Math.floor(safe/12)+1:0,pages:Math.ceil(count/12),prev:safe>0,next:count>safe+12};
+}
+function syncReviewPagination(count){
+ const p=reviewPagination(count,reviewOffset),ru=state.lang==="ru";
+ for(const suffix of ["","-top"]){
+  const prev=$("#review-prev"+suffix),next=$("#review-next"+suffix),label=$("#review-page"+suffix),nav=$("#review-pagination"+suffix);
+  if(prev)prev.disabled=!p.prev;
+  if(next)next.disabled=!p.next;
+  if(label)label.textContent=(ru?"Страница ":"Page ")+p.page+" / "+p.pages;
+  if(nav)nav.hidden=p.pages<=1;
+ }
+}
+function renderReviewPagination(top=false){
+ const ru=state.lang==="ru",suffix=top?"-top":"";
+ return '<div class="review-pagination" id="review-pagination'+suffix+'" role="group" aria-label="'+(ru?"Страницы галереи":"Gallery pages")+'" hidden><button type="button" class="topbtn" id="review-prev'+suffix+'" data-review-page="-1" disabled aria-label="'+(ru?"Предыдущая страница":"Previous page")+'">‹ '+(ru?"Назад":"Back")+'</button><span class="minor" id="review-page'+suffix+'"></span><button type="button" class="topbtn" id="review-next'+suffix+'" data-review-page="1" disabled aria-label="'+(ru?"Следующая страница":"Next page")+'">'+(ru?"Далее":"Next")+' ›</button></div>';
+}
 function updateReviewGallery(reset=true){
  const list=$("#review-results");if(!list)return;
  if(reset)reviewOffset=0;
@@ -977,8 +995,7 @@ function updateReviewGallery(reset=true){
  const key=reviewRenderKey(rows);
  if(list.dataset.renderKey!==key){releaseAidVideos(list);list.innerHTML=reviewCards(rows);list.dataset.renderKey=key}
  $("#review-count").textContent=reviewResultCount(rows);
- $("#review-prev").hidden=reviewOffset===0;
- $("#review-next").hidden=rows.length<=reviewOffset+12;
+ syncReviewPagination(rows.length);
 }
 function reviewTopicOptions(){
  const ru=state.lang==="ru",pages=typeof PAGES==="undefined"?[]:PAGES,meds=typeof MEDICINES==="undefined"?[]:MEDICINES;
@@ -993,7 +1010,7 @@ function renderReview(){
  const warning='<div class="avoid"><b>'+(ru?"Не проверено врачом. Не инструкция.":"Not clinically reviewed. Not instructions.")+'</b><p>'+(ru?"Возможны неправильные или устаревшие действия. Не используй эти материалы для оказания помощи, диагностики или выбора лекарства.":"May contain incorrect or outdated actions. Do not use for first aid, diagnosis or medication selection.")+'</p></div>';
  if(!rows)return header+warning+'<p role="status">'+(reviewFailed?(ru?"Не удалось открыть локальную галерею. В этой сборке медиа могут отсутствовать.":"Could not open the local gallery. This build may not include media."):(ru?"Загрузка локального списка…":"Loading local list…"))+'</p>'+(reviewFailed?'<button type="button" class="mini" id="review-retry">'+(ru?"Повторить загрузку":"Retry loading")+'</button>':"");
  const opts=(pairs)=>pairs.map(x=>'<option value="'+x[0]+'">'+x[ru?1:2]+'</option>').join("");
- return header+warning+(typeof location!=="undefined"&&reviewRouteTarget(location.hash)?'<a class="link" href="#/review">'+(ru?"Все материалы галереи":"All gallery materials")+'</a>':"")+'<p>'+rows.filter(r=>r.file.endsWith(".jpg")).length+' '+(ru?"фото":"photos")+' · '+rows.filter(r=>r.file.endsWith(".mp4")).length+' '+(ru?"видео":"videos")+'</p>'+reviewTopicOptions()+'<label for="review-q">'+(ru?"Поиск":"Search")+'</label><input id="review-q" class="input" style="width:100%" placeholder="'+(ru?"Тема, название, автор":"Topic, title, author")+'"><div style="display:flex;flex-wrap:wrap;gap:8px;margin:12px 0"><select id="review-kind" aria-label="'+(ru?"Формат":"Format")+'">'+opts([["","Все форматы","All formats"],["photo","Фото","Photos"],["video","Видео","Videos"]])+'</select><select id="review-group" aria-label="'+(ru?"Раздел":"Group")+'">'+opts([["","Все разделы","All groups"],["guide","Инструкции","Guides"],["medicine","Лекарства","Medicines"],["kit","Аптечки","Kits"],["equipment","Оснащение","Equipment"]])+'</select></div><p id="review-count" role="status">'+reviewResultCount(rows)+'</p><div id="review-results"></div><div style="display:flex;justify-content:space-between;gap:10px"><button id="review-prev" class="topbtn" hidden>'+(ru?"Предыдущие 12":"Previous 12")+'</button><button id="review-next" class="topbtn" '+(rows.length<=12?"hidden":"")+'>'+(ru?"Следующие 12":"Next 12")+'</button></div>'
+ return header+warning+(typeof location!=="undefined"&&reviewRouteTarget(location.hash)?'<a class="link" href="#/review">'+(ru?"Все материалы галереи":"All gallery materials")+'</a>':"")+'<p>'+rows.filter(r=>r.file.endsWith(".jpg")).length+' '+(ru?"фото":"photos")+' · '+rows.filter(r=>r.file.endsWith(".mp4")).length+' '+(ru?"видео":"videos")+'</p>'+reviewTopicOptions()+'<label for="review-q">'+(ru?"Поиск":"Search")+'</label><input id="review-q" class="input" style="width:100%" placeholder="'+(ru?"Тема, название, автор":"Topic, title, author")+'"><div style="display:flex;flex-wrap:wrap;gap:8px;margin:12px 0"><select id="review-kind" aria-label="'+(ru?"Формат":"Format")+'">'+opts([["","Все форматы","All formats"],["photo","Фото","Photos"],["video","Видео","Videos"]])+'</select><select id="review-group" aria-label="'+(ru?"Раздел":"Group")+'">'+opts([["","Все разделы","All groups"],["guide","Инструкции","Guides"],["medicine","Лекарства","Medicines"],["kit","Аптечки","Kits"],["equipment","Оснащение","Equipment"]])+'</select></div><p id="review-count" role="status" tabindex="-1">'+reviewResultCount(rows)+'</p>'+renderReviewPagination(true)+'<div id="review-results"></div>'+renderReviewPagination()
 }
 
 function notifyEmergencyAwake(){const active=state.keepAwake&&document.body.classList.contains("emergency-mode")&&!document.hidden;try{const bridge=window.PulsDisplay;if(bridge){bridge.postMessage(active?"on":"off");if(state.lang==="ru"||state.lang==="en")bridge.postMessage("lang:"+state.lang);if(typeof state.num==="string"&&/^\+?[0-9]{2,7}$/.test(state.num))bridge.postMessage("num:"+state.num)}}catch(_){}}
@@ -1591,7 +1608,7 @@ document.addEventListener("click",ev=>{
 });
 document.addEventListener("input",e=>{if(e.target.id==="review-q")updateReviewGallery()});
 document.addEventListener("change",e=>{if(["review-kind","review-group","review-topic"].includes(e.target.id)){if(e.target.id==="review-topic"&&e.target.value)$("#review-group").value=e.target.value.split(":")[0];else if(e.target.id==="review-group"&&!$("#review-topic").value.startsWith(e.target.value+":"))$("#review-topic").value="";updateReviewGallery()}});
-document.addEventListener("click",e=>{if(e.target.id==="review-next"||e.target.id==="review-prev"){reviewOffset=Math.max(0,reviewOffset+(e.target.id==="review-next"?12:-12));updateReviewGallery(false);$("#review-count")?.scrollIntoView({block:"start",behavior:"instant"})}});
+document.addEventListener("click",e=>{const b=e.target.closest("[data-review-page]");if(!b||b.disabled||!isReviewRoute(location.hash))return;const delta=Number(b.dataset.reviewPage);if(delta!==1&&delta!==-1)return;reviewOffset=Math.max(0,reviewOffset+delta*12);updateReviewGallery(false);const count=$("#review-count");count?.focus({preventScroll:true});count?.scrollIntoView({block:"start",behavior:"instant"})});
 
 
 document.addEventListener("click",e=>{
