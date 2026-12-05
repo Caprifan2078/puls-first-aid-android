@@ -1018,3 +1018,17 @@ test('study route is isolated from dashboard and does not initialize the trainer
   }
  }
 });
+
+
+test('kit card refresh preserves unrelated form nodes and restores only matching photo disclosure',()=>{
+ const photo={open:false};let focused="",renders=0,oldId="home",oldOpen=true;
+ const root={get innerHTML(){return ""},set innerHTML(v){renders++;assert.equal(v,"home,travel,")},querySelector(sel){if(sel===".kit-photo[open]")return oldOpen?{closest:()=>({querySelector:()=>({dataset:{kit:oldId}})})}:null;if(sel===".kit-photo")return photo;return {focus:()=>{focused=sel}}}};
+ const ctx=createSliceContext({$:id=>id==="#kit-cards"?root:null,KITS:[{id:"home"},{id:"travel"}],state:{kitOpen:"home"},renderKit:k=>k.id+","});
+ vm.runInContext(js.slice(js.indexOf("function refreshKitCards("),js.indexOf("function renderKits(){")),ctx);
+ assert.equal(vm.runInContext('refreshKitCards("home")',ctx),true);
+ assert.equal(renders,1);assert.equal(photo.open,true);assert.equal(focused,'[data-kit="home"]');
+ photo.open=false;focused="";ctx.state.kitOpen="travel";
+ assert.equal(vm.runInContext('refreshKitCards("travel")',ctx),true);assert.equal(photo.open,false);assert.equal(focused,'[data-kit="travel"]');
+ focused="";assert.equal(vm.runInContext('refreshKitCards("bad")',ctx),true);assert.equal(focused,"");
+ ctx.$=()=>null;assert.equal(vm.runInContext('refreshKitCards()',ctx),false);
+});
