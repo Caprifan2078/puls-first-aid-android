@@ -111,6 +111,8 @@ try{
  await drugLink.waitFor({state:"visible"});
  assert.match(await drugLink.innerText(),/на проверке|pending review/);
  assert.ok((await drugLink.innerText()).endsWith(String(expectedDrug.length)));
+ const card=drugLink.locator("xpath=ancestor::div[contains(@class,'medicine-row')]");
+ await card.locator(".med-info > summary").click();
  await drugLink.click();
  await page.locator("#review-results").waitFor();
  assert.equal(await page.locator("#review-topic").inputValue(),"medicine:"+drug.id);
@@ -120,6 +122,7 @@ try{
  await page.goBack();
  await page.locator("#medicine-search").waitFor();
  assert.equal(await page.locator("#medicine-search").inputValue(),drug.ru);
+ assert.ok(await page.locator('[data-med-id="'+drug.id+'"] .med-info').evaluate(d=>d.open));
  await page.goto(url+"/index.html#/review");
  await page.locator("#review-results").waitFor();
  await page.locator("#review-kind").selectOption("photo");
