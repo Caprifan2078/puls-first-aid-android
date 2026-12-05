@@ -1,0 +1,19 @@
+name: PULS preview reuse safety regression
+on:
+  push:
+    branches: [qa/puls-preview-reuse-safety-20261205]
+    paths: ['tools/reuse_verified_qa_media.py','tools/test_reuse_verified_qa_media.py','.github/workflows/preview-reuse-safety.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preview-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          python3 -m pip install Pillow==11.3.0
+          python3 -m unittest discover -s tools -p 'test_reuse_verified_qa_media.py' -v
