@@ -20,14 +20,14 @@ try {
  const photoBytes=await readFile(photoFile);
  const record={topic:"cpr",file:"fixture.mp4",sha256:createHash("sha256").update(bytes).digest("hex"),author:"Synthetic QA fixture",license:"CC0 1.0",license_url:"https://creativecommons.org/publicdomain/zero/1.0/",source:"https://commons.wikimedia.org/wiki/File:Test-only-fixture.mp4",ru:"Тестовый ролик",en:"Test clip",clinical_approval:true,visual_review:"approved",rights_review:"approved",review_ref:"SYNTHETIC TEST ONLY"};
  const stepRu="Убедись, что подходить безопасно. Проверь, реагирует ли человек.",stepEn="Make sure it is safe to approach. Check responsiveness.";
- const manifest=[record,{...record,file:"inline.mp4",step_index:0,step_ru:stepRu,step_en:stepEn},{...record,file:"inline.jpg",sha256:createHash("sha256").update(photoBytes).digest("hex"),step_index:0,step_ru:stepRu,step_en:stepEn},{...record,file:"wrong-step.mp4",step_index:0,step_ru:"changed",step_en:stepEn},{...record,file:"second.mp4"},{...record,file:"missing.mp4"},{...record,file:"rejected.mp4",clinical_approval:false}];
+ const manifest=[record,{...record,file:"inline.mp4",step_index:0,step_ru:stepRu,step_en:stepEn},{...record,file:"inline.jpg",sha256:createHash("sha256").update(photoBytes).digest("hex"),step_index:0,step_ru:stepRu,step_en:stepEn},{...record,file:"extra-inline.mp4",step_index:0,step_ru:stepRu,step_en:stepEn},{...record,file:"wrong-step.mp4",step_index:0,step_ru:"changed",step_en:stepEn},{...record,file:"second.mp4"},{...record,file:"missing.mp4"},{...record,file:"rejected.mp4",clinical_approval:false}];
  const requests=[];
  server=createServer(async(req,res)=>{
   try {
    const path=new URL(req.url,"http://localhost").pathname;
    if(path==="/media/firstaid/manifest.json"){res.writeHead(200,{"Content-Type":"application/json"});return res.end(JSON.stringify(manifest))}
    if(path==="/media/firstaid/inline.jpg"){res.writeHead(200,{"Content-Type":"image/jpeg"});return res.end(photoBytes)}
-   if(path==="/media/firstaid/fixture.mp4"||path==="/media/firstaid/second.mp4"||path==="/media/firstaid/inline.mp4"){
+   if(path==="/media/firstaid/fixture.mp4"||path==="/media/firstaid/second.mp4"||path==="/media/firstaid/inline.mp4"||path==="/media/firstaid/extra-inline.mp4"){
     requests.push(req.headers.range||"full");
     const header=req.headers.range;
     const range=/^bytes=(\d*)-(\d*)$/.exec(header||"");
@@ -54,30 +54,32 @@ try {
  const ctx=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
  const page=await ctx.newPage(),errors=[];
  page.setDefaultTimeout(10000);
- const clickMediaSummary=async()=>{const summary=page.locator(".aid-media>summary");await summary.evaluate(el=>el.scrollIntoView({block:"center",behavior:"instant"}));await summary.click();};
+ const clickMediaSummary=async()=>{const summary=page.locator(".aid-media-primary > .aid-media > summary");await summary.evaluate(el=>el.scrollIntoView({block:"center",behavior:"instant"}));await summary.click();};
  page.on("pageerror",e=>errors.push(e.message));
  await page.goto("http://127.0.0.1:"+server.address().port+"/index.html#/topic/cpr");
- await page.locator(".aid-media>summary").waitFor({state:"visible"});
- assert.equal(await page.locator(".aid-media video").count(),3,"unapproved record must not render");
+ await page.locator(".aid-media-primary > .aid-media > summary").waitFor({state:"visible"});
+ assert.equal(await page.locator(".aid-media-primary video").count(),3,"all three approved topic-level videos must render");
+ assert.equal(await page.locator(".aid-media-primary .aid-media video").count(),2,"additional videos are grouped");
  assert.equal(await page.locator('video[src$="rejected.mp4"]').count(),0);
  assert.ok(await page.locator(".step-list").isVisible(),"medical steps remain visible");
- const inline=page.locator('.step-media video[src$="inline.mp4"]');
- assert.equal(await page.locator('.step-media[data-step-index="0"] video').count(),1);
+ const inline=page.locator('.step-media video[src="media/firstaid/inline.mp4"]');
+ assert.equal(await page.locator('.step-media[data-step-index="0"] video').count(),2);
  await page.waitForFunction(()=>document.querySelector('.step-media img')?.naturalWidth>0);
  assert.equal(await inline.evaluate(v=>v.paused),true,"media must not autoplay");
  assert.equal(await page.locator('video[src$="wrong-step.mp4"]').count(),0);
  assert.ok(await page.locator("#media-jump").isVisible());
  await page.locator("#media-jump").click();
- assert.ok(!(await inline.isVisible()),"additional video is collapsed");
- const extra=page.locator(".step-extra-media>summary");
+ assert.ok(await inline.isVisible(),"primary step video is visible");
+ const extraVideo=page.locator('.step-media video[src$="extra-inline.mp4"]');
+ assert.ok(!(await extraVideo.isVisible()),"additional video is collapsed");
+ const extra=page.locator(".step-media .aid-media > summary");
  await extra.click();
- assert.ok(await inline.isVisible());
+ assert.ok(await extraVideo.isVisible());
+ await extraVideo.evaluate(async v=>{v.muted=true;await v.play()});
+ await page.waitForFunction(()=>document.querySelector('video[src$="extra-inline.mp4"]').currentTime>0);
+ await extra.click();
+ await page.waitForFunction(()=>document.querySelector('video[src$="extra-inline.mp4"]').paused);
  await inline.evaluate(async v=>{v.muted=true;await v.play()});
- await page.waitForFunction(()=>document.querySelector('.step-media video').currentTime>0);
- await extra.click();
- await page.waitForFunction(()=>document.querySelector('.step-media video').paused);
- await extra.click();
- await inline.evaluate(async v=>{await v.play()});
  await clickMediaSummary();
  const video=page.locator('video[src$="fixture.mp4"]');
  await video.evaluate(async v=>{v.muted=true;await v.play()});
@@ -95,22 +97,27 @@ try {
  await clickMediaSummary();
  await video.evaluate(async v=>{v.currentTime=0;await v.play();window.qaOldVideo=v});
  await page.evaluate(()=>{location.hash="#/topic/stroke"});
- await page.locator(".guide-visual").waitFor({state:"visible"});
+ await page.waitForURL(u=>u.hash==="#/topic/stroke");
+ await page.waitForFunction(()=>!document.querySelector('video[src$="fixture.mp4"]'));
  assert.equal(await page.evaluate(()=>window.qaOldVideo.paused),true,"navigation pauses detached video");
  await page.evaluate(()=>{location.hash="#/topic/cpr"});
- await page.locator(".aid-media>summary").waitFor({state:"visible"});
+ await page.locator(".aid-media-primary > .aid-media > summary").waitFor({state:"visible"});
  await clickMediaSummary();
  const missing=page.locator('video[src$="missing.mp4"]');
  await missing.evaluate(v=>v.load());
- await missing.waitFor({state:"detached"});
- assert.equal(await page.locator(".aid-media video").count(),2);
- // If the primary step image fails, remaining collapsed video must be reachable.
+ await missing.waitFor({state:"hidden"});
+ assert.equal(await page.locator(".aid-media-primary video:visible").count(),2);
+ const recovery=page.locator('.aid-media-primary .media-recovery');
+ assert.ok(await recovery.isVisible());
+ assert.ok(await recovery.getByRole("button").isVisible());
+ // A failed primary photo must not remove the remaining step video or the instruction.
  await page.locator('.step-media img').evaluate(img=>img.dispatchEvent(new Event("error")));
- await page.locator('.step-media img').waitFor({state:"detached"});
+ await page.locator('.step-media img').waitFor({state:"hidden"});
+ assert.ok(await page.locator(".step-media .media-recovery").isVisible());
  await page.locator("#media-jump").click();
- assert.ok(await page.locator('.step-media .step-extra-media').evaluate(d=>d.open));
- assert.ok(await page.locator('.step-media video[src$="inline.mp4"]').isVisible());
- assert.equal(await page.locator('.step-media video[src$="inline.mp4"]').evaluate(v=>v.paused),true);
+ assert.ok(await page.locator('.step-media video[src="media/firstaid/inline.mp4"]').isVisible());
+ assert.equal(await page.locator('.step-media video[src="media/firstaid/inline.mp4"]').evaluate(v=>v.paused),true);
+ assert.ok(await page.locator(".step-list").isVisible());
  assert.ok(requests.length>0,"fixture actually requested");
  assert.deepEqual(errors,[]);
  console.log("PASS browser media: playback, seek, collapse pause, route pause, corrupt/missing removal, unapproved hidden");

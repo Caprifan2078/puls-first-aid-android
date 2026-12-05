@@ -30,7 +30,7 @@ def allowed(url):
         return (parsed.scheme=="https" and parsed.username is None and
                 parsed.password is None and parsed.port in (None,443) and
                 (host=="nhs.uk" or host.endswith(".nhs.uk") or
-                 host in {"www.resus.org.uk","resus.org.uk","www.sja.org.uk","sja.org.uk","medlineplus.gov","www.medlineplus.gov","www.medicines.org.uk","dailymed.nlm.nih.gov"}))
+                 host in {"www.resus.org.uk","resus.org.uk","www.sja.org.uk","sja.org.uk","medlineplus.gov","www.medlineplus.gov","www.medicines.org.uk","dailymed.nlm.nih.gov","strokefoundation.org.au","www.who.int","www.nice.org.uk","www.nationwidechildrens.org"}))
     except ValueError:
         return False
 

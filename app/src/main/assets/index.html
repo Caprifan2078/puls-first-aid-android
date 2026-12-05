@@ -644,10 +644,35 @@ function handleMedicinePhotoError(img){
  if(status)status.textContent=medicinePhotoStatus(null,true);
  row.querySelector(".photo-credit")?.remove();
 }
-function renderMedicineGroups(q,rows=medRows(q)){
+function medicineArchiveCounts(source){
+ const counts=new Map();
+ if(!Array.isArray(source))return counts;
+ for(const r of source){
+  if(!r.file.endsWith(".jpg"))continue;
+  const ids=new Set((r.labels||[]).filter(l=>l.group==="medicine"&&l.id.startsWith("medicine:")).map(l=>l.id.slice(9)));
+  for(const id of ids)counts.set(id,(counts.get(id)||0)+1);
+ }
+ return counts;
+}
+function medicineArchiveLink(id,count){
  const ru=state.lang==="ru";
+ if(!Number.isInteger(count)||count<1)return "";
+ return '<a class="link medicine-archive-link" href="#/review/medicine/'+esc(id)+'">'+(ru?"Фото в архиве — на проверке: ":"Archive photos — pending review: ")+count+'</a>';
+}
+function currentMedicineArchiveCounts(){
+ return typeof reviewMedia==="undefined"?new Map():medicineArchiveCounts(reviewMedia||guideOriginalRows);
+}
+function refreshMedicineArchiveLinks(){
+ const counts=currentMedicineArchiveCounts();
+ for(const slot of document.querySelectorAll("[data-medicine-archive]")){
+  const html=medicineArchiveLink(slot.dataset.medicineArchive,counts.get(slot.dataset.medicineArchive)||0);
+  if(slot.innerHTML!==html)slot.innerHTML=html;
+ }
+}
+function renderMedicineGroups(q,rows=medRows(q)){
+ const ru=state.lang==="ru",archive=currentMedicineArchiveCounts();
  if(!rows.length)return '<div class="empty-search"><strong role="status">'+(ru?"Препараты не найдены":"No medicines found")+'</strong><p>'+(ru?"Попробуйте название или действующее вещество.":"Try the name or active ingredient.")+'</p><button data-action="clear-medicine-search">'+(ru?"Сбросить поиск":"Clear search")+'</button></div>';
- return MED_GROUPS.map(g=>{const matches=rows.filter(m=>m.group===g[0]);if(!matches.length)return "";return '<details class="kitcard medicine-group" data-group="'+esc(g[0])+'" '+(q.trim()?"open":"")+'><summary>'+esc(g[ru?1:2])+' <span class="minor">· '+matches.length+'</span></summary><div class="kititems">'+matches.map(m=>{const a=medicineMedia[m.id];return '<div class="medicine-row" data-med-id="'+esc(m.id)+'">'+(a?'<img loading="lazy" src="media/medicines/'+m.id+'.jpg" alt="'+esc((ru?"Пример упаковки или формы: ":"Example packaging or form: ")+m[state.lang])+'" width="88" height="88">':'')+'<div class="med-label"><strong>'+esc(m[state.lang])+'</strong><small>'+esc(m[ru?"en":"ru"])+'</small>'+(MED_DETAILS[m.id]?.sourceKind==="external-reference"?'<small class="med-source-type">'+(ru?"Внешний справочный источник":"External reference")+'</small>':"")+renderMedDetails(m)+'<small class="medicine-photo-status '+(a?"photo-pending":"med-source-type")+'">'+esc(medicinePhotoStatus(a))+'</small>'+(a?'<details class="photo-credit"><summary>'+(ru?"О фотографии":"Photo credits")+'</summary><small>'+esc(a.author+" · "+a.license+" · "+(a.modifications||""))+'</small><a class="link" href="'+esc(a.source)+'">'+(ru?"Источник":"Source")+'</a><a class="link" href="'+esc(a.license_url)+'">'+(ru?"Лицензия":"License")+'</a></details>':'')+'</div></div>'}).join("")+'</div></details>'}).join("");
+ return MED_GROUPS.map(g=>{const matches=rows.filter(m=>m.group===g[0]);if(!matches.length)return "";return '<details class="kitcard medicine-group" data-group="'+esc(g[0])+'" '+(q.trim()?"open":"")+'><summary>'+esc(g[ru?1:2])+' <span class="minor">· '+matches.length+'</span></summary><div class="kititems">'+matches.map(m=>{const a=medicineMedia[m.id];return '<div class="medicine-row" data-med-id="'+esc(m.id)+'">'+(a?'<img loading="lazy" src="media/medicines/'+m.id+'.jpg" alt="'+esc((ru?"Пример упаковки или формы: ":"Example packaging or form: ")+m[state.lang])+'" width="88" height="88">':'')+'<div class="med-label"><strong>'+esc(m[state.lang])+'</strong><small>'+esc(m[ru?"en":"ru"])+'</small>'+(MED_DETAILS[m.id]?.sourceKind==="external-reference"?'<small class="med-source-type">'+(ru?"Внешний справочный источник":"External reference")+'</small>':"")+renderMedDetails(m)+'<small class="medicine-photo-status '+(a?"photo-pending":"med-source-type")+'">'+esc(medicinePhotoStatus(a))+'</small><div data-medicine-archive="'+esc(m.id)+'">'+medicineArchiveLink(m.id,archive.get(m.id)||0)+'</div>'+(a?'<details class="photo-credit"><summary>'+(ru?"О фотографии":"Photo credits")+'</summary><small>'+esc(a.author+" · "+a.license+" · "+(a.modifications||""))+'</small><a class="link" href="'+esc(a.source)+'">'+(ru?"Источник":"Source")+'</a><a class="link" href="'+esc(a.license_url)+'">'+(ru?"Лицензия":"License")+'</a></details>':'')+'</div></div>'}).join("")+'</div></details>'}).join("");
 }
 function renderMedicineShelf(){
  const ru=state.lang==="ru",rows=medRows(medicineQuery);
@@ -843,8 +868,9 @@ function loadReviewMedia(retry=false){
  guideOriginalRows=rows;refreshActiveGuideExamples();
  if(isReviewRoute(location.hash)&&!$("#review-results"))route(true);
  if(location.hash.startsWith("#/more"))refreshReviewAvailability();
+ if(location.hash==="#/kits/medicines")refreshMedicineArchiveLinks();
  return fetchReviewManifest("media/review-previews/manifest.json").then(p=>{if(p.schema!==1||!Array.isArray(p.items))throw Error("bad previews");reviewPreviewDimensions=selectReviewPreviews(rows,p.items);reviewPreviewFiles=new Set(reviewPreviewDimensions.keys())}).catch(()=>{reviewPreviewFiles=new Set();reviewPreviewDimensions=new Map()}).then(()=>{reviewMedia=rows});
- }).catch(()=>{reviewFailed=true}).finally(()=>{reviewLoading=false;if(isReviewRoute(location.hash)){if(!$("#review-results"))route(true)}else if(location.hash.startsWith("#/more")){refreshReviewAvailability()}else if(location.hash.startsWith("#/topic/")){const p=PAGES.find(x=>x.id===safeTopicId(location.hash.split("/")[2]));if(p)refreshGuideStepExamples(p)}})
+ }).catch(()=>{reviewFailed=true}).finally(()=>{reviewLoading=false;if(isReviewRoute(location.hash)){if(!$("#review-results"))route(true)}else if(location.hash.startsWith("#/more")){refreshReviewAvailability()}else if(location.hash==="#/kits/medicines"){refreshMedicineArchiveLinks()}else if(location.hash.startsWith("#/topic/")){const p=PAGES.find(x=>x.id===safeTopicId(location.hash.split("/")[2]));if(p)refreshGuideStepExamples(p)}})
 }
 function reviewLink(){
  const rows=reviewMedia||guideOriginalRows;
@@ -879,8 +905,10 @@ function refreshReviewAvailability(){
  if(memoryRevealed)refreshMemoryMedia();
 }
 function reviewRouteTarget(hash){
- const m=/^#\/review\/guide\/([a-z0-9-]+)$/.exec(hash||"");
- return m&&PAGES.some(p=>p.id===m[1])?"guide:"+m[1]:"";
+ const m=/^#\/review\/(guide|medicine)\/([a-z0-9-]+)$/.exec(hash||"");
+ if(!m)return "";
+ const items=m[1]==="guide"?PAGES:MEDICINES;
+ return items.some(p=>p.id===m[2])?m[1]+":"+m[2]:"";
 }
 function isReviewRoute(hash){return hash==="#/review"||!!reviewRouteTarget(hash)}
 function renderGuideArchiveLink(p){
@@ -939,7 +967,13 @@ function updateReviewGallery(reset=true){
  $("#review-prev").hidden=reviewOffset===0;
  $("#review-next").hidden=rows.length<=reviewOffset+12;
 }
-function reviewTopicOptions(){const ru=state.lang==="ru",pages=typeof PAGES==="undefined"?[]:PAGES;const ids=new Set((reviewMedia||guideOriginalRows||[]).flatMap(r=>(r.labels||[]).filter(l=>l.group==="guide").map(l=>l.id)));return '<label for="review-topic">'+(ru?"Тема":"Topic")+'</label><select id="review-topic" class="input" style="width:100%"><option value="">'+(ru?"Все инструкции":"All guides")+'</option>'+pages.map(p=>'<option value="guide:'+esc(p.id)+'">'+esc(p[state.lang])+(ids.has("guide:"+p.id)?"":(ru?" · нет материалов":" · no media"))+'</option>').join("")+'</select><p class="minor">'+(ru?"Тем с материалами: ":"Topics with media: ")+pages.filter(p=>ids.has("guide:"+p.id)).length+' / '+pages.length+'</p>'}
+function reviewTopicOptions(){
+ const ru=state.lang==="ru",pages=typeof PAGES==="undefined"?[]:PAGES,meds=typeof MEDICINES==="undefined"?[]:MEDICINES;
+ const source=reviewMedia||guideOriginalRows||[],ids=new Set(source.flatMap(r=>(r.labels||[]).filter(l=>l.group==="guide").map(l=>l.id)));
+ const counts=medicineArchiveCounts(source),active=typeof location==="undefined"?"":reviewRouteTarget(location.hash);
+ const option=(group,p,available)=>'<option value="'+group+':'+esc(p.id)+'">'+esc(p[state.lang])+(available?"":(ru?" · нет материалов":" · no media"))+'</option>';
+ return '<label for="review-topic">'+(ru?"Тема или лекарство":"Topic or medicine")+'</label><select id="review-topic" class="input" style="width:100%"><option value="">'+(ru?"Все темы":"All topics")+'</option><optgroup label="'+(ru?"Инструкции":"Guides")+'">'+pages.map(p=>option("guide",p,ids.has("guide:"+p.id))).join("")+'</optgroup><optgroup label="'+(ru?"Лекарства с материалами на проверке":"Medicines with pending materials")+'">'+meds.filter(p=>counts.has(p.id)||active==="medicine:"+p.id).map(p=>option("medicine",p,counts.has(p.id))).join("")+'</optgroup></select><p class="minor">'+(ru?"Тем с материалами: ":"Topics with media: ")+pages.filter(p=>ids.has("guide:"+p.id)).length+' / '+pages.length+'</p>';
+}
 function renderReview(){
  const ru=state.lang==="ru";reviewOffset=0;loadReviewMedia();const rows=reviewMedia||guideOriginalRows;
  const header=title(ru?"Фото и видео":"Photos and videos",rows?.length?(ru?"Материалы на проверке · локальная галерея":"Pending review · local gallery"):(ru?"Материалы на проверке":"Pending review"));
@@ -1392,7 +1426,7 @@ document.addEventListener("click",e=>{
  restoreRouteScroll(0);
 });
 function restoreRouteScroll(y){window.scrollTo({top:y,behavior:"instant"});}
-function route(preserveScroll=false){resetRhythmPractice();const nextHash=currentRouteKey(),same=renderedHash===nextHash,oldY=window.scrollY;if(!same)stopWebGuideSpeech();const keep=preserveScroll||same;const oldDetails=keep&&same?navDetails():[];const oldReview=same&&isReviewRoute(nextHash)?reviewFilterSnapshot():null;const restore=enterNav(nextHash,same,preserveScroll,oldY);if(!same&&!nextHash.startsWith("#/more"))restoreStudyNav(null);let parts=location.hash.replace(/^#\/?/,"").split("/");let page=parts[0]||"home";let content="";let topic=page==="topic"?PAGES.find(p=>p.id===safeTopicId(parts[1])):null;if(page==="topic"&&!topic)page="catalog";document.body.classList.toggle("emergency-mode",page==="sos"||(page==="topic"&&topic?.level==="critical"));notifyEmergencyAwake();document.documentElement.lang=state.lang;document.body.classList.toggle("light",state.light);document.documentElement.style.fontSize=state.large?"18px":"16px";applyReadingStyle();document.body.classList.toggle("large",state.large);document.body.classList.toggle("hicontrast",state.hicontrast);document.body.classList.toggle("motion-off",!state.motion);document.body.classList.toggle("nonurgent-ui",page!=="sos"&&page!=="topic");if(page==="home")state.cat="all";if(page==="catalog")state.cat=catalogCategory(parts[1]);if(page==="topic"&&topic)markRecent(topic.id);$("#langbtn").textContent=state.lang==="ru"?"EN":"RU";$("#langbtn").setAttribute("aria-label",state.lang==="ru"?"Переключить на английский":"Switch to Russian");document.querySelector("nav.nav").setAttribute("aria-label",state.lang==="ru"?"Навигация":"Navigation");document.querySelector(".smallinfo").textContent=state.lang==="ru"?"ПЕРВАЯ ПОМОЩЬ · ОФЛАЙН":"FIRST AID · OFFLINE";let navpage=page;if(page==="topic")content=renderTopic(topic);else if(page==="home")content=renderHome();else if(page==="sos")content=renderSos();else if(page==="catalog")content=renderCatalog();else if(page==="kits")content=renderKits();else if(page==="more"){if(!same){if(restore?.study)restoreStudyNav(restore.study);else{const studyId=memoryRouteTopic(nextHash);if(studyId)memoryPracticeTopic(studyId);else if(!memoryIsStudyRoute(nextHash))restoreStudyNav(null)}}content=renderMore();}else if(page==="favorites")content=renderFavorites();else if(page==="review"){if(!isReviewRoute(nextHash)){location.replace("#/review");return}content=renderReview();}else{location.hash="#/home";return}releaseAidVideos($("#app"));$("#app").innerHTML=content;$("#app").classList.toggle("new-page",!same&&page!=="sos"&&page!=="topic");if(page==="review"){const target=reviewRouteTarget(nextHash);restoreReviewFilters(oldReview||restore?.review||{q:"",kind:"",group:target?"guide":"",topic:target,offset:0})}$("#app").classList.toggle("focus-guide",!!topic&&FOCUS_TOPICS.has(topic.id));refreshElapsedUI();drawNav(navpage);renderedHash=nextHash;if(page==="more"||(page==="topic"&&topic))loadReviewMedia();const disclosure=restore?.details||(keep&&same?oldDetails:[]);document.querySelectorAll("#app details").forEach((d,i)=>{if(i<disclosure.length)d.open=disclosure[i]});restoreRouteScroll(restore?restore.y:keep?oldY:0);}
+function route(preserveScroll=false){resetRhythmPractice();const nextHash=currentRouteKey(),same=renderedHash===nextHash,oldY=window.scrollY;if(!same)stopWebGuideSpeech();const keep=preserveScroll||same;const oldDetails=keep&&same?navDetails():[];const oldReview=same&&isReviewRoute(nextHash)?reviewFilterSnapshot():null;const restore=enterNav(nextHash,same,preserveScroll,oldY);if(!same&&!nextHash.startsWith("#/more"))restoreStudyNav(null);let parts=location.hash.replace(/^#\/?/,"").split("/");let page=parts[0]||"home";let content="";let topic=page==="topic"?PAGES.find(p=>p.id===safeTopicId(parts[1])):null;if(page==="topic"&&!topic)page="catalog";document.body.classList.toggle("emergency-mode",page==="sos"||(page==="topic"&&topic?.level==="critical"));notifyEmergencyAwake();document.documentElement.lang=state.lang;document.body.classList.toggle("light",state.light);document.documentElement.style.fontSize=state.large?"18px":"16px";applyReadingStyle();document.body.classList.toggle("large",state.large);document.body.classList.toggle("hicontrast",state.hicontrast);document.body.classList.toggle("motion-off",!state.motion);document.body.classList.toggle("nonurgent-ui",page!=="sos"&&page!=="topic");if(page==="home")state.cat="all";if(page==="catalog")state.cat=catalogCategory(parts[1]);if(page==="topic"&&topic)markRecent(topic.id);$("#langbtn").textContent=state.lang==="ru"?"EN":"RU";$("#langbtn").setAttribute("aria-label",state.lang==="ru"?"Переключить на английский":"Switch to Russian");document.querySelector("nav.nav").setAttribute("aria-label",state.lang==="ru"?"Навигация":"Navigation");document.querySelector(".smallinfo").textContent=state.lang==="ru"?"ПЕРВАЯ ПОМОЩЬ · ОФЛАЙН":"FIRST AID · OFFLINE";let navpage=page;if(page==="topic")content=renderTopic(topic);else if(page==="home")content=renderHome();else if(page==="sos")content=renderSos();else if(page==="catalog")content=renderCatalog();else if(page==="kits")content=renderKits();else if(page==="more"){if(!same){if(restore?.study)restoreStudyNav(restore.study);else{const studyId=memoryRouteTopic(nextHash);if(studyId)memoryPracticeTopic(studyId);else if(!memoryIsStudyRoute(nextHash))restoreStudyNav(null)}}content=renderMore();}else if(page==="favorites")content=renderFavorites();else if(page==="review"){if(!isReviewRoute(nextHash)){location.replace("#/review");return}content=renderReview();}else{location.hash="#/home";return}releaseAidVideos($("#app"));$("#app").innerHTML=content;$("#app").classList.toggle("new-page",!same&&page!=="sos"&&page!=="topic");if(page==="review"){const target=reviewRouteTarget(nextHash);restoreReviewFilters(oldReview||restore?.review||{q:"",kind:target.startsWith("medicine:")?"photo":"",group:target.split(":")[0]||"",topic:target,offset:0})}$("#app").classList.toggle("focus-guide",!!topic&&FOCUS_TOPICS.has(topic.id));refreshElapsedUI();drawNav(navpage);renderedHash=nextHash;if(page==="more"||(page==="topic"&&topic)||nextHash==="#/kits/medicines")loadReviewMedia();const disclosure=restore?.details||(keep&&same?oldDetails:[]);document.querySelectorAll("#app details").forEach((d,i)=>{if(i<disclosure.length)d.open=disclosure[i]});restoreRouteScroll(restore?restore.y:keep?oldY:0);}
 document.addEventListener("change",e=>{if(e.target.id!=="catalog-media-filter"||!location.hash.startsWith("#/catalog")||aidManifestState!=="ready")return;const value=e.target.value;if(!CATALOG_MEDIA_FILTERS.some(x=>x[0]===value))return;catalogMediaFilter=value;catalogOffset=0;const rows=catalogResultRows();$("#results").innerHTML=catalogCards(rows);$("#resultcount").textContent=rows.length+" "+t("count")});
 document.addEventListener("click",e=>{if(!e.target.closest("#catalog-media-reset")||!location.hash.startsWith("#/catalog"))return;catalogMediaFilter="all";catalogOffset=0;refreshCatalogMedia();$("#catalog-media-filter")?.focus({preventScroll:true})});
 function liveSearch(){const q=$("#search");if(!q)return;state.q=q.value;let here=location.hash.split("/")[1];if(here==="home"){state.cat="all";const active=!!state.q.trim();$("#home-browse").hidden=active;$("#home-results").hidden=!active;$("#home-results").innerHTML=active?homeSearchResults():"";return}if(here==="catalog"){catalogOffset=0;$("#catalog-heading").textContent=catalogHeading();let arr=catalogResultRows();$("#results").innerHTML=catalogCards(arr);$("#resultcount").textContent=arr.length+" "+t("count")}}
@@ -1520,7 +1554,7 @@ document.addEventListener("click",ev=>{
  restoreRouteScroll(0);
 });
 document.addEventListener("input",e=>{if(e.target.id==="review-q")updateReviewGallery()});
-document.addEventListener("change",e=>{if(["review-kind","review-group","review-topic"].includes(e.target.id)){if(e.target.id==="review-topic"&&e.target.value)$("#review-group").value="guide";else if(e.target.id==="review-group"&&e.target.value!=="guide")$("#review-topic").value="";updateReviewGallery()}});
+document.addEventListener("change",e=>{if(["review-kind","review-group","review-topic"].includes(e.target.id)){if(e.target.id==="review-topic"&&e.target.value)$("#review-group").value=e.target.value.split(":")[0];else if(e.target.id==="review-group"&&!$("#review-topic").value.startsWith(e.target.value+":"))$("#review-topic").value="";updateReviewGallery()}});
 document.addEventListener("click",e=>{if(e.target.id==="review-next"||e.target.id==="review-prev"){reviewOffset=Math.max(0,reviewOffset+(e.target.id==="review-next"?12:-12));updateReviewGallery(false);$("#review-count")?.scrollIntoView({block:"start",behavior:"instant"})}});
 
 
