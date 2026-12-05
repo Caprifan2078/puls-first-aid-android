@@ -1091,3 +1091,22 @@ test('exact bilingual medicine names precede similar names without removing resu
  assert.equal(vm.runInContext('medRows("ofloxacin")[0].id',ctx),"ofloxacin");
  assert.equal(vm.runInContext('medicineGroupOrder("",MEDICINES,MED_GROUPS).map(g=>g[0]).join(",")===MED_GROUPS.map(g=>g[0]).join(",")',ctx),true);
 });
+
+
+test('gallery attribution and warnings stay visible while verbose source details are collapsed',()=>{
+ const ctx=createSliceContext({state:{lang:"ru"},reviewOffset:0,reviewPreviewFiles:new Set(),esc:v=>String(v??"").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;")});
+ vm.runInContext(js.slice(js.indexOf("function reviewCards(rows)"),js.indexOf("function updateReviewGallery(reset=true)")),ctx);
+ ctx.rows=[{file:"a".repeat(40)+".jpg",title:"QA",author:"Author",license:"CC BY",modifications:"Derivative <details>",credit_line:"credit",copyright_notice:"copyright",restrictions_notice:"restriction",source:"https://commons.wikimedia.org/wiki/File:QA.jpg",license_url:"https://creativecommons.org/licenses/by/4.0/"}];
+ for(const lang of ["ru","en"]){
+  ctx.state.lang=lang;
+  const html=vm.runInContext("reviewCards(rows)",ctx),start=html.indexOf('<details class="review-rights">');
+  assert.ok(start>0);
+  assert.match(html.slice(0,start),/Author · CC BY/);
+  assert.match(html.slice(0,start),/Кандидат на проверку|Review candidate/);
+  assert.doesNotMatch(html.slice(0,start),/Derivative/);
+  assert.match(html.slice(start),/Derivative &lt;details&gt;/);
+  assert.match(html.slice(start),/credit copyright restriction/);
+  assert.ok(html.slice(start).includes(ctx.rows[0].license_url));
+  assert.ok(html.slice(start).includes('href="'+ctx.rows[0].source+'"'));
+ }
+});
