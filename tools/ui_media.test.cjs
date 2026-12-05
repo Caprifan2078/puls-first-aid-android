@@ -1066,3 +1066,26 @@ test('medicine archive availability distinguishes no inline photo and preserves 
  ctx.state.lang="en";assert.equal(vm.runInContext("medicinePhotoStatus(null,false,1)",ctx),"No inline photo");
  for(const bad of [-1,NaN,Infinity,"1",1.5]){ctx.bad=bad;assert.equal(vm.runInContext("medicinePhotoStatus(null,false,bad)",ctx),"No photo yet")}
 });
+
+
+test('exact bilingual medicine names precede similar names without removing results',()=>{
+ const ctx=createSliceContext({state:{lang:"ru"},esc:String,norm:v=>String(v||"").normalize("NFC").toLowerCase().replace(/ё/g,"е").replace(/[^a-zа-я0-9 ]/ig," ").replace(/\s+/g," ").trim()});
+ vm.runInContext(js.slice(js.indexOf("const MEDICINES="),js.indexOf("const KIT_GROUPS=")),ctx);
+ const result=vm.runInContext(`(()=>{
+  let checked=0;
+  for(const m of MEDICINES)for(const name of [m.ru,m.en]){
+   const q=norm(name),rows=medRows(name),expected=MEDICINES.filter(x=>medMatches(x,name));
+   if(!rows.length||!medicineExactName(rows[0],q)||!rows.includes(m))throw Error("exact result missing: "+m.id);
+   if(rows.length!==expected.length||expected.some(x=>!rows.includes(x)))throw Error("search membership changed");
+   const groups=medicineGroupOrder(name,rows,MED_GROUPS).filter(g=>rows.some(x=>x.group===g[0]));
+   if(!rows.some(x=>x.group===groups[0][0]&&medicineExactName(x,q)))throw Error("exact group not first");
+   checked++;
+  }
+  return checked;
+ })()`,ctx);
+ assert.equal(result,medicineCount*2);
+ assert.equal(vm.runInContext('medRows("Citalopram")[0].id',ctx),"citalopram");
+ assert.equal(vm.runInContext('medRows("Гидрохлоротиазид")[0].id',ctx),"hydrochlorothiazide");
+ assert.equal(vm.runInContext('medRows("ofloxacin")[0].id',ctx),"ofloxacin");
+ assert.equal(vm.runInContext('medicineGroupOrder("",MEDICINES,MED_GROUPS).map(g=>g[0]).join(",")===MED_GROUPS.map(g=>g[0]).join(",")',ctx),true);
+});
