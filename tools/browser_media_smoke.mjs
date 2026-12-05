@@ -62,7 +62,7 @@ try {
  assert.equal(await page.locator(".aid-media-primary .aid-media video").count(),2,"additional videos are grouped");
  assert.equal(await page.locator('video[src$="rejected.mp4"]').count(),0);
  assert.ok(await page.locator(".step-list").isVisible(),"medical steps remain visible");
- const inline=page.locator('.step-media video[src$="inline.mp4"]');
+ const inline=page.locator('.step-media video[src="media/firstaid/inline.mp4"]');
  assert.equal(await page.locator('.step-media[data-step-index="0"] video').count(),2);
  await page.waitForFunction(()=>document.querySelector('.step-media img')?.naturalWidth>0);
  assert.equal(await inline.evaluate(v=>v.paused),true,"media must not autoplay");
@@ -115,8 +115,8 @@ try {
  await page.locator('.step-media img').waitFor({state:"hidden"});
  assert.ok(await page.locator(".step-media .media-recovery").isVisible());
  await page.locator("#media-jump").click();
- assert.ok(await page.locator('.step-media video[src$="inline.mp4"]').isVisible());
- assert.equal(await page.locator('.step-media video[src$="inline.mp4"]').evaluate(v=>v.paused),true);
+ assert.ok(await page.locator('.step-media video[src="media/firstaid/inline.mp4"]').isVisible());
+ assert.equal(await page.locator('.step-media video[src="media/firstaid/inline.mp4"]').evaluate(v=>v.paused),true);
  assert.ok(await page.locator(".step-list").isVisible());
  assert.ok(requests.length>0,"fixture actually requested");
  assert.deepEqual(errors,[]);
