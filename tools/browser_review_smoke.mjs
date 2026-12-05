@@ -100,6 +100,28 @@ try{
  await gallery.click();
  await page.locator("#review-results").waitFor();
  assert.equal(await page.locator(".review-card").count(),Math.min(12,rows.length));
+ // Real archive: exact medicine association, independent oracle and safe back navigation.
+ const catalog=JSON.parse(quarantineSource.split("const MEDICINES=")[1].split(";\n")[0]);
+ const drug=catalog.find(m=>rows.some(r=>r.file.endsWith(".jpg")&&r.labels.some(l=>l.group==="medicine"&&l.id==="medicine:"+m.id)));
+ assert.ok(drug,"full archive includes medicine photo candidates");
+ const expectedDrug=rows.filter(r=>r.file.endsWith(".jpg")&&r.labels.some(l=>l.group==="medicine"&&l.id==="medicine:"+drug.id));
+ await page.goto(url+"/index.html#/kits/medicines");
+ await page.locator("#medicine-search").fill(drug.ru);
+ const drugLink=page.locator('a[href="#/review/medicine/'+drug.id+'"]');
+ await drugLink.waitFor({state:"visible"});
+ assert.match(await drugLink.innerText(),/на проверке|pending review/);
+ assert.ok((await drugLink.innerText()).endsWith(String(expectedDrug.length)));
+ await drugLink.click();
+ await page.locator("#review-results").waitFor();
+ assert.equal(await page.locator("#review-topic").inputValue(),"medicine:"+drug.id);
+ assert.equal(await page.locator("#review-kind").inputValue(),"photo");
+ assert.equal(await page.locator("#review-group").inputValue(),"medicine");
+ assert.deepEqual(await page.locator(".review-card img").evaluateAll(images=>images.map(img=>img.dataset.reviewPhoto)),expectedDrug.slice(0,12).map(r=>r.file));
+ await page.goBack();
+ await page.locator("#medicine-search").waitFor();
+ assert.equal(await page.locator("#medicine-search").inputValue(),drug.ru);
+ await page.goto(url+"/index.html#/review");
+ await page.locator("#review-results").waitFor();
  await page.locator("#review-kind").selectOption("photo");
  await page.waitForFunction(()=>document.querySelector(".review-card img")?.naturalWidth>0);
  const firstPhoto=page.locator(".review-card img").first();
