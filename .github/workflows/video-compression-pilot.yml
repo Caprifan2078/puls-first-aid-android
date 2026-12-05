@@ -1,7 +1,7 @@
 name: PULS isolated video compression pilot
 on:
   push:
-    branches: [qa/puls-video-compression-pilot-20261205, qa/puls-video-artifact-provenance-20261205]
+    branches: [qa/puls-video-compression-pilot-20261205, qa/puls-video-artifact-provenance-20261205, qa/puls-offtopic-video-quarantine-20261205]
     paths: ['.github/workflows/video-compression-pilot.yml','tools/video_compression_pilot.py','tools/test_video_compression_provenance.py']
   workflow_dispatch:
 permissions:
@@ -58,7 +58,7 @@ jobs:
           APK="${apks[0]}"
           BUDGET="${budgets[0]}"
           (cd "$(dirname "$APK")" && sha256sum -c apk.sha256)
-          python3 tools/video_compression_pilot.py --apk "$APK" --budget "$BUDGET" --out video-pilot
+          python3 tools/video_compression_pilot.py --apk "$APK" --budget "$BUDGET" --out video-pilot --html app/src/main/assets/index.html
       - uses: actions/upload-artifact@v4
         with:
           name: PULS-video-compression-pilot-pending-review

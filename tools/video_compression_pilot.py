@@ -10,6 +10,7 @@ import tempfile
 import zipfile
 from pathlib import Path
 from audit_media_rights import validate_record
+from review_guide_media import hidden_files
 
 
 def run(args, timeout=180):
@@ -146,7 +147,7 @@ def source_provenance(index, candidate):
             "derivative_modifications": "H.264 re-encoding for isolated QA; original resolution and audio retained"}
 
 
-def pilot(apk, budget, out):
+def pilot(apk, budget, out, html):
     if out.exists():
         raise ValueError("output must be new")
     out.mkdir(parents=True)
@@ -155,6 +156,9 @@ def pilot(apk, budget, out):
         raise ValueError("invalid candidate list")
     results = []
     seen = set()
+    hidden = hidden_files(html)
+    if not hidden:
+        raise ValueError("missing visibility policy")
     attempts = 0
     with zipfile.ZipFile(apk) as z, tempfile.TemporaryDirectory(prefix="puls-video-") as work:
         index = provenance_index(z)
@@ -173,6 +177,9 @@ def pilot(apk, budget, out):
             if z.namelist().count(entry) != 1 or z.getinfo(entry).file_size != row["bytes"]:
                 raise ValueError("archive entry mismatch")
             provenance = source_provenance(index, row)
+            if name.split("/")[-1] in hidden:
+                results.append({"path": name, "provenance": provenance, "status": "excluded_by_visibility_policy", "original_bytes": row["bytes"]})
+                continue
             attempts += 1
             source, candidate = Path(work)/"source.mp4", Path(work)/"candidate.mp4"
             candidate.unlink(missing_ok=True)
@@ -206,5 +213,6 @@ if __name__ == "__main__":
     p.add_argument("--apk", type=Path, required=True)
     p.add_argument("--budget", type=Path, required=True)
     p.add_argument("--out", type=Path, required=True)
+    p.add_argument("--html", type=Path, required=True)
     a = p.parse_args()
-    pilot(a.apk, a.budget, a.out)
+    pilot(a.apk, a.budget, a.out, a.html)

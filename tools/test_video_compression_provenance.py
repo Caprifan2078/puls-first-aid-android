@@ -2,7 +2,10 @@ import io
 import json
 import unittest
 import zipfile
-from video_compression_pilot import provenance_index, source_provenance
+from video_compression_pilot import provenance_index, source_provenance, pilot
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 NAME = "a"*40+".mp4"
 ROW = dict(file=NAME, id="sample", title="Synthetic", author="QA",
@@ -45,6 +48,29 @@ class ProvenanceTests(unittest.TestCase):
                         {"source":"https://example.com/file"}):
             with self.assertRaises(ValueError):
                 source_provenance(self.index([{**ROW, **changes}]), CANDIDATE)
+
+    def test_hidden_original_not_encoded_or_deleted(self):
+        import hashlib
+        payload = b"fixture not a real video"
+        digest = hashlib.sha256(payload).hexdigest()
+        row = {**ROW, "bytes": len(payload), "sha256": digest}
+        candidate = {**CANDIDATE, "bytes": len(payload), "sha256": digest}
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            apk, budget, html = root/"app.apk", root/"budget.json", root/"index.html"
+            with zipfile.ZipFile(apk, "w") as z:
+                z.writestr("assets/media/review/manifest.json", json.dumps({"schema":1,"review_only":[row]}))
+                z.writestr("assets/media/review/"+NAME, payload)
+            budget.write_text(json.dumps({"largest_video_candidates":[candidate]}))
+            html.write_text("const REVIEW_HIDDEN_FILES="+json.dumps([NAME])+";")
+            original = apk.read_bytes()
+            with patch("video_compression_pilot.compress") as encode:
+                r = pilot(apk, budget, root/"out", html)
+                encode.assert_not_called()
+            self.assertEqual(r["attempts"], 0)
+            self.assertEqual(r["results"][0]["status"], "excluded_by_visibility_policy")
+            self.assertEqual(apk.read_bytes(), original)
+            self.assertEqual([x.name for x in (root/"out").iterdir()], ["report.json"])
 
 if __name__ == "__main__":
     unittest.main()
