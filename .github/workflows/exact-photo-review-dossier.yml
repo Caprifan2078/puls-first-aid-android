@@ -1,0 +1,45 @@
+name: PULS exact medicine photo review dossier
+on:
+  push:
+    branches: [qa/puls-exact-photo-review-dossier-20261205]
+    paths: ['tools/stage_exact_medicine_photo_review.py','.github/workflows/exact-photo-review-dossier.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: puls-photo-dossier-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  stage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          python3 -m pip install Pillow==11.3.0
+          python3 -m py_compile tools/stage_exact_medicine_photo_review.py
+          python3 -m unittest discover -s tools -p 'test_exact_medicine_photo_pilot.py' -v
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47462289553
+          name: PULS-exact-medicine-photo-pilot-pending-review
+          path: pilot
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47469157047
+          name: PULS-Compact-QA-APK-Offline-Tested
+          path: compact
+      - name: Validate exact candidate coverage and prepare human review
+        run: |
+          (cd compact && sha256sum -c apk.sha256)
+          python3 tools/stage_exact_medicine_photo_review.py --pilot pilot --apk compact/app-debug.apk --html app/src/main/assets/index.html --out photo-review
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PULS-exact-medicine-photo-review-dossier
+          path: photo-review/
+          if-no-files-found: error
