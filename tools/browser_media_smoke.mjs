@@ -58,7 +58,8 @@ try {
  page.on("pageerror",e=>errors.push(e.message));
  await page.goto("http://127.0.0.1:"+server.address().port+"/index.html#/topic/cpr");
  await page.locator(".aid-media>summary").waitFor({state:"visible"});
- assert.equal(await page.locator(".aid-media video").count(),3,"unapproved record must not render");
+ assert.equal(await page.locator(".aid-media-primary video").count(),3,"all three approved topic-level videos must render");
+ assert.equal(await page.locator(".aid-media-primary .aid-media video").count(),2,"additional videos are grouped");
  assert.equal(await page.locator('video[src$="rejected.mp4"]').count(),0);
  assert.ok(await page.locator(".step-list").isVisible(),"medical steps remain visible");
  const inline=page.locator('.step-media video[src$="inline.mp4"]');
@@ -95,7 +96,7 @@ try {
  await clickMediaSummary();
  await video.evaluate(async v=>{v.currentTime=0;await v.play();window.qaOldVideo=v});
  await page.evaluate(()=>{location.hash="#/topic/stroke"});
- await page.locator(".guide-visual").waitFor({state:"visible"});
+ await page.locator(".clean-guide .step-list").waitFor({state:"visible"});
  assert.equal(await page.evaluate(()=>window.qaOldVideo.paused),true,"navigation pauses detached video");
  await page.evaluate(()=>{location.hash="#/topic/cpr"});
  await page.locator(".aid-media>summary").waitFor({state:"visible"});
@@ -103,7 +104,7 @@ try {
  const missing=page.locator('video[src$="missing.mp4"]');
  await missing.evaluate(v=>v.load());
  await missing.waitFor({state:"detached"});
- assert.equal(await page.locator(".aid-media video").count(),2);
+ assert.equal(await page.locator(".aid-media-primary video").count(),2);
  // If the primary step image fails, remaining collapsed video must be reachable.
  await page.locator('.step-media img').evaluate(img=>img.dispatchEvent(new Event("error")));
  await page.locator('.step-media img').waitFor({state:"detached"});
