@@ -1,7 +1,7 @@
 name: PULS compact QA with nine new medicine photos
 on:
   push:
-    branches: [qa/puls-nine-photo-qa-expansion-20261205, qa/puls-photo-expansion-input-regression-20261205]
+    branches: [qa/puls-nine-photo-qa-expansion-20261205, qa/puls-photo-expansion-input-regression-20261205, qa/puls-photo-expansion-media-tools-20261205]
     paths: ['tools/expand_compact_medicine_photos.py','tools/browser_review_smoke.mjs','.github/workflows/compact-photo-expansion.yml']
   workflow_dispatch:
 permissions:
@@ -56,7 +56,12 @@ jobs:
       - name: Restore exact compact archive and append nine pending photos
         run: |
           (cd compact-baseline && sha256sum -c apk.sha256)
-          command -v ffmpeg
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          ffmpeg -version
+          ffprobe -version
           python3 -m pip install Pillow==11.3.0
           python3 -m py_compile tools/expand_compact_medicine_photos.py
           python3 tools/expand_compact_medicine_photos.py prepare --baseline compact-baseline/app-debug.apk --dossier photo-dossier --out full-expanded-prepare.json
