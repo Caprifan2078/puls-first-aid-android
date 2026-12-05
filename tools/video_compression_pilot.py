@@ -1,0 +1,175 @@
+#!/usr/bin/env python3
+"""Read-only, bounded QA video compression experiment. Never publish to app assets."""
+import argparse
+import hashlib
+import json
+import re
+import shutil
+import subprocess
+import tempfile
+import zipfile
+from pathlib import Path
+
+
+def run(args, timeout=180):
+    p = subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                       text=True, timeout=timeout, check=True)
+    return p.stdout, p.stderr
+
+
+def sha(path):
+    with path.open("rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest()
+
+
+def probe(path):
+    raw, _ = run(["ffprobe", "-v", "error", "-count_frames", "-show_streams",
+                  "-show_format", "-of", "json", str(path)])
+    return json.loads(raw)
+
+
+def audio_hash(path, i):
+    return run(["ffmpeg", "-v", "error", "-i", str(path), "-map", f"0:a:{i}",
+                "-c", "copy", "-f", "hash", "-hash", "sha256", "-"])[0].strip()
+
+
+def timestamps(path):
+    raw, _ = run(["ffprobe", "-v", "error", "-select_streams", "v:0",
+                  "-show_frames", "-show_entries", "frame=best_effort_timestamp_time",
+                  "-of", "json", str(path)])
+    return [float(f["best_effort_timestamp_time"]) for f in json.loads(raw)["frames"]]
+
+
+def eligible(info):
+    streams = info["streams"]
+    v = [s for s in streams if s["codec_type"] == "video"]
+    audio = [s for s in streams if s["codec_type"] == "audio"]
+    if len(v) != 1 or len(audio) > 2 or len(v) + len(audio) != len(streams):
+        return False
+    s = v[0]
+    duration = float(info["format"]["duration"])
+    return (s["codec_name"] == "h264" and s["pix_fmt"] == "yuv420p"
+            and 0 < min(s["width"], s["height"]) <= 1080
+            and max(s["width"], s["height"]) <= 1920
+            and s["width"] % 2 == s["height"] % 2 == 0
+            and 1 <= duration <= 180 and 1 <= int(s["nb_read_frames"]) <= 10800
+            and s.get("field_order", "progressive") in ("progressive", "unknown")
+            and not s.get("side_data_list") and not s.get("tags", {}).get("rotate")
+            and s.get("color_transfer") not in ("smpte2084", "arib-std-b67"))
+
+
+def compress(source, candidate):
+    old = probe(source)
+    if not eligible(old):
+        return {"status": "unsupported_source"}
+    run(["ffmpeg", "-v", "error", "-xerror", "-nostdin", "-i", str(source),
+         "-map", "0:v:0", "-map", "0:a?", "-c:v", "libx264", "-preset", "medium",
+         "-crf", "20", "-pix_fmt", "yuv420p", "-c:a", "copy", "-fps_mode", "passthrough",
+         "-movflags", "+faststart", "-threads", "2", str(candidate)])
+    new = probe(candidate)
+    v0 = next(s for s in old["streams"] if s["codec_type"] == "video")
+    v1 = next(s for s in new["streams"] if s["codec_type"] == "video")
+    fields = ("width", "height", "nb_read_frames", "sample_aspect_ratio",
+              "color_range", "color_space", "color_transfer", "color_primaries")
+    if any(v0.get(k) != v1.get(k) for k in fields):
+        return {"status": "video_metadata_changed"}
+    if abs(float(old["format"]["duration"]) - float(new["format"]["duration"])) > 0.05:
+        return {"status": "duration_changed"}
+    for kind in ("video", "audio"):
+        a = [s for s in old["streams"] if s["codec_type"] == kind]
+        b = [s for s in new["streams"] if s["codec_type"] == kind]
+        if len(a) != len(b):
+            return {"status": "stream_count_changed"}
+        for x, y in zip(a, b):
+            if abs(float(x["duration"]) - float(y["duration"])) > 0.05:
+                return {"status": "stream_duration_changed"}
+            if abs(float(x.get("start_time", 0)) - float(y.get("start_time", 0))) > 0.05:
+                return {"status": "stream_start_changed"}
+    t0, t1 = timestamps(source), timestamps(candidate)
+    if len(t0) != len(t1) or len(t0) != int(v0["nb_read_frames"]) or any(abs(x-y) > .001 for x,y in zip(t0,t1)):
+        return {"status": "frame_timing_changed"}
+    audio_count = sum(s["codec_type"] == "audio" for s in old["streams"])
+    if any(audio_hash(source, i) != audio_hash(candidate, i) for i in range(audio_count)):
+        return {"status": "audio_changed"}
+    run(["ffmpeg", "-v", "error", "-xerror", "-i", str(candidate),
+         "-map", "0:v:0", "-map", "0:a?", "-f", "null", "-"])
+    stats = candidate.with_suffix(".ssim")
+    stats.unlink(missing_ok=True)
+    _, log = run(["ffmpeg", "-hide_banner", "-nostdin", "-i", str(source),
+                  "-i", str(candidate), "-lavfi", f"[0:v][1:v]ssim=stats_file={stats}",
+                  "-f", "null", "-"])
+    all_scores = [float(x) for x in re.findall(r"All:([0-9.]+)", stats.read_text())]
+    match = re.search(r"SSIM Y:.*?All:([0-9.]+)", log)
+    if not match or len(all_scores) != int(v0["nb_read_frames"]):
+        return {"status": "incomplete_quality_measurement"}
+    overall, worst = float(match[1]), min(all_scores)
+    before, after = source.stat().st_size, candidate.stat().st_size
+    ratio = 1 - after / before
+    return {"status": "candidate" if ratio >= .15 and overall >= .985 and worst >= .95
+            else "quality_or_savings_gate", "original_bytes": before, "candidate_bytes": after,
+            "savings_percent": round(100 * ratio, 2), "ssim": overall, "min_frame_ssim": worst,
+            "frames": len(all_scores), "audio_streams": audio_count,
+            "original_sha256": sha(source), "candidate_sha256": sha(candidate),
+            "clinical_approval": False, "visual_review": "pending", "rights_review": "pending"}
+
+
+def pilot(apk, budget, out):
+    if out.exists():
+        raise ValueError("output must be new")
+    out.mkdir(parents=True)
+    rows = json.loads(budget.read_text())["largest_video_candidates"]
+    if not isinstance(rows, list) or not 1 <= len(rows) <= 20:
+        raise ValueError("invalid candidate list")
+    results = []
+    seen = set()
+    attempts = 0
+    with zipfile.ZipFile(apk) as z, tempfile.TemporaryDirectory(prefix="puls-video-") as work:
+        for row in rows:
+            if attempts >= 3:
+                break
+            name = row["path"]
+            if not re.fullmatch(r"review/[a-f0-9]{40}\.mp4", name):
+                raise ValueError("unexpected archive path")
+            if name in seen:
+                raise ValueError("duplicate candidate")
+            seen.add(name)
+            if type(row["bytes"]) is not int or not 0 < row["bytes"] <= 150_000_000:
+                continue
+            entry = "assets/media/" + name
+            if z.namelist().count(entry) != 1 or z.getinfo(entry).file_size != row["bytes"]:
+                raise ValueError("archive entry mismatch")
+            attempts += 1
+            source, candidate = Path(work)/"source.mp4", Path(work)/"candidate.mp4"
+            candidate.unlink(missing_ok=True)
+            with z.open(entry) as src, source.open("wb") as dst:
+                shutil.copyfileobj(src, dst)
+            if sha(source) != row["sha256"]:
+                raise ValueError("original checksum mismatch")
+            try:
+                result = compress(source, candidate)
+                if result["status"] == "candidate":
+                    # Publish a derivative to the review artifact only after a complete copy.
+                    with tempfile.TemporaryDirectory(prefix=".staging-", dir=out) as stage:
+                        tmp = Path(stage)/Path(name).name
+                        shutil.copyfile(candidate, tmp)
+                        if sha(tmp) != result["candidate_sha256"]:
+                            raise ValueError("candidate copy mismatch")
+                        tmp.replace(out/Path(name).name)
+            except (subprocess.SubprocessError, ValueError, KeyError, OSError) as exc:
+                result = {"status": "failed", "error": str(exc)[:240]}
+            results.append({"path": name, **result})
+    report = {"schema": 1, "notice": "Technical QA candidates only; not clinical review or publication.",
+              "attempts": attempts, "candidates": sum(r["status"] == "candidate" for r in results),
+              "results": results}
+    (out/"report.json").write_text(json.dumps(report, indent=2)+"\n")
+    print(json.dumps(report))
+    return report
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--apk", type=Path, required=True)
+    p.add_argument("--budget", type=Path, required=True)
+    p.add_argument("--out", type=Path, required=True)
+    a = p.parse_args()
+    pilot(a.apk, a.budget, a.out)
