@@ -114,6 +114,19 @@ try{
  await gallery.click();
  await page.locator("#review-results").waitFor();
  assert.equal(await page.locator(".review-card").count(),Math.min(12,rows.length));
+ const firstPage=await page.locator(".review-card").evaluateAll(cards=>cards.map(c=>c.dataset.reviewFile));
+ assert.ok(await page.locator("#review-prev-top").isDisabled());
+ assert.ok(await page.locator("#review-next-top").isEnabled());
+ await page.locator("#review-next-top").click();
+ assert.equal(await page.locator(".review-card").count(),12);
+ assert.notDeepEqual(await page.locator(".review-card").evaluateAll(cards=>cards.map(c=>c.dataset.reviewFile)),firstPage);
+ assert.equal(await page.locator("#review-page-top").innerText(),await page.locator("#review-page").innerText());
+ assert.match(await page.locator("#review-page-top").innerText(),/2 \/ /);
+ assert.equal(await page.evaluate(()=>document.activeElement.id),"review-count");
+ await page.locator("#review-prev").click();
+ assert.deepEqual(await page.locator(".review-card").evaluateAll(cards=>cards.map(c=>c.dataset.reviewFile)),firstPage);
+ assert.ok(await page.locator("#review-prev-top").isDisabled());
+ assert.ok(await page.locator("#review-prev").isDisabled());
  // Real archive: exact medicine association, independent oracle and safe back navigation.
  const catalog=JSON.parse(quarantineSource.split("const MEDICINES=")[1].split(";\n")[0]);
  const drug=catalog.find(m=>rows.some(r=>r.file.endsWith(".jpg")&&r.labels.some(l=>l.group==="medicine"&&l.id==="medicine:"+m.id)));
