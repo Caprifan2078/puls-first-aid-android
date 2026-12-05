@@ -31,7 +31,9 @@ function triage(report,html){
    return l.id;
   }))].sort();
   if(!labels.length)reasons.push("no_topic_association");
-  if(labels.length>=5)reasons.push("many_topic_associations");
+  // Shared equipment often belongs in multiple kits; count only distinct clinical topics.
+  const clinicalLabels=new Set(r.labels.filter(l=>l.group==="guide"||l.group==="medicine").map(l=>l.id));
+  if(clinicalLabels.size>=5)reasons.push("many_topic_associations");
   if(!reasons.length)continue;
   summary.flagged_visible_files++;summary.flagged_visible_bytes+=r.bytes;
   const specific=reasons.some(x=>x!=="no_topic_association"&&x!=="many_topic_associations");
