@@ -1,0 +1,47 @@
+name: PULS isolated video compression pilot
+on:
+  push:
+    branches: [qa/puls-video-compression-pilot-20261205]
+    paths: ['.github/workflows/video-compression-pilot.yml','tools/video_compression_pilot.py']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: puls-video-pilot-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  pilot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          python3 -m py_compile tools/video_compression_pilot.py
+          if ! command -v ffmpeg >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ffmpeg; fi
+          ffmpeg -version
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47464847379
+          artifact-ids: 15909956061
+          path: budget
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47441663570
+          artifact-ids: 15902145483
+          path: baseline
+      - name: Verify tested APK and experiment on at most three originals
+        run: |
+          APK=$(find baseline -name app-debug.apk -type f -print)
+          test -f "$APK"
+          (cd "$(dirname "$APK")" && sha256sum -c apk.sha256)
+          python3 tools/video_compression_pilot.py --apk "$APK" --budget budget/media-size-budget.json --out video-pilot
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PULS-video-compression-pilot-pending-review
+          path: video-pilot/
+          if-no-files-found: error
