@@ -37,3 +37,14 @@ test("full-size synthetic audit is deterministic and does not alter source",()=>
  assert.equal(r.queue.length,125);
  assert.deepEqual(r,triage(report([...rows].reverse()),policy([])));
 });
+
+test("shared equipment is not mistaken for unrelated medical topics",()=>{
+ const kitLabels=["home:2","home:9","outdoor:9","travel:2","travel:9"].map(id=>({group:"equipment",id:"equipment:"+id}));
+ const tape=row(1,"Adhesive surgical paper tape",false,kitLabels);
+ const broad=row(2,"Clinical overview",true,Array.from({length:5},(_,i)=>({group:"medicine",id:"medicine:m"+i})));
+ const r=triage(report([tape,broad]),policy([]));
+ assert.equal(r.queue.length,1);
+ assert.equal(r.queue[0].file,broad.file);
+ assert.deepEqual(r.queue[0].reasons,["many_topic_associations"]);
+ assert.equal(r.summary.hidden_files,0);
+});
