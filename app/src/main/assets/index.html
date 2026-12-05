@@ -647,11 +647,14 @@ function handleMedicinePhotoError(img){
 function medicineArchiveCounts(source){
  const counts=new Map();
  if(!Array.isArray(source))return counts;
+ const cache=medicineArchiveCounts.cache||(medicineArchiveCounts.cache=new WeakMap());
+ if(cache.has(source))return cache.get(source);
  for(const r of source){
-  if(!r.file.endsWith(".jpg"))continue;
-  const ids=new Set((r.labels||[]).filter(l=>l.group==="medicine"&&l.id.startsWith("medicine:")).map(l=>l.id.slice(9)));
+  if(typeof r?.file!=="string"||!r.file.endsWith(".jpg")||!Array.isArray(r.labels))continue;
+  const ids=new Set(r.labels.filter(l=>l?.group==="medicine"&&typeof l.id==="string"&&/^medicine:[a-z0-9-]+$/.test(l.id)).map(l=>l.id.slice(9)));
   for(const id of ids)counts.set(id,(counts.get(id)||0)+1);
  }
+ cache.set(source,counts);
  return counts;
 }
 function medicineArchiveLink(id,count){
@@ -1413,7 +1416,7 @@ function restoreStudyNav(snapshot){
 function medicineNavSnapshot(){
  const root=document.querySelector("#medicine-results");
  if(!root)return null;
- return {query:document.querySelector("#medicine-search")?.value??medicineQuery,browseGroups:medicineBrowseGroups.slice(),groups:[...root.querySelectorAll(".medicine-group[open]")].map(d=>d.dataset.group),disclosures:medicineDisclosureSnapshot(root)};
+ return {query:document.querySelector("#medicine-search")?.value??medicineQuery,browseGroups:medicineBrowseGroups.slice(),groups:[...root.querySelectorAll(".medicine-group[open]")].map(d=>d.dataset.group),disclosures:medicineDisclosureSnapshot(root),safetyOpen:document.querySelector(".medicine-shelf > details")?.open===true};
 }
 function restoreMedicineNavState(snapshot){
  if(!snapshot)return;
@@ -1425,6 +1428,8 @@ function restoreMedicineNavView(snapshot){
  if(!snapshot||!root)return;
  restoreMedicineGroups(snapshot.groups,medicineQuery);
  restoreMedicineDisclosures(root,snapshot.disclosures);
+ const safety=document.querySelector(".medicine-shelf > details");
+ if(safety)safety.open=snapshot.safetyOpen===true;
 }
 function rememberNav(y){if(!renderedEntry)return;navSnapshots.set(renderedEntry,{hash:renderedHash,y,details:navDetails(),q:document.querySelector("#search")?.value??state.q,catalogOffset,catalogMediaFilter,bodyRegionId:renderedHash.startsWith("#/catalog")?bodyRegionId:"",review:isReviewRoute(renderedHash)?reviewFilterSnapshot():null,study:renderedHash.startsWith("#/more")?studyNavSnapshot():null,sos:document.querySelector("#sos-search")?.value??"",medicine:renderedHash==="#/kits/medicines"?medicineNavSnapshot():null});if(navSnapshots.size>120)navSnapshots.delete(navSnapshots.keys().next().value)}
 function enterNav(hash,same,preserve,y){if(same)return null;rememberNav(y);const existing=history.state?.pulsEntry;const snapshot=navSnapshots.get(existing);if(snapshot&&snapshot.hash===hash&&existing!==renderedEntry){renderedEntry=existing;state.q=snapshot.q;catalogOffset=snapshot.catalogOffset??0;catalogMediaFilter=snapshot.catalogMediaFilter||"all";bodyRegionId=BODY_REGIONS.some(r=>r[0]===snapshot.bodyRegionId)?snapshot.bodyRegionId:"";sosQuery=snapshot.sos??"";if(hash==="#/kits/medicines")restoreMedicineNavState(snapshot.medicine);return snapshot}catalogOffset=0;catalogMediaFilter="all";if(hash.startsWith("#/catalog"))bodyRegionId="";if(hash==="#/sos"&&!preserve)sosQuery="";const back=renderedEntry>0&&!preserve;const previous=history.state?.pulsBack===true;renderedEntry=preserve&&renderedEntry?renderedEntry:++navSequence;history.replaceState({pulsEntry:renderedEntry,pulsBack:preserve?previous||renderedEntry>1:back},"",hash);return null}
