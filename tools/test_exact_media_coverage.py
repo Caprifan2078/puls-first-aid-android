@@ -89,4 +89,25 @@ class Coverage(unittest.TestCase):
             self.assertEqual(queue[0]["scope"],"medicine")
             self.assertEqual(queue[0]["guide_id"],"m")
             self.assertEqual(queue[0]["format"],"photo")
+    def test_medicine_photo_requires_matching_bytes_and_hash(self):
+        actual=b"test-image"
+        correct={"id":"m","sha256":hashlib.sha256(actual).hexdigest(),"bytes":len(actual),
+                 "rights_review":"approved","visual_review":"approved","review_ref":"fixture"}
+        for row,expected,reason in (
+            (correct,True,None),
+            ({**correct,"sha256":"0"*64},False,"medicine_checksum"),
+            ({**correct,"bytes":len(actual)+1},False,"medicine_metadata"),
+            ({**correct,"bytes":True},False,"medicine_metadata"),
+            ({"id":"m","rights_review":"approved","visual_review":"approved","review_ref":"fixture"},False,"medicine_metadata"),
+        ):
+            with self.subTest(row=row), tempfile.TemporaryDirectory() as d:
+                p=Path(d)/"test.apk"
+                with zipfile.ZipFile(p,"w") as z:
+                    z.writestr("assets/index.html",'const PAGES=[];const MEDICINES=[{"id":"m","ru":"Medicine"}];')
+                    z.writestr("assets/media/medicines/manifest.json",json.dumps([row]))
+                    z.writestr("assets/media/medicines/m.jpg",actual)
+                r=audit(p)
+                self.assertEqual(r["medicines"]["m"]["local_photo"],expected)
+                self.assertEqual(r["medicines"]["m"]["approved_photo"],expected)
+                self.assertEqual([x["category"] for x in r["issues"]],[reason] if reason else [])
 if __name__=="__main__":unittest.main()
