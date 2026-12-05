@@ -1,0 +1,168 @@
+name: PULS compact offline QA edition
+on:
+  push:
+    branches: [qa/puls-compact-offline-edition-20261205]
+    paths: ['.github/workflows/compact-offline-qa.yml','tools/compact_review_partition.py','tools/test_compact_review_partition.py']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: puls-compact-qa-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  restore-and-build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - run: sdkmanager 'platforms;android-36' 'build-tools;35.0.0'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+      - name: Independent source regression tests
+        run: |
+          python3 -m unittest discover -s tools -p 'test_guide_example_pilot.py' -v
+          python3 -m unittest discover -s tools -p 'test_restore_review_media.py' -v
+          python3 -m unittest discover -s tools -p 'test_gradle_ci.py' -v
+          python3 -m unittest discover -s tools -p 'test_exact_media_coverage.py' -v
+          python3 tools/audit_medical_reference.py
+          node --test tools/ui_media.test.cjs
+          python3 -m unittest discover -s tools -p 'test_compact_review_partition.py' -v
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47017356558
+          name: PULS-8.50.0-Expanded-Media-APK-Tested
+          path: full-baseline
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47017356558
+          name: PULS-8.50.0-Originals-Preservation
+          path: full-baseline-lock
+      - name: Install and verify media audit tools
+        run: |
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          ffmpeg -version
+          ffprobe -version
+      - name: Restore exact existing offline archive and primary photographs
+        run: |
+          (cd full-baseline && sha256sum -c apk.sha256)
+          python3 tools/restore_complete_qa.py restore --apk full-baseline/app-debug.apk --lock full-baseline-lock/puls-current-inventory-lock.json --out full-restored.json
+          python3 tools/audit_media_rights.py --mode qa
+          python3 -m pip install Pillow==11.3.0
+          python3 -m unittest discover -s tools -p 'test_atomic_previews.py' -v
+          python3 -m unittest discover -s tools -p 'test_review_guide_media.py' -v
+          python3 -m unittest discover -s tools -p 'test_media_quality_audit.py' -v
+      - name: Audit every original photo and sample every video
+        run: |
+          command -v ffmpeg
+          command -v ffprobe
+          python3 tools/media_quality_audit.py --main app/src/main/assets/media --review app/src/debug/assets/media/review --out full-quality --html app/src/main/assets/index.html
+      - name: Partition exactly hidden originals into a separate preserved archive
+        run: |
+          python3 tools/review_guide_media.py dossier --review app/src/debug/assets/media/review --html app/src/main/assets/index.html --out full-guide-dossier.json --require-quarantine-match
+          python3 tools/compact_review_partition.py partition --apk full-baseline/app-debug.apk --lock full-baseline-lock/puls-current-inventory-lock.json --html app/src/main/assets/index.html --out compact-partition
+          mv app/src/debug/assets/media/review full-original-review
+          mv compact-partition/review app/src/debug/assets/media/review
+      - name: Generate gallery thumbnails
+        run: |
+          python3 tools/generate_review_previews.py --root app/src/debug/assets/media/review --out app/src/debug/assets/media/review-previews
+      - name: Browser verification of full archive, gallery and inline photos
+        run: |
+          npm install --no-save --ignore-scripts playwright@1.56.1
+          npx playwright install chromium
+          node tools/browser_guide_example_pilot.mjs
+          node tools/browser_review_smoke.mjs
+      - name: Compile full APK and verify no archived media lost
+        run: |
+          python3 tools/gradle_ci.py :app:compileDebugJavaWithJavac --delay 25
+          python3 tools/gradle_ci.py :app:assembleDebug --delay 25
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          python3 tools/compact_review_partition.py verify --apk "$APK" --lock full-baseline-lock/puls-current-inventory-lock.json --html app/src/main/assets/index.html --excluded compact-partition/excluded-originals.zip --review app/src/debug/assets/media/review --out full-preservation.json
+          python3 tools/audit_media_rights.py --mode qa --apk "$APK" --review-root app/src/debug/assets/media/review
+          python3 tools/verify_native_assets.py --apk "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
+      - name: Record exact APK build provenance
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os, subprocess
+          from pathlib import Path
+          apk = Path("app/build/outputs/apk/debug/app-debug.apk")
+          digest = hashlib.sha256()
+          with apk.open("rb") as source:
+              for chunk in iter(lambda: source.read(1024 * 1024), b""):
+                  digest.update(chunk)
+          commit = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+          if commit != os.environ["GITHUB_SHA"]:
+              raise SystemExit("checkout commit does not match workflow commit")
+          html = Path("app/src/main/assets/index.html")
+          info = {"commit": commit, "run_id": os.environ["GITHUB_RUN_ID"],
+                  "apk_bytes": apk.stat().st_size, "apk_sha256": digest.hexdigest(),
+                  "index_sha256": hashlib.sha256(html.read_bytes()).hexdigest(),
+                  "edition": "Compact QA only; independent clinical review pending"}
+          Path("full-build-provenance.json").write_text(json.dumps(info, indent=2) + "\n")
+          PY
+      - name: Generate compact guide review inventory
+        run: |
+          python3 tools/review_guide_media.py dossier --review app/src/debug/assets/media/review --html app/src/main/assets/index.html --out compact-guide-dossier.json
+          python3 tools/exact_media_coverage.py --apk app/build/outputs/apk/debug/app-debug.apk --out full-exact-coverage.json --review-queue full-review-queue.tsv
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PULS-Compact-QA-APK-Compiled
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+      - run: |
+          if [ -e /dev/kvm ]; then sudo chmod a+rw /dev/kvm; fi
+      - uses: reactivecircus/android-emulator-runner@v2
+        env:
+          ANDROID_I_WANT_MY_TCG: 'yes'
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          emulator-options: -no-snapshot -no-window -no-audio -gpu swiftshader -partition-size 8192
+          disable-animations: true
+          script: python3 tools/native_recovery_smoke.py
+      - run: (cd app/build/outputs/apk/debug && sha256sum app-debug.apk > apk.sha256)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PULS-Compact-QA-APK-Offline-Tested
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            app/build/outputs/apk/debug/apk.sha256
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PULS-Compact-Excluded-Originals
+          path: compact-partition/excluded-originals.zip
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: PULS-Compact-QA-Evidence
+          path: |
+            full-*.json
+            compact-guide-dossier.json
+            full-review-queue.tsv
+            full-quality/
+            puls-pilot-*.png
+            native-*.*
+          if-no-files-found: warn
