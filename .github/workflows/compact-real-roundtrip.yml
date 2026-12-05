@@ -1,0 +1,58 @@
+name: PULS real compact archive roundtrip
+on:
+  push:
+    branches: [qa/puls-real-archive-roundtrip-20261205]
+    paths: ['tools/verify_compact_roundtrip.py','.github/workflows/compact-real-roundtrip.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: puls-compact-roundtrip-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  roundtrip:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          python3 -m py_compile tools/verify_compact_roundtrip.py
+          python3 -m unittest discover -s tools -p 'test_compact_review_partition.py' -v
+          python3 -m unittest discover -s tools -p 'test_recover_compact_review.py' -v
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47017356558
+          name: PULS-8.50.0-Expanded-Media-APK-Tested
+          path: baseline
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47017356558
+          name: PULS-8.50.0-Originals-Preservation
+          path: lock
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47469157047
+          name: PULS-Compact-QA-APK-Offline-Tested
+          path: compact
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47469157047
+          name: PULS-Compact-Excluded-Originals
+          path: excluded
+      - name: Verify original and compact APK and recover all exact originals
+        run: |
+          (cd baseline && sha256sum -c apk.sha256)
+          (cd compact && sha256sum -c apk.sha256)
+          python3 tools/verify_compact_roundtrip.py --baseline baseline/app-debug.apk --compact compact/app-debug.apk --excluded excluded/excluded-originals.zip --lock lock/puls-current-inventory-lock.json --html app/src/main/assets/index.html --out roundtrip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PULS-Compact-Real-Roundtrip-Evidence
+          path: roundtrip/report.json
+          if-no-files-found: error
