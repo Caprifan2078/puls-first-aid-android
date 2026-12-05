@@ -187,6 +187,28 @@ try{
   await noOverflow();
   await page.screenshot({path:"puls-"+engine+"-kit-"+width+".png"});
   await page.locator('a[href="#/kits/medicines"]').click();
+  // Exact names must precede confusing substring matches, even across groups.
+  for(const [query,id,similar] of [
+   ["Циталопрам","citalopram","escitalopram"],
+   ["Citalopram","citalopram","escitalopram"],
+   ["Хлорохин","chloroquine","hydroxychloroquine"],
+   ["Chloroquine","chloroquine","hydroxychloroquine"],
+   ["Офлоксацин","ofloxacin","ciprofloxacin"],
+   ["Ofloxacin","ofloxacin","ciprofloxacin"],
+   ["Гидрохлоротиазид","hydrochlorothiazide","bisoprolol-hydrochlorothiazide"],
+   ["Hydrochlorothiazide","hydrochlorothiazide","bisoprolol-hydrochlorothiazide"],
+   ["Хлоротиазид","chlorothiazide","hydrochlorothiazide"],
+   ["Chlorothiazide","chlorothiazide","hydrochlorothiazide"]
+  ]){
+   await page.locator("#medicine-search").fill(query);
+   const first=page.locator(".medicine-row").first();
+   await first.waitFor({state:"visible"});
+   assert.equal(await first.getAttribute("data-med-id"),id,"exact result must be first: "+query);
+   assert.ok(await page.locator('[data-med-id="'+similar+'"]').isVisible(),"similar matches must remain: "+query);
+   assert.equal(await page.locator("#medicine-search").inputValue(),query);
+  }
+  await noOverflow();
+  await page.screenshot({path:"puls-"+engine+"-medicine-exact-"+width+".png"});
   await page.locator("#medicine-search").fill("регидрон");
   assert.equal(await page.locator(".medicine-row").count(),1);
   await page.locator(".med-info summary").click();
