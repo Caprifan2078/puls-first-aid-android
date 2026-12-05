@@ -1,8 +1,8 @@
 name: PULS isolated video compression pilot
 on:
   push:
-    branches: [qa/puls-video-compression-pilot-20261205]
-    paths: ['.github/workflows/video-compression-pilot.yml','tools/video_compression_pilot.py']
+    branches: [qa/puls-video-compression-pilot-20261205, qa/puls-video-artifact-provenance-20261205]
+    paths: ['.github/workflows/video-compression-pilot.yml','tools/video_compression_pilot.py','tools/test_video_compression_provenance.py']
   workflow_dispatch:
 permissions:
   contents: read
@@ -20,6 +20,7 @@ jobs:
           persist-credentials: false
       - run: |
           python3 -m py_compile tools/video_compression_pilot.py
+          python3 -m unittest discover -s tools -p 'test_video_compression_provenance.py' -v
           if ! command -v ffmpeg >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ffmpeg; fi
           ffmpeg -version
       - name: Synthetic video and audio regression
@@ -50,10 +51,14 @@ jobs:
           path: baseline
       - name: Verify tested APK and experiment on at most three originals
         run: |
-          APK=$(find baseline -name app-debug.apk -type f -print)
-          test -f "$APK"
+          mapfile -d '' -t apks < <(find baseline -type f -name app-debug.apk -print0)
+          mapfile -d '' -t budgets < <(find budget -type f -name media-size-budget.json -print0)
+          test "${#apks[@]}" -eq 1
+          test "${#budgets[@]}" -eq 1
+          APK="${apks[0]}"
+          BUDGET="${budgets[0]}"
           (cd "$(dirname "$APK")" && sha256sum -c apk.sha256)
-          python3 tools/video_compression_pilot.py --apk "$APK" --budget budget/media-size-budget.json --out video-pilot
+          python3 tools/video_compression_pilot.py --apk "$APK" --budget "$BUDGET" --out video-pilot
       - uses: actions/upload-artifact@v4
         with:
           name: PULS-video-compression-pilot-pending-review
