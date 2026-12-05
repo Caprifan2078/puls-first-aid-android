@@ -22,6 +22,20 @@ jobs:
           python3 -m py_compile tools/video_compression_pilot.py
           if ! command -v ffmpeg >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ffmpeg; fi
           ffmpeg -version
+      - name: Synthetic video and audio regression
+        run: |
+          mkdir -p /tmp/puls-video-fixture
+          ffmpeg -v error -f lavfi -i 'testsrc2=size=1280x720:rate=30:duration=5' -f lavfi -i 'sine=frequency=440:sample_rate=48000:duration=5' -c:v libx264 -preset fast -crf 12 -pix_fmt yuv420p -c:a aac -b:a 128k -threads 2 /tmp/puls-video-fixture/source.mp4
+          PYTHONPATH=tools python3 - <<'PY'
+          from pathlib import Path
+          from video_compression_pilot import compress
+          p = Path("/tmp/puls-video-fixture")
+          r = compress(p/"source.mp4", p/"candidate.mp4")
+          assert r["status"] == "candidate", r
+          assert r["frames"] == 150 and r["audio_streams"] == 1, r
+          assert r["clinical_approval"] is False, r
+          print(r)
+          PY
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
