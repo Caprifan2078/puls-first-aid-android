@@ -1,8 +1,8 @@
 name: PULS exact medicine photo pilot
 on:
   push:
-    branches: [qa/puls-offline-med-safety-20261205]
-    paths: ['.github/workflows/exact-medicine-photo-pilot.yml']
+    branches: [qa/puls-offline-med-safety-20261205, qa/puls-photo-pilot-integrity-20261205]
+    paths: ['.github/workflows/exact-medicine-photo-pilot.yml', 'tools/collect_exact_medicine_photo_pilot.py', 'tools/test_exact_medicine_photo_pilot.py']
   workflow_dispatch:
 permissions:
   contents: read
