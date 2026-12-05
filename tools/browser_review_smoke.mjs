@@ -66,17 +66,31 @@ try{
  const holdFirstPreview=async route=>{await firstPreviewGate;await route.continue()};
  await page.route(firstPreviewPattern,holdFirstPreview);
  await page.route("**/media/review/manifest.json",async route=>{await manifestGate;await route.continue()});
- await page.goto(url+"/index.html#/more");
- await page.locator(".study-section > summary").click();
- await page.locator("#memory-card").waitFor();
+ await page.goto(url+"/index.html#/more/study");
+ await page.locator("#memory-card").waitFor({state:"visible"});
  await page.evaluate(()=>{window.studyBeforeMedia=document.querySelector("#memory-card")});
- releaseManifest();
- const gallery=page.locator('a[href="#/review"]');
- await gallery.waitFor();
- assert.equal(await page.evaluate(()=>window.studyBeforeMedia===document.querySelector("#memory-card")),true,"media arrival must not replace the active study card");
- assert.match(await gallery.innerText(),/фото|photos/);
- assert.match(await gallery.innerText(),/видео|videos/);
  try{
+  releaseManifest();
+  await page.waitForFunction(()=>reviewMedia===null&&Array.isArray(guideOriginalRows));
+  assert.equal(await page.evaluate(()=>window.studyBeforeMedia===document.querySelector("#memory-card")),true,"original inventory must not replace the active study card");
+  releaseFirstPreview();
+  await page.waitForFunction(()=>!reviewLoading&&Array.isArray(reviewMedia));
+  assert.equal(await page.evaluate(()=>window.studyBeforeMedia===document.querySelector("#memory-card")),true,"preview arrival must not replace the active study card");
+ }finally{releaseManifest();releaseFirstPreview();await page.unroute(firstPreviewPattern,holdFirstPreview)}
+ // The dashboard and study workspace are now separate. Start a fresh document
+ // to verify the dashboard's early archive link and inventory independently.
+ let releaseHubPreview;
+ const hubPreviewGate=new Promise(resolve=>{releaseHubPreview=resolve});
+ const holdHubPreview=async route=>{await hubPreviewGate;await route.continue()};
+ await page.route(firstPreviewPattern,holdHubPreview);
+ const gallery=page.locator('#review-link-slot a[href="#/review"]');
+ try{
+  await page.goto(url+"/index.html?qa=hub#/more");
+  await page.locator(".more-study-entry").waitFor({state:"visible"});
+  await gallery.waitFor();
+  assert.equal(await page.locator("#memory-card").count(),0);
+  assert.match(await gallery.innerText(),/фото|photos/);
+  assert.match(await gallery.innerText(),/видео|videos/);
   assert.equal(await page.evaluate(()=>reviewMedia===null&&Array.isArray(guideOriginalRows)),true);
   const library=page.locator(".library-status");
   if(!(await library.evaluate(d=>d.open)))await library.locator("summary").click();
@@ -92,11 +106,11 @@ try{
   assert.ok(inventoryText.split(/\r?\n/).some(line=>line===photos+" фото · "+videos+" видео"||line===photos+" photos · "+videos+" videos"),"incorrect inventory: "+inventoryText);
   assert.match(await stats.innerText(),/Не входят в число проверенных|Not counted as clinically reviewed/);
   await page.evaluate(()=>{window.__archiveLink=document.querySelector("#review-link-slot a");window.__archiveStats=document.querySelector("#review-inventory-slot .review-inventory")});
-  releaseFirstPreview();
+  releaseHubPreview();
   await page.waitForFunction(()=>!reviewLoading&&Array.isArray(reviewMedia));
-  assert.equal(await page.evaluate(()=>window.__archiveLink===document.querySelector("#review-link-slot a")&&window.__archiveStats===document.querySelector("#review-inventory-slot .review-inventory")&&window.studyBeforeMedia===document.querySelector("#memory-card")),true);
-  console.log("PASS review-only inventory and gallery link available before optional previews");
- }finally{releaseFirstPreview();await page.unroute(firstPreviewPattern,holdFirstPreview)}
+  assert.equal(await page.evaluate(()=>window.__archiveLink===document.querySelector("#review-link-slot a")&&window.__archiveStats===document.querySelector("#review-inventory-slot .review-inventory")),true);
+  console.log("PASS review-only inventory and gallery link available before optional previews; study card remains stable on its own route");
+ }finally{releaseHubPreview();await page.unroute(firstPreviewPattern,holdHubPreview)}
  await gallery.click();
  await page.locator("#review-results").waitFor();
  assert.equal(await page.locator(".review-card").count(),Math.min(12,rows.length));
