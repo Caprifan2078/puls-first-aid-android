@@ -68,8 +68,10 @@ def inspect_file(item):
                 img.load()
                 if img.format != "JPEG":
                     raise ValueError("not a JPEG")
-                result.update(photo_metrics(img))
-                thumb = thumbnail(img)
+                # Match browser/preview display orientation without modifying the original.
+                display = ImageOps.exif_transpose(img)
+                result.update(photo_metrics(display))
+                thumb = thumbnail(display)
         else:
             info = json.loads(command(["ffprobe", "-v", "error", "-show_streams", "-show_format", "-of", "json", str(path)]))
             stream = next(s for s in info["streams"] if s["codec_type"] == "video")

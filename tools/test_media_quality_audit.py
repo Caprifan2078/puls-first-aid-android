@@ -141,6 +141,31 @@ class MediaQualityAuditTest(unittest.TestCase):
         self.assertTrue(audit.gate_failures(report([hidden], decode_errors=1)))
         self.assertTrue(audit.gate_failures(report([hidden], visible_short=1)))
 
+    def test_photo_audit_uses_display_orientation_without_mutating_original(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for orientation in (1, 2, 3, 4, 5, 6, 7, 8):
+                with self.subTest(orientation=orientation):
+                    path = root / f"orientation-{orientation}.jpg"
+                    img = Image.new("RGB", (800, 480), "white")
+                    draw = ImageDraw.Draw(img)
+                    draw.rectangle((0, 0, 399, 239), fill="red")
+                    exif = img.getexif()
+                    exif[274] = orientation
+                    img.save(path, exif=exif)
+                    original = path.read_bytes()
+                    row, thumb = audit.inspect_file((path, "review", {}))
+                    expected = (480, 800) if orientation >= 5 else (800, 480)
+                    self.assertIsNone(row["error"])
+                    self.assertEqual((row["width"], row["height"]), expected)
+                    self.assertEqual(row["sha256"], hashlib.sha256(original).hexdigest())
+                    self.assertEqual(path.read_bytes(), original)
+                    from PIL import ImageOps
+                    with Image.open(path) as raw:
+                        display = ImageOps.exif_transpose(raw)
+                        self.assertEqual(row["dhash"], audit.photo_metrics(display)["dhash"])
+                        self.assertEqual(thumb.tobytes(), audit.thumbnail(display).tobytes())
+
     def test_geometry_triage_keeps_resolution_warning(self):
         for size in [(1280, 157), (157, 1280)]:
             flags = audit.geometry_flags(*size)
