@@ -1,0 +1,19 @@
+name: PULS compact archive recovery tests
+on:
+  push:
+    branches: [qa/puls-compact-archive-recovery-20261205]
+    paths: ['tools/recover_compact_review.py','tools/test_recover_compact_review.py','.github/workflows/compact-recovery-tests.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  recovery:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          python3 -m unittest discover -s tools -p 'test_compact_review_partition.py' -v
+          python3 -m unittest discover -s tools -p 'test_recover_compact_review.py' -v
