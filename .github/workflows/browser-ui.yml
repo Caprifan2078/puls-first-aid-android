@@ -1,8 +1,8 @@
 name: PULS browser UI regression
 on:
   push:
-    branches: [qa/puls-ui-media-20261126, qa/puls-navigation-reliability-20261126, qa/puls-medicine-photo-status-20261205]
-    paths: ['app/src/main/assets/**','tools/browser_ui_smoke.mjs','tools/browser_media_smoke.mjs','.github/workflows/browser-ui.yml']
+    branches: [qa/puls-ui-media-20261126, qa/puls-navigation-reliability-20261126, qa/puls-medicine-photo-status-20261205, qa/puls-leaflets-integrity-20261205]
+    paths: ['app/src/main/assets/**','tools/browser_ui_smoke.mjs','tools/browser_media_smoke.mjs','tools/ui_media.test.cjs','tools/exact_media_coverage.py','tools/test_exact_media_coverage.py','tools/audit_medical_reference.py','.github/workflows/browser-ui.yml']
   pull_request:
     branches: [qa/puls-ui-media-20261126, qa/bootstrap, main]
     paths: ['app/src/main/assets/**','tools/browser_ui_smoke.mjs','tools/browser_media_smoke.mjs','tools/ui_media.test.cjs','.github/workflows/browser-ui.yml']
@@ -28,9 +28,15 @@ jobs:
         with:
           node-version: '22'
       - name: Install browser test runner
+        id: browser_setup
         run: |
           npm install --no-save --ignore-scripts playwright@1.56.1
           if [ '${{ matrix.engine }}' = 'webkit' ]; then npx playwright install --with-deps webkit; else npx playwright install --with-deps chromium chrome; fi
+      - name: Test medicine reference structure and packaged media integrity
+        if: matrix.engine == 'chromium'
+        run: |
+          python3 tools/audit_medical_reference.py
+          python3 -m unittest discover -s tools -p 'test_exact_media_coverage.py' -v
       - name: Test JavaScript guide, media and state invariants
         run: node --test tools/ui_media.test.cjs
       - name: Test responsive UI and persistence
@@ -38,7 +44,7 @@ jobs:
           PULS_ENGINE: ${{ matrix.engine }}
         run: node tools/browser_ui_smoke.mjs
       - name: Test synthetic offline media playback
-        if: matrix.engine == 'chromium'
+        if: ${{ !cancelled() && steps.browser_setup.outcome == 'success' && matrix.engine == 'chromium' }}
         run: |
           if ! command -v ffmpeg >/dev/null; then
             sudo apt-get update -qq
