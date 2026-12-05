@@ -150,6 +150,40 @@ try{
  await page.locator("#medicine-search").waitFor();
  assert.equal(await page.locator("#medicine-search").inputValue(),drug.ru);
  assert.ok(await page.locator('[data-med-id="'+drug.id+'"] .med-info').evaluate(d=>d.open));
+ // For the isolated photo expansion, test every newly added exact candidate.
+ if(process.env.PULS_EXPECT_NEW_MEDICINE_PHOTOS){
+  const dossier=JSON.parse(await readFile("photo-dossier/report.json","utf8"));
+  const expected=dossier.review_only;
+  assert.equal(expected.length,Number(process.env.PULS_EXPECT_NEW_MEDICINE_PHOTOS));
+  for(const record of expected){
+   assert.equal(record.clinical_approval,false);
+   assert.equal(record.visual_review,"pending");
+   assert.equal(record.rights_review,"pending");
+   const id=record.labels[0].id.slice("medicine:".length);
+   const med=catalog.find(m=>m.id===id);
+   assert.ok(med);
+   await page.goto(url+"/index.html#/kits/medicines");
+   await page.locator("#medicine-search").fill(med.ru);
+   const link=page.locator('a[href="#/review/medicine/'+id+'"]');
+   await link.waitFor({state:"visible"});
+   assert.match(await link.innerText(),/на проверке|pending review/);
+   assert.ok((await link.innerText()).endsWith("1"));
+   const medCard=page.locator('[data-med-id="'+id+'"]');
+   assert.match(await medCard.locator(".medicine-photo-status").innerText(),/Фото в карточке нет|No inline photo/);
+   await link.click();
+   await page.waitForFunction(()=>document.querySelector("#review-results .review-card img")?.naturalWidth>0);
+   assert.equal(await page.locator("#review-topic").inputValue(),"medicine:"+id);
+   assert.deepEqual(await page.locator(".review-card img").evaluateAll(images=>images.map(img=>img.dataset.reviewPhoto)),[record.file]);
+   const image=page.locator(".review-card img");
+   await page.locator("[data-review-original]").click();
+   await page.waitForFunction(file=>{const img=document.querySelector(".review-card img");return img?.complete&&img.naturalWidth>0&&img.getAttribute("src")==="media/review/"+file},record.file);
+   assert.equal(await image.getAttribute("src"),"media/review/"+record.file);
+   await page.goBack();
+   await page.locator("#medicine-search").waitFor();
+   assert.equal(await page.locator("#medicine-search").inputValue(),med.ru);
+  }
+  console.log("PASS all nine exact medicine photo additions: card status, exact gallery, decoded original, return to query");
+ }
  await page.goto(url+"/index.html#/review");
  await page.locator("#review-results").waitFor();
  await page.locator("#review-kind").selectOption("photo");
