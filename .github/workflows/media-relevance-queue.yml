@@ -1,7 +1,7 @@
 name: PULS media relevance queue
 on:
   push:
-    branches: [qa/puls-media-relevance-queue-20261205]
+    branches: [qa/puls-media-relevance-queue-20261205, qa/puls-relevance-cleanup-20261205]
     paths: ['.github/workflows/media-relevance-queue.yml','tools/media_relevance_queue.cjs','tools/test_media_relevance_queue.cjs']
   workflow_dispatch:
 permissions:
