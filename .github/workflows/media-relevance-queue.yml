@@ -1,0 +1,40 @@
+name: PULS media relevance queue
+on:
+  push:
+    branches: [qa/puls-media-relevance-queue-20261205]
+    paths: ['.github/workflows/media-relevance-queue.yml','tools/media_relevance_queue.cjs','tools/test_media_relevance_queue.cjs']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: puls-relevance-queue-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  triage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tools/test_media_relevance_queue.cjs
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47466250431
+          artifact-ids: 15909642315
+          path: evidence
+      - name: Produce pending review queue from complete real audit
+        run: |
+          mapfile -d '' -t reports < <(find evidence -path '*/full-quality/report.json' -type f -print0)
+          test "${#reports[@]}" -eq 1
+          node tools/media_relevance_queue.cjs "${reports[0]}" app/src/main/assets/index.html media-relevance-queue.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PULS-media-relevance-queue
+          path: media-relevance-queue.json
+          if-no-files-found: error
