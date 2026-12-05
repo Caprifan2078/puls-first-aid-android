@@ -33,6 +33,13 @@ def audio_hash(path, i):
                 "-c", "copy", "-f", "hash", "-hash", "sha256", "-"])[0].strip()
 
 
+def timestamps(path):
+    raw, _ = run(["ffprobe", "-v", "error", "-select_streams", "v:0",
+                  "-show_frames", "-show_entries", "frame=best_effort_timestamp_time",
+                  "-of", "json", str(path)])
+    return [float(f["best_effort_timestamp_time"]) for f in json.loads(raw)["frames"]]
+
+
 def eligible(info):
     streams = info["streams"]
     v = [s for s in streams if s["codec_type"] == "video"]
@@ -78,12 +85,16 @@ def compress(source, candidate):
                 return {"status": "stream_duration_changed"}
             if abs(float(x.get("start_time", 0)) - float(y.get("start_time", 0))) > 0.05:
                 return {"status": "stream_start_changed"}
+    t0, t1 = timestamps(source), timestamps(candidate)
+    if len(t0) != len(t1) or len(t0) != int(v0["nb_read_frames"]) or any(abs(x-y) > .001 for x,y in zip(t0,t1)):
+        return {"status": "frame_timing_changed"}
     audio_count = sum(s["codec_type"] == "audio" for s in old["streams"])
     if any(audio_hash(source, i) != audio_hash(candidate, i) for i in range(audio_count)):
         return {"status": "audio_changed"}
     run(["ffmpeg", "-v", "error", "-xerror", "-i", str(candidate),
          "-map", "0:v:0", "-map", "0:a?", "-f", "null", "-"])
     stats = candidate.with_suffix(".ssim")
+    stats.unlink(missing_ok=True)
     _, log = run(["ffmpeg", "-hide_banner", "-nostdin", "-i", str(source),
                   "-i", str(candidate), "-lavfi", f"[0:v][1:v]ssim=stats_file={stats}",
                   "-f", "null", "-"])
@@ -110,6 +121,7 @@ def pilot(apk, budget, out):
     if not isinstance(rows, list) or not 1 <= len(rows) <= 20:
         raise ValueError("invalid candidate list")
     results = []
+    seen = set()
     attempts = 0
     with zipfile.ZipFile(apk) as z, tempfile.TemporaryDirectory(prefix="puls-video-") as work:
         for row in rows:
@@ -118,7 +130,10 @@ def pilot(apk, budget, out):
             name = row["path"]
             if not re.fullmatch(r"review/[a-f0-9]{40}\.mp4", name):
                 raise ValueError("unexpected archive path")
-            if not isinstance(row["bytes"], int) or not 0 < row["bytes"] <= 150_000_000:
+            if name in seen:
+                raise ValueError("duplicate candidate")
+            seen.add(name)
+            if type(row["bytes"]) is not int or not 0 < row["bytes"] <= 150_000_000:
                 continue
             entry = "assets/media/" + name
             if z.namelist().count(entry) != 1 or z.getinfo(entry).file_size != row["bytes"]:
@@ -133,7 +148,13 @@ def pilot(apk, budget, out):
             try:
                 result = compress(source, candidate)
                 if result["status"] == "candidate":
-                    shutil.copyfile(candidate, out/Path(name).name)
+                    # Publish a derivative to the review artifact only after a complete copy.
+                    with tempfile.TemporaryDirectory(prefix=".staging-", dir=out) as stage:
+                        tmp = Path(stage)/Path(name).name
+                        shutil.copyfile(candidate, tmp)
+                        if sha(tmp) != result["candidate_sha256"]:
+                            raise ValueError("candidate copy mismatch")
+                        tmp.replace(out/Path(name).name)
             except (subprocess.SubprocessError, ValueError, KeyError, OSError) as exc:
                 result = {"status": "failed", "error": str(exc)[:240]}
             results.append({"path": name, **result})
