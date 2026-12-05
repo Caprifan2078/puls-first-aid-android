@@ -684,11 +684,11 @@ test('gallery updates counts without rebuilding unchanged visible cards',()=>{
  vm.runInContext("updateReviewGallery()",ctx);
  assert.equal(writes,2);
  vm.runInContext("reviewOffset=12;updateReviewGallery(false)",ctx);
- assert.equal(writes,3);assert.equal(elements["#review-prev"].hidden,false);
+ assert.equal(writes,3);assert.equal(elements["#review-prev"].disabled,false);
  vm.runInContext('state.lang="en";updateReviewGallery(false)',ctx);
  assert.equal(writes,4);
  ctx.rows=[];vm.runInContext("updateReviewGallery()",ctx);
- assert.equal(writes,5);assert.equal(elements["#review-next"].hidden,true);
+ assert.equal(writes,5);assert.equal(elements["#review-next"].disabled,true);
 });
 
 test('guide media failure is retryable and refresh preserves decoded or zoomed photos',()=>{
@@ -1031,4 +1031,17 @@ test('kit card refresh preserves unrelated form nodes and restores only matching
  assert.equal(vm.runInContext('refreshKitCards("travel")',ctx),true);assert.equal(photo.open,false);assert.equal(focused,'[data-kit="travel"]');
  focused="";assert.equal(vm.runInContext('refreshKitCards("bad")',ctx),true);assert.equal(focused,"");
  ctx.$=()=>null;assert.equal(vm.runInContext('refreshKitCards()',ctx),false);
+});
+
+
+test('gallery pagination bounds and labels remain consistent for large inventories',()=>{
+ const ctx=createSliceContext({state:{lang:"ru"},reviewOffset:0});
+ vm.runInContext(js.slice(js.indexOf("function reviewPageOffset("),js.indexOf("function updateReviewGallery(")),ctx);
+ for(let count=0;count<=1264;count++)for(const offset of [0,12,24,9999,-1,NaN]){
+  ctx.count=count;ctx.offset=offset;const p=vm.runInContext("reviewPagination(count,offset)",ctx);
+  const pages=Math.ceil(count/12),last=Math.max(0,pages-1),page=Math.min(last,Math.max(0,Math.floor((Number.isFinite(offset)?offset:0)/12)));
+  assert.equal(p.pages,pages);assert.equal(p.page,count?page+1:0);assert.equal(p.prev,page>0);assert.equal(p.next,page<last);
+ }
+ assert.match(vm.runInContext("renderReviewPagination(true)",ctx),/review-next-top/);
+ ctx.state.lang="en";assert.match(vm.runInContext("renderReviewPagination()",ctx),/Next page/);
 });
