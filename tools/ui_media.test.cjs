@@ -269,6 +269,7 @@ test('QA review filters exact instruction ids without exposing candidates in gui
  const a=js.indexOf("let reviewMedia=null"),b=js.indexOf("function notifyEmergencyAwake(",a);
  const ctx=createSliceContext({state:{lang:"ru"},esc:String,PAGES:[{id:"cpr",ru:"СЛР"},{id:"child-cpr",ru:"СЛР ребёнка"},{id:"stroke",ru:"Инсульт"}]});
  vm.runInContext(js.slice(a,b),ctx);
+ vm.runInContext(js.slice(js.indexOf("function medicineArchiveCounts("),js.indexOf("function renderMedicineGroups(")),ctx);
  ctx.rows=[{file:"a.jpg",labels:[{id:"guide:cpr",group:"guide"}]},{file:"b.jpg",labels:[{id:"guide:child-cpr",group:"guide"}]}];
  assert.equal(vm.runInContext('reviewMedia=rows;reviewRows("","","guide","guide:cpr").length',ctx),1);
  assert.equal(vm.runInContext('reviewRows("","","guide","guide:stroke").length',ctx),0);
@@ -941,3 +942,24 @@ test('specific NHS sources retain formulation scope in both languages',()=>{cons
 test('expanded medicine references keep precise identity and formulation and offline cautions',()=>{const ctx=createSliceContext({state:{lang:"ru"},esc:String,norm:v=>String(v||"").toLowerCase()});vm.runInContext(js.slice(js.indexOf("const MEDICINES="),js.indexOf("const KIT_GROUPS=")),ctx);for(const [id,slug] of [["acarbose","a696015"],["glucagon","a682480"],["dabigatran","a610024"],["formoterol","a602023"],["rasagiline","a606017"],["itraconazole","a692049"]]){ctx.id=id;const d=vm.runInContext("MED_DETAILS[id]",ctx);assert.equal(d.source,"https://medlineplus.gov/druginfo/meds/"+slug+".html");assert.equal(d.sourceKind,"external-reference");assert.equal(d.sourceForm.length,2);for(const lang of ["ru","en"]){ctx.state.lang=lang;const h=vm.runInContext("renderMedDetails(MEDICINES.find(m=>m.id===id))",ctx);assert.ok(h.includes(lang==="ru"?"Форма в источнике:":"Form covered by source:"));assert.ok(h.includes(d.source));assert.ok(h.includes(d.caution[lang==="ru"?0:1]))}}});
 
 test('specific product references are not described as generic instructions',()=>{const ctx=createSliceContext({state:{lang:"ru"},esc:String,norm:v=>String(v||"").toLowerCase()});vm.runInContext(js.slice(js.indexOf("const MEDICINES="),js.indexOf("const KIT_GROUPS=")),ctx);for(const [id,kind,host] of [["moclobemide","product-leaflet","www.medicines.org.uk"],["sodium-alginate","product-leaflet","www.medicines.org.uk"],["bisoprolol-hydrochlorothiazide","product-label","dailymed.nlm.nih.gov"]]){ctx.id=id;const d=vm.runInContext("MED_DETAILS[id]",ctx);assert.equal(d.sourceKind,kind);assert.equal(new URL(d.source).hostname,host);for(const lang of ["ru","en"]){ctx.state.lang=lang;const h=vm.runInContext("renderMedDetails(MEDICINES.find(m=>m.id===id))",ctx);assert.ok(h.includes(d.sourceForm[lang==="ru"?0:1]));assert.ok(h.includes(kind==="product-leaflet"?"eMC:":"DailyMed:"));}}});
+
+test('medicine gallery links count only exact photo associations and preserve review status',()=>{
+ const ctx=createSliceContext({state:{lang:"ru"},esc:String,MEDICINES:[{id:"m",ru:"Лекарство",en:"Medicine"},{id:"m-extra",ru:"Другое",en:"Other"},{id:"missing",ru:"Нет",en:"None"}],PAGES:[{id:"m",ru:"Инструкция",en:"Guide"}],location:{hash:"#/review/medicine/m"}});
+ vm.runInContext(js.slice(js.indexOf("function medicineArchiveCounts("),js.indexOf("function renderMedicineGroups(")),ctx);
+ vm.runInContext(js.slice(js.indexOf("function reviewRouteTarget("),js.indexOf("function reviewCards(")),ctx);
+ vm.runInContext(js.slice(js.indexOf("function reviewTopicOptions("),js.indexOf("function renderReview()")),ctx);
+ ctx.reviewMedia=[{file:"a.jpg",labels:[{group:"medicine",id:"medicine:m"},{group:"medicine",id:"medicine:m"}]},{file:"b.jpg",labels:[{group:"medicine",id:"medicine:m-extra"}]},{file:"c.mp4",labels:[{group:"medicine",id:"medicine:m"}]},{file:"d.jpg",labels:[{group:"guide",id:"guide:m"}]}];
+ ctx.guideOriginalRows=null;
+ assert.equal(vm.runInContext('medicineArchiveCounts(reviewMedia).get("m")',ctx),1);
+ assert.equal(vm.runInContext('reviewRows("","photo","medicine","medicine:m").map(x=>x.file).join(",")',ctx),"a.jpg");
+ assert.match(vm.runInContext('medicineArchiveLink("m",1)',ctx),/на проверке: 1/);
+ assert.equal(vm.runInContext('medicineArchiveLink("missing",0)',ctx),"");
+ assert.equal(vm.runInContext('reviewRouteTarget(location.hash)',ctx),"medicine:m");
+ assert.equal(vm.runInContext('reviewRouteTarget("#/review/medicine/unknown")',ctx),"");
+ assert.equal(vm.runInContext('reviewRouteTarget("#/review/medicine/../m")',ctx),"");
+ assert.match(vm.runInContext('reviewTopicOptions()',ctx),/value="medicine:m"/);
+ ctx.location.hash="#/review/medicine/missing";
+ assert.match(vm.runInContext('reviewTopicOptions()',ctx),/value="medicine:missing"[^>]*>Нет · нет материалов/);
+ ctx.state.lang="en";
+ assert.match(vm.runInContext('medicineArchiveLink("m",1)',ctx),/pending review: 1/);
+});
