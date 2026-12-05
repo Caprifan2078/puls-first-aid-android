@@ -189,6 +189,29 @@ try{
  await page.locator("#review-kind").selectOption("photo");
  await page.waitForFunction(()=>document.querySelector(".review-card img")?.naturalWidth>0);
  const firstPhoto=page.locator(".review-card img").first();
+ if(process.env.PULS_CHECK_COMPACT_RIGHTS==="1"){
+  const card=page.locator(".review-card").first();
+  const rights=card.locator(".review-rights"),summary=rights.locator("summary"),credit=card.locator(".review-attribution");
+  assert.ok(await credit.isVisible());
+  assert.ok(await card.locator(".media-context").isVisible());
+  assert.equal(await rights.evaluate(d=>d.open),false);
+  assert.equal(await rights.locator("p").first().isVisible(),false);
+  assert.ok((await summary.boundingBox()).height>=44);
+  await page.screenshot({path:"puls-pilot-gallery-rights-closed.png"});
+  await summary.click();
+  assert.equal(await rights.evaluate(d=>d.open),true);
+  assert.match(await rights.locator("p").first().innerText(),/Изменения:|Changes:/);
+  const filename=await card.getAttribute("data-review-file");
+  const original=rows.find(r=>r.file===filename);
+  assert.ok(original);
+  assert.equal(await rights.locator("a").getAttribute("href"),original.source);
+  assert.ok((await rights.innerText()).includes(original.license_url));
+  await page.screenshot({path:"puls-pilot-gallery-rights-open.png"});
+  await summary.click();
+  assert.equal(await rights.evaluate(d=>d.open),false);
+  assert.ok(await credit.isVisible());
+  console.log("PASS compact gallery: visible warning and attribution, collapsed metadata, source retained, 44px target");
+ }
  const preview=await firstPhoto.getAttribute("src");
  if(preview.startsWith("media/review-previews/")){
   assert.ok(await firstPhoto.evaluate(img=>img.naturalWidth<=640&&img.naturalHeight<=640));
