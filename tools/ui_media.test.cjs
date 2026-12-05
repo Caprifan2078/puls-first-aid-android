@@ -1110,3 +1110,20 @@ test('gallery attribution and warnings stay visible while verbose source details
   assert.ok(html.slice(start).includes('href="'+ctx.rows[0].source+'"'));
  }
 });
+
+
+test('gallery group and topic must match the same association and reset clears all fields',()=>{
+ const elements={"#review-q":{value:"test",focus:()=>{focused++}},"#review-kind":{value:"video"},"#review-group":{value:"guide"},"#review-topic":{value:"medicine:m"}};
+ let focused=0,updates=0;
+ const ctx=createSliceContext({$:id=>elements[id],reviewOffset:24,updateReviewGallery:reset=>{assert.equal(reset,false);updates++}});
+ vm.runInContext(js.slice(js.indexOf("function reviewRows("),js.indexOf("function reviewCards(")),ctx);
+ vm.runInContext(js.slice(js.indexOf("function reviewFilterSnapshot("),js.indexOf("function reviewPageOffset(")),ctx);
+ ctx.rows=[{file:"a.jpg",labels:[{group:"guide",id:"guide:g"},{group:"medicine",id:"medicine:m"}]}];
+ assert.equal(vm.runInContext('reviewRows("","","guide","medicine:m",rows).length',ctx),0);
+ assert.equal(vm.runInContext('reviewRows("","","medicine","medicine:m",rows).length',ctx),1);
+ assert.equal(vm.runInContext('reviewRows("","","guide","guide:g",rows).length',ctx),1);
+ assert.equal(vm.runInContext('reviewRows("","","","medicine:m",rows).length',ctx),1);
+ vm.runInContext("resetReviewFilters()",ctx);
+ assert.deepEqual(JSON.parse(vm.runInContext("JSON.stringify(reviewFilterSnapshot())",ctx)),{q:"",kind:"",group:"",topic:"",offset:0});
+ assert.equal(focused,1);assert.equal(updates,1);
+});
