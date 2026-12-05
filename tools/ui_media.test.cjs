@@ -909,3 +909,29 @@ test('redundant medicine photos hidden while same-topic higher quality originals
  assert.deepEqual(JSON.parse(vm.runInContext("JSON.stringify(sanitizeReviewRows(rows).map(r=>r.file))",ctx)),keep);
  assert.equal(ctx.rows.length,4);
 });
+
+test('medicine photo states distinguish missing, pending, reviewed and failed in both languages',()=>{
+ const ctx=createSliceContext({state:{lang:'ru'},MED_GROUPS:[['g','Группа','Group']],medicineMedia:{},MED_DETAILS:{},esc:String,renderMedDetails:()=>''});
+ vm.runInContext(js.slice(js.indexOf('function medicinePhotoStatus'),js.indexOf('function renderMedicineShelf')),ctx);
+ ctx.rows=[{id:'m',ru:'Тест',en:'Test',group:'g'}];
+ for(const lang of ['ru','en']){
+  ctx.state.lang=lang;
+  for(const [mode,metadata] of [['missing',null],['pending',{rights_review:'approved',visual_review:'approved'}],['reviewed',{rights_review:'approved',visual_review:'approved',review_ref:'fixture'}],['unreviewed',{rights_review:'pending',visual_review:'pending'}]]){
+   ctx.medicineMedia=metadata?{m:{...metadata,author:'fixture',license:'fixture',source:'fixture',license_url:'fixture'}}:{};
+   const expected={ru:{missing:'Фото пока нет',pending:'Фото: предварительная проверка',reviewed:'Фото: проверенный пример',unreviewed:'Фото: предварительная проверка'},en:{missing:'No photo yet',pending:'Photo: pending review',reviewed:'Photo: reviewed example',unreviewed:'Photo: pending review'}}[lang][mode];
+   const rendered=vm.runInContext('renderMedicineGroups("x",rows)',ctx);
+   assert.ok(rendered.includes(expected),lang+' '+mode);
+   assert.equal(rendered.includes('<img'),!!metadata);
+   if(mode==='reviewed'){
+    const status={textContent:''};let removed=false;
+    const row={dataset:{medId:'m'},querySelector:s=>s==='.medicine-photo-status'?status:{remove:()=>{removed=true}}};
+    ctx.brokenImage={closest:()=>row};
+    vm.runInContext('handleMedicinePhotoError(brokenImage)',ctx);
+    assert.equal(status.textContent,lang==='ru'?'Фото недоступно':'Photo unavailable');
+    assert.equal(removed,true);
+    assert.equal(ctx.medicineMedia.m,undefined);
+    assert.ok(!vm.runInContext('renderMedicineGroups("x",rows)',ctx).includes('<img'));
+   }
+  }
+ }
+});

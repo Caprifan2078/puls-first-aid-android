@@ -27,7 +27,9 @@ try{
   try {
   const noOverflow=async()=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"horizontal overflow "+width+" "+page.url());
   await page.goto(url+"#/home");
-  assert.equal(await page.evaluate(()=>window.qaAwake.at(-1)),"off");
+  assert.equal(await page.evaluate(()=>window.qaAwake.filter(v=>v==="on"||v==="off").at(-1)),"off");
+  assert.equal(await page.evaluate(()=>window.qaAwake.filter(v=>v.startsWith("num:")).at(-1)),"num:112");
+  assert.equal(await page.evaluate(()=>window.qaAwake.filter(v=>v.startsWith("lang:")).at(-1)),"lang:ru");
   assert.equal(await page.locator("#home-browse .emergency-tile:visible").count(),8);
   await page.locator("#search").fill("инсульт");
   assert.ok(page.url().endsWith("#/home"),"search must remain on home");
@@ -38,7 +40,7 @@ try{
   assert.ok(await page.locator("#home-browse").isVisible());
   await page.locator('nav a[href="#/sos"]').click();
   await page.locator(".sos-heading").waitFor({state:"visible"});
-  assert.equal(await page.evaluate(()=>window.qaAwake.at(-1)),"on");
+  assert.equal(await page.evaluate(()=>window.qaAwake.filter(v=>v==="on"||v==="off").at(-1)),"on");
   assert.equal(await page.locator(".emergency-tile:visible").count(),8);
   assert.ok(await page.locator('.scene-safety-link[href="#/topic/scene-safety"]').isVisible());
   await page.locator('[data-sos-category="children"] summary').click();

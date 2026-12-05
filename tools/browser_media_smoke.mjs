@@ -135,6 +135,14 @@ try {
  assert.equal(await page.evaluate(()=>document.activeElement===window.qaMedicineInput),true,"late media cannot replace the active input");
  assert.equal(await page.locator("#medicine-search").inputValue(),"парацетамол");
  assert.deepEqual(errors,[]);
+ assert.match(await page.locator(".medicine-photo-status").innerText(),/предварительная проверка|pending review/);
+ await page.locator(".medicine-row img").dispatchEvent("error");
+ assert.equal(await page.locator(".medicine-row img").count(),0);
+ assert.equal(await page.locator(".medicine-row .photo-credit").count(),0);
+ assert.match(await page.locator(".medicine-photo-status").innerText(),/недоступно|unavailable/);
+ await page.locator(".med-info summary").click();
+ assert.ok(await page.locator(".med-info a.link").isVisible());
+ assert.deepEqual(errors,[]);
  console.log("PASS late medicine media, malformed manifest entry and focus preservation");
  await ctx.close();
 } finally {
