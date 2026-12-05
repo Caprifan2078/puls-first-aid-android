@@ -623,7 +623,18 @@ const MED_INFO="https://www.nhs.uk/medicines/";
 const medicineSearchIndex=new WeakMap();
 function medicineHay(m){let hay=medicineSearchIndex.get(m);if(hay===undefined){hay=norm(m.ru+" "+m.en+" "+(m.aliases||""));medicineSearchIndex.set(m,hay)}return hay}
 function medMatches(m,q){const terms=norm(q).split(" ").filter(Boolean);if(!terms.length)return !String(q??"").trim();return terms.every(w=>medicineHay(m).includes(w))}
-function medRows(q){const terms=norm(q).split(" ").filter(Boolean);if(!terms.length)return String(q??"").trim()?[]:MEDICINES.slice();return MEDICINES.filter(m=>terms.every(w=>medicineHay(m).includes(w)))}
+function medicineExactName(m,query){return !!query&&(norm(m.ru)===query||norm(m.en)===query)}
+function medRows(q){
+ const query=norm(q),terms=query.split(" ").filter(Boolean);
+ if(!terms.length)return String(q??"").trim()?[]:MEDICINES.slice();
+ const exact=[],other=[];
+ for(const m of MEDICINES)if(terms.every(w=>medicineHay(m).includes(w)))(medicineExactName(m,query)?exact:other).push(m);
+ return exact.concat(other);
+}
+function medicineGroupOrder(q,rows,groups){
+ const query=norm(q),exact=new Set(rows.filter(m=>medicineExactName(m,query)).map(m=>m.group));
+ return groups.filter(g=>exact.has(g[0])).concat(groups.filter(g=>!exact.has(g[0])));
+}
 const MED_LICENSE_URLS=new Set(["https://creativecommons.org/publicdomain/zero/1.0/","https://creativecommons.org/licenses/by-sa/4.0/","https://creativecommons.org/licenses/by-sa/3.0/","https://creativecommons.org/publicdomain/mark/1.0/","https://creativecommons.org/licenses/by/3.0/","https://creativecommons.org/licenses/by/4.0/"]);
 function safeTopicId(value){try{return decodeURIComponent(value||"")}catch(_){return ""}}
 function catalogCategory(value){return CATS.some(c=>c[0]===value)?value:"all"}
@@ -683,7 +694,7 @@ function refreshMedicineArchiveLinks(){
 function renderMedicineGroups(q,rows=medRows(q)){
  const ru=state.lang==="ru",archive=currentMedicineArchiveCounts();
  if(!rows.length)return '<div class="empty-search"><strong role="status">'+(ru?"Препараты не найдены":"No medicines found")+'</strong><p>'+(ru?"Попробуйте название или действующее вещество.":"Try the name or active ingredient.")+'</p><button data-action="clear-medicine-search">'+(ru?"Сбросить поиск":"Clear search")+'</button></div>';
- return MED_GROUPS.map(g=>{const matches=rows.filter(m=>m.group===g[0]);if(!matches.length)return "";return '<details class="kitcard medicine-group" data-group="'+esc(g[0])+'" '+(q.trim()?"open":"")+'><summary>'+esc(g[ru?1:2])+' <span class="minor">· '+matches.length+'</span></summary><div class="kititems">'+matches.map(m=>{const a=medicineMedia[m.id];return '<div class="medicine-row" data-med-id="'+esc(m.id)+'">'+(a?'<img loading="lazy" src="media/medicines/'+m.id+'.jpg" alt="'+esc((ru?"Пример упаковки или формы: ":"Example packaging or form: ")+m[state.lang])+'" width="88" height="88">':'')+'<div class="med-label"><strong>'+esc(m[state.lang])+'</strong><small>'+esc(m[ru?"en":"ru"])+'</small>'+(MED_DETAILS[m.id]?.sourceKind==="external-reference"?'<small class="med-source-type">'+(ru?"Внешний справочный источник":"External reference")+'</small>':"")+renderMedDetails(m)+'<small class="medicine-photo-status '+(a?"photo-pending":"med-source-type")+'">'+esc(medicinePhotoStatus(a,false,archive.get(m.id)||0))+'</small><div data-medicine-archive="'+esc(m.id)+'">'+medicineArchiveLink(m.id,archive.get(m.id)||0)+'</div>'+(a?'<details class="photo-credit"><summary>'+(ru?"О фотографии":"Photo credits")+'</summary><small>'+esc(a.author+" · "+a.license+" · "+(a.modifications||""))+'</small><a class="link" href="'+esc(a.source)+'">'+(ru?"Источник":"Source")+'</a><a class="link" href="'+esc(a.license_url)+'">'+(ru?"Лицензия":"License")+'</a></details>':'')+'</div></div>'}).join("")+'</div></details>'}).join("");
+ return medicineGroupOrder(q,rows,MED_GROUPS).map(g=>{const matches=rows.filter(m=>m.group===g[0]);if(!matches.length)return "";return '<details class="kitcard medicine-group" data-group="'+esc(g[0])+'" '+(q.trim()?"open":"")+'><summary>'+esc(g[ru?1:2])+' <span class="minor">· '+matches.length+'</span></summary><div class="kititems">'+matches.map(m=>{const a=medicineMedia[m.id];return '<div class="medicine-row" data-med-id="'+esc(m.id)+'">'+(a?'<img loading="lazy" src="media/medicines/'+m.id+'.jpg" alt="'+esc((ru?"Пример упаковки или формы: ":"Example packaging or form: ")+m[state.lang])+'" width="88" height="88">':'')+'<div class="med-label"><strong>'+esc(m[state.lang])+'</strong><small>'+esc(m[ru?"en":"ru"])+'</small>'+(MED_DETAILS[m.id]?.sourceKind==="external-reference"?'<small class="med-source-type">'+(ru?"Внешний справочный источник":"External reference")+'</small>':"")+renderMedDetails(m)+'<small class="medicine-photo-status '+(a?"photo-pending":"med-source-type")+'">'+esc(medicinePhotoStatus(a,false,archive.get(m.id)||0))+'</small><div data-medicine-archive="'+esc(m.id)+'">'+medicineArchiveLink(m.id,archive.get(m.id)||0)+'</div>'+(a?'<details class="photo-credit"><summary>'+(ru?"О фотографии":"Photo credits")+'</summary><small>'+esc(a.author+" · "+a.license+" · "+(a.modifications||""))+'</small><a class="link" href="'+esc(a.source)+'">'+(ru?"Источник":"Source")+'</a><a class="link" href="'+esc(a.license_url)+'">'+(ru?"Лицензия":"License")+'</a></details>':'')+'</div></div>'}).join("")+'</div></details>'}).join("");
 }
 function renderMedicineShelf(){
  const ru=state.lang==="ru",rows=medRows(medicineQuery);
