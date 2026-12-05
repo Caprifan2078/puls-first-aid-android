@@ -24,6 +24,9 @@ MANIFEST=PREVIEW+"manifest.json"
 
 def reuse_previews(apk, review, destination):
     require(not destination.exists() and not destination.is_symlink(),"preview destination must be new")
+    production=MAIN.resolve()
+    target=destination.resolve()
+    require(target!=production and production not in target.parents,"never restore pending previews into production assets")
     destination.parent.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=".puls-preview-reuse-",dir=destination.parent) as temp:
         stage=Path(temp)/"previews";stage.mkdir()
@@ -32,6 +35,7 @@ def reuse_previews(apk, review, destination):
             require(z.getinfo(MANIFEST).file_size<=8_000_000,"oversized preview manifest")
             raw=z.read(MANIFEST);data=json.loads(raw)
             require(data.get("schema")==1 and isinstance(data.get("items"),list),"invalid preview inventory")
+            require(0<len(data["items"])<=1900,"invalid preview count")
             names=set()
             for row in data["items"]:
                 name=row["file"]
