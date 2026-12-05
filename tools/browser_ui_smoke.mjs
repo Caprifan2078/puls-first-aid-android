@@ -156,12 +156,21 @@ try{
   await page.locator("#missing-only").check();
   await assertKitDraft();
   assert.equal(await page.locator('[data-check="home:0"]').count(),0);
-  await page.locator('[data-check="home:1"]').check();
+  // Filtered entries are removed synchronously after a real user click.
+  // Playwright .check() would wait for the removed checkbox to become checked.
+  const filteredItem=page.locator('[data-check="home:1"]');
+  assert.equal(await filteredItem.isChecked(),false);
+  await filteredItem.click();
+  await filteredItem.waitFor({state:"detached"});
   await assertKitDraft();
-  assert.equal(await page.locator('[data-check="home:1"]').count(),0);
+  assert.equal(await filteredItem.count(),0);
   assert.ok((await page.locator('.kit-overview-total').textContent()).includes("2 / 42"));
+  assert.equal(await page.locator('#kit-overview-body li').count(),40);
+  assert.equal(await page.locator('.kit-readiness progress').getAttribute("value"),"2");
   await page.locator("#missing-only").uncheck();
   assert.ok(await page.locator('[data-check="home:0"]').isChecked());
+  assert.ok(await filteredItem.isChecked());
+  await assertKitDraft();
   await page.locator('[data-kit="travel"]').click();
   await page.locator('[data-check="travel:0"]').waitFor();
   await assertKitDraft();
