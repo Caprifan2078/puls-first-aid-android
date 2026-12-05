@@ -1,0 +1,41 @@
+name: PULS exact medicine photo pilot
+on:
+  push:
+    branches: [qa/puls-offline-med-safety-20261205]
+    paths: ['.github/workflows/exact-medicine-photo-pilot.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: puls-exact-medicine-photo-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  collect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47441663570
+          artifact-ids: 15901294812
+          path: baseline
+      - name: Validate selection and ingredient metadata
+        run: python3 -m unittest discover -s tools -p 'test_exact_medicine_photo_pilot.py' -v
+      - name: Collect only missing, exact-title photo candidates
+        run: |
+          command -v ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ffmpeg)
+          command -v ffprobe
+          REPORT=$(find baseline -name full-exact-coverage.json -type f -print)
+          test -f "$REPORT"
+          python3 tools/collect_exact_medicine_photo_pilot.py --baseline "$REPORT" --out exact-medicine-photo-pilot
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: PULS-exact-medicine-photo-pilot-pending-review
+          path: exact-medicine-photo-pilot/
+          if-no-files-found: warn
