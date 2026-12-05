@@ -1,0 +1,40 @@
+name: PULS media size budget
+on:
+  push:
+    branches: [qa/puls-media-size-budget-20261205]
+    paths: ['.github/workflows/media-size-budget.yml','tools/media_size_budget.cjs','tools/test_media_size_budget.cjs']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: puls-size-budget-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  audit-size:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tools/test_media_size_budget.cjs
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47441663570
+          artifact-ids: 15901294812
+          path: baseline-evidence
+      - name: Measure exact original media size from tested baseline
+        run: |
+          REPORT=$(find baseline-evidence -path '*/full-quality/report.json' -type f -print)
+          test -f "$REPORT"
+          node tools/media_size_budget.cjs "$REPORT" media-size-budget.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PULS-media-size-budget
+          path: media-size-budget.json
+          if-no-files-found: error
