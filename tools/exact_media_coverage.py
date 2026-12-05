@@ -114,6 +114,17 @@ def audit(apk):
             ident=r.get("id")
             if not isinstance(ident,str) or ident not in medicines or not physical("medicines",r,str(ident)+".jpg"):
                 issues.append({"category":"medicines","id":ident});continue
+            name="assets/media/medicines/"+ident+".jpg"
+            sha=r.get("sha256")
+            size=r.get("bytes")
+            if not isinstance(sha,str) or not re.fullmatch(r"[a-f0-9]{64}",sha) or type(size) is not int or size!=z.getinfo(name).file_size:
+                issues.append({"category":"medicine_metadata","id":ident});continue
+            digest=hashlib.sha256()
+            with z.open(name) as source:
+                for chunk in iter(lambda:source.read(1024*1024),b""):
+                    digest.update(chunk)
+            if digest.hexdigest()!=sha:
+                issues.append({"category":"medicine_checksum","id":ident});continue
             medicines[ident]["local_photo"]=True
             medicines[ident]["approved_photo"]|=approved(r)
         seen=set()

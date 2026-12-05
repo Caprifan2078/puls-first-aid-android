@@ -30,7 +30,8 @@ try{
   assert.equal(await page.evaluate(()=>window.qaAwake.filter(v=>v==="on"||v==="off").at(-1)),"off");
   assert.equal(await page.evaluate(()=>window.qaAwake.filter(v=>v.startsWith("num:")).at(-1)),"num:112");
   assert.equal(await page.evaluate(()=>window.qaAwake.filter(v=>v.startsWith("lang:")).at(-1)),"lang:ru");
-  assert.equal(await page.locator("#home-browse .emergency-tile:visible").count(),8);
+  assert.equal(await page.locator("#home-browse > .emergency-grid .emergency-tile:visible").count(),8);
+  assert.equal(await page.locator("#home-browse .child-quick-access .emergency-tile:visible").count(),2);
   await page.locator("#search").fill("инсульт");
   assert.ok(page.url().endsWith("#/home"),"search must remain on home");
   assert.ok(await page.locator("#home-results").isVisible());
@@ -41,7 +42,8 @@ try{
   await page.locator('nav a[href="#/sos"]').click();
   await page.locator(".sos-heading").waitFor({state:"visible"});
   assert.equal(await page.evaluate(()=>window.qaAwake.filter(v=>v==="on"||v==="off").at(-1)),"on");
-  assert.equal(await page.locator(".emergency-tile:visible").count(),8);
+  assert.equal(await page.locator("#sos-browse > .emergency-grid .emergency-tile:visible").count(),8);
+  assert.equal(await page.locator("#sos-browse .child-quick-access .emergency-tile:visible").count(),2);
   assert.ok(await page.locator('.scene-safety-link[href="#/topic/scene-safety"]').isVisible());
   await page.locator('[data-sos-category="children"] summary').click();
   assert.ok(await page.locator('[data-sos-category="children"] a[href="#/topic/infant-choking"]').isVisible());
@@ -60,7 +62,7 @@ try{
   await page.locator('nav a[href="#/sos"]').click();
   await page.locator(".sos-heading").waitFor({state:"visible"});
   assert.equal(await page.locator("#sos-search").inputValue(),"");
-  assert.equal(await page.locator(".emergency-tile:visible").count(),8);
+  assert.equal(await page.locator("#sos-browse > .emergency-grid .emergency-tile:visible").count(),8);
   await page.locator("#sos-search").fill("инсульт");
   await page.locator('nav a[href="#/sos"]').click();
   assert.equal(await page.locator("#sos-search").inputValue(),"");
@@ -75,7 +77,7 @@ try{
   assert.equal(await page.locator("#sos-results .emergency-tile").count(),0);
   await page.locator('[data-action="clear-sos-search"]').click();
   assert.equal(await page.locator("#sos-search").inputValue(),"");
-  assert.equal(await page.locator(".emergency-tile:visible").count(),8);
+  assert.equal(await page.locator("#sos-browse > .emergency-grid .emergency-tile:visible").count(),8);
   await noOverflow();
   await page.locator('.emergency-tile[href="#/topic/cpr"]').click();
   await page.locator(".step-list").waitFor({state:"visible"});
@@ -123,7 +125,7 @@ try{
   await page.locator('#back').click();
   await page.waitForURL(u=>u.hash==="#/sos");
   await page.locator('.sos-heading').waitFor({state:"visible"});
-  assert.equal(await page.locator('.emergency-tile:visible').count(),8);
+  assert.equal(await page.locator('#sos-browse > .emergency-grid .emergency-tile:visible').count(),8);
   await page.locator('nav a[href="#/kits"]').click();
   await page.locator(".kit-switch").waitFor({state:"visible"});
   assert.equal(await page.locator(".kit-v84").count(),3);
