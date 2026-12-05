@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import re
 import shutil
 import tempfile
 import zipfile
@@ -13,9 +14,14 @@ from restore_complete_qa import read_lock
 from review_guide_media import hidden_files
 
 
-def recover(compact, excluded, expected, hidden, destination):
+def recover(compact, excluded, expected, hidden, destination, manifest_sha256):
     require(not destination.exists() and not destination.is_symlink(),
             "recovery destination must be new")
+    require(isinstance(manifest_sha256, str) and re.fullmatch(r"[a-f0-9]{64}", manifest_sha256),
+            "trusted original manifest SHA-256 required")
+    with zipfile.ZipFile(excluded) as source:
+        require(hashlib.sha256(source.read("original-manifest.json")).hexdigest() == manifest_sha256,
+                "original manifest differs from trusted digest")
     proof = verify_split(compact, excluded, expected, hidden)
     destination.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=".puls-rejoin-", dir=destination.parent) as temp:
@@ -23,6 +29,7 @@ def recover(compact, excluded, expected, hidden, destination):
         staging.mkdir()
         with zipfile.ZipFile(compact) as kept, zipfile.ZipFile(excluded) as removed:
             original = removed.read("original-manifest.json")
+            require(hashlib.sha256(original).hexdigest() == manifest_sha256, "original manifest changed during recovery")
             payload = json.loads(original)
             require(payload.get("schema") == 1, "invalid original manifest schema")
             rows = payload["review_only"]
@@ -57,5 +64,6 @@ if __name__ == "__main__":
     p.add_argument("--lock", type=Path, required=True)
     p.add_argument("--html", type=Path, required=True)
     p.add_argument("--out", type=Path, required=True)
+    p.add_argument("--manifest-sha256", required=True, help="Trusted digest from independently preserved original manifest")
     a=p.parse_args()
-    print(json.dumps(recover(a.compact,a.excluded,read_lock(a.lock),hidden_files(a.html),a.out)))
+    print(json.dumps(recover(a.compact,a.excluded,read_lock(a.lock),hidden_files(a.html),a.out,a.manifest_sha256)))
