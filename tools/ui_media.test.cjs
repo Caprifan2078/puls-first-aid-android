@@ -917,6 +917,8 @@ test('redundant medicine photos hidden while same-topic higher quality originals
 
 test('medicine photo states distinguish missing, pending, reviewed and failed in both languages',()=>{
  const ctx=createSliceContext({state:{lang:'ru'},MED_GROUPS:[['g','Группа','Group']],medicineMedia:{},MED_DETAILS:{},esc:String,renderMedDetails:()=>''});
+ vm.runInContext(js.slice(js.indexOf("const norm="),js.indexOf("\n",js.indexOf("const norm="))),ctx);
+ vm.runInContext(js.slice(js.indexOf("function medicineExactName("),js.indexOf("const MED_LICENSE_URLS=")),ctx);
  vm.runInContext(js.slice(js.indexOf('function medicinePhotoStatus'),js.indexOf('function renderMedicineShelf')),ctx);
  ctx.rows=[{id:'m',ru:'Тест',en:'Test',group:'g'}];
  for(const lang of ['ru','en']){

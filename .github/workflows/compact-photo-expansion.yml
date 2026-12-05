@@ -1,8 +1,8 @@
 name: PULS compact QA with nine new medicine photos
 on:
   push:
-    branches: [qa/puls-nine-photo-qa-expansion-20261205, qa/puls-photo-expansion-input-regression-20261205, qa/puls-photo-expansion-media-tools-20261205]
-    paths: ['tools/expand_compact_medicine_photos.py','tools/browser_review_smoke.mjs','.github/workflows/compact-photo-expansion.yml']
+    branches: [qa/puls-nine-photo-qa-expansion-20261205, qa/puls-photo-expansion-input-regression-20261205, qa/puls-photo-expansion-media-tools-20261205, qa/puls-search-test-context-20261205]
+    paths: ['tools/expand_compact_medicine_photos.py','tools/ui_media.test.cjs','tools/browser_review_smoke.mjs','.github/workflows/compact-photo-expansion.yml']
   workflow_dispatch:
 permissions:
   contents: read
