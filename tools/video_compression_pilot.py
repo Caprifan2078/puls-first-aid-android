@@ -9,6 +9,7 @@ import subprocess
 import tempfile
 import zipfile
 from pathlib import Path
+from audit_media_rights import validate_record
 
 
 def run(args, timeout=180):
@@ -113,6 +114,38 @@ def compress(source, candidate):
             "clinical_approval": False, "visual_review": "pending", "rights_review": "pending"}
 
 
+def provenance_index(z):
+    entry = "assets/media/review/manifest.json"
+    if z.namelist().count(entry) != 1 or z.getinfo(entry).file_size > 32_000_000:
+        raise ValueError("invalid review manifest entry")
+    manifest = json.loads(z.read(entry))
+    if manifest.get("schema") != 1 or not isinstance(manifest.get("review_only"), list):
+        raise ValueError("invalid review manifest")
+    index = {}
+    for row in manifest["review_only"]:
+        name = row["file"]
+        if name in index:
+            raise ValueError("duplicate manifest filename")
+        index[name] = row
+    return index
+
+
+def source_provenance(index, candidate):
+    name = candidate["path"].split("/")[-1]
+    row = index[name]
+    validate_record(row, "review", "qa")
+    if (row["sha256"] != candidate["sha256"] or row["bytes"] != candidate["bytes"]
+            or row["original_sha1"] != name.split(".")[0]
+            or row["clinical_approval"] is not False
+            or row["visual_review"] != "pending" or row["rights_review"] != "pending"):
+        raise ValueError("candidate differs from quarantined source")
+    fields = ("title", "author", "source", "license", "license_url", "source_license_url",
+              "original_sha1", "original_sha256", "modifications")
+    return {**{key: row[key] for key in fields},
+            "derivative_license": row.get("derivative_license", row["license"]),
+            "derivative_modifications": "H.264 re-encoding for isolated QA; original resolution and audio retained"}
+
+
 def pilot(apk, budget, out):
     if out.exists():
         raise ValueError("output must be new")
@@ -124,6 +157,7 @@ def pilot(apk, budget, out):
     seen = set()
     attempts = 0
     with zipfile.ZipFile(apk) as z, tempfile.TemporaryDirectory(prefix="puls-video-") as work:
+        index = provenance_index(z)
         for row in rows:
             if attempts >= 3:
                 break
@@ -138,6 +172,7 @@ def pilot(apk, budget, out):
             entry = "assets/media/" + name
             if z.namelist().count(entry) != 1 or z.getinfo(entry).file_size != row["bytes"]:
                 raise ValueError("archive entry mismatch")
+            provenance = source_provenance(index, row)
             attempts += 1
             source, candidate = Path(work)/"source.mp4", Path(work)/"candidate.mp4"
             candidate.unlink(missing_ok=True)
@@ -157,7 +192,7 @@ def pilot(apk, budget, out):
                         tmp.replace(out/Path(name).name)
             except (subprocess.SubprocessError, ValueError, KeyError, OSError) as exc:
                 result = {"status": "failed", "error": str(exc)[:240]}
-            results.append({"path": name, **result})
+            results.append({"path": name, "provenance": provenance, **result})
     report = {"schema": 1, "notice": "Technical QA candidates only; not clinical review or publication.",
               "attempts": attempts, "candidates": sum(r["status"] == "candidate" for r in results),
               "results": results}
