@@ -240,8 +240,11 @@ try{
   await page.waitForSelector("#review-results");
   assert.deepEqual(await page.evaluate(()=>reviewFilterSnapshot()),before);
  }
- await page.locator("#review-topic").selectOption("");
- await page.locator("#review-group").selectOption("");
+ await page.locator("#review-q").fill("qa-no-such-title");
+ await page.locator("#review-reset").click();
+ assert.deepEqual(await page.evaluate(()=>reviewFilterSnapshot()),{q:"",kind:"",group:"",topic:"",offset:0});
+ assert.equal(await page.evaluate(()=>document.activeElement.id),"review-q");
+ assert.equal(await page.locator(".review-card").count(),Math.min(12,rows.length));
  await page.locator("#review-kind").selectOption("video");
  assert.equal(await page.locator(".review-card video").count(),0,"gallery must not allocate decoders before request");
  const openers=page.locator("button[data-review-video]");
