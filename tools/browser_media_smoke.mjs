@@ -236,6 +236,33 @@ try {
  assert.deepEqual(errors,[]);
  await page.screenshot({path:"puls-gallery-original-retry.png"});
  console.log("PASS gallery original 404: decoded thumbnail retained, retry succeeds, collapse restored");
+ // Late local manifests must not replace an open disclosure or its focused summary.
+ const more=await ctx.newPage(),moreErrors=[];
+ more.on("pageerror",e=>moreErrors.push(e.message));
+ let releaseMedicine,releaseCredits;
+ const medicineGate=new Promise(r=>{releaseMedicine=r}),creditsGate=new Promise(r=>{releaseCredits=r});
+ const attribution={title:"QA delayed credit",author:"Synthetic QA",license:"CC0",license_url:"https://creativecommons.org/publicdomain/zero/1.0/",source:"https://commons.wikimedia.org/wiki/File:QA.jpg"};
+ await more.route("**/media/medicines/manifest.json",async r=>{await medicineGate;return r.fulfill({json:[{...attribution,id:"paracetamol"}]})});
+ await more.route("**/media/credits.json",async r=>{await creditsGate;return r.fulfill({json:{items:[attribution]}})});
+ await more.route("**/media/kits/manifest.json",r=>r.fulfill({json:[]}));
+ try{
+  await more.goto("http://127.0.0.1:"+server.address().port+"/index.html?qa=late-more#/more",{waitUntil:"domcontentloaded"});
+  const library=more.locator(".library-status"),librarySummary=library.locator("summary");
+  await librarySummary.click();await librarySummary.focus();
+  await library.evaluate(el=>{window.qaLibrary=el;window.qaLibrarySummary=el.querySelector("summary");window.qaInventory=el.querySelector("#review-inventory-slot")});
+  releaseMedicine();
+  await more.waitForFunction(()=>[...document.querySelectorAll(".library-coverage p")].some(p=>p.textContent.includes("1 / 534")));
+  assert.equal(await more.evaluate(()=>window.qaLibrary===document.querySelector(".library-status")&&window.qaLibrarySummary===document.activeElement&&window.qaLibrary.open&&window.qaInventory===document.querySelector("#review-inventory-slot")),true);
+  const credits=more.locator(".media-credits"),creditSummary=credits.locator("summary");
+  await creditSummary.click();await creditSummary.focus();
+  await credits.evaluate(el=>{window.qaCredits=el;window.qaCreditSummary=el.querySelector("summary")});
+  releaseCredits();
+  await credits.locator(".credit-item").waitFor({state:"visible"});
+  assert.equal(await more.evaluate(()=>window.qaCredits===document.querySelector(".media-credits")&&window.qaCreditSummary===document.activeElement&&window.qaCredits.open),true);
+  assert.match(await creditSummary.innerText(),/ · 1$/);
+  assert.deepEqual(moreErrors,[]);
+  console.log("PASS delayed library coverage and credits preserve focused open disclosures");
+ }finally{releaseMedicine();releaseCredits();await more.close()}
  await ctx.close();
 } finally {
  await browser?.close();

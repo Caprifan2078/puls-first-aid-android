@@ -27,6 +27,9 @@ try{
   try {
   const noOverflow=async()=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"horizontal overflow "+width+" "+page.url());
   await page.goto(url+"#/home");
+  await page.locator('#nav a[href="#/home"]').focus();
+  await page.evaluate(()=>{window.qaNavLinks=[...document.querySelectorAll("#nav a")];route(true)});
+  assert.equal(await page.evaluate(()=>window.qaNavLinks.every((link,i)=>link===document.querySelectorAll("#nav a")[i])&&document.activeElement===window.qaNavLinks[0]),true,"same route must preserve focused navigation");
   assert.equal(await page.evaluate(()=>window.qaAwake.filter(v=>v==="on"||v==="off").at(-1)),"off");
   assert.equal(await page.evaluate(()=>window.qaAwake.filter(v=>v.startsWith("num:")).at(-1)),"num:112");
   assert.equal(await page.evaluate(()=>window.qaAwake.filter(v=>v.startsWith("lang:")).at(-1)),"lang:ru");
@@ -44,6 +47,9 @@ try{
   assert.ok(await page.locator("#home-browse").isVisible());
   await page.locator('nav a[href="#/sos"]').click();
   await page.locator(".sos-heading").waitFor({state:"visible"});
+  assert.equal(await page.evaluate(()=>window.qaNavLinks.every((link,i)=>link===document.querySelectorAll("#nav a")[i])),true,"navigation identity survives tab change");
+  assert.equal(await page.locator("#nav a[aria-current=page]").count(),1);
+  assert.equal(await page.locator("#nav a[aria-current=page]").getAttribute("href"),"#/sos");
   assert.equal(await page.evaluate(()=>window.qaAwake.filter(v=>v==="on"||v==="off").at(-1)),"on");
   assert.equal(await page.locator("#sos-browse > .emergency-grid .emergency-tile:visible").count(),8);
   assert.equal(await page.locator("#sos-browse .child-quick-access .emergency-tile:visible").count(),2);
@@ -300,8 +306,12 @@ try{
   await page.locator("#search").fill("инсульт");
   assert.ok(await page.locator('#results a[href="#/topic/stroke"]').count());
   await noOverflow();
+  // Earlier reload scenarios intentionally create a new document and new nav nodes.
+  await page.evaluate(()=>{window.qaNavLinks=[...document.querySelectorAll("#nav a")]});
   await page.locator("#langbtn").click();
   assert.equal(await page.locator("html").getAttribute("lang"),"en");
+  assert.equal(await page.evaluate(()=>window.qaNavLinks.every((link,i)=>link===document.querySelectorAll("#nav a")[i])),true,"navigation identity survives language change");
+  assert.equal(await page.locator('#nav a[href="#/home"] span:last-child').innerText(),"Home");
   await page.locator('nav a[href="#/more"]').click();
   await page.locator(".more-study-entry").waitFor({state:"visible"});
   assert.equal(await page.locator(".memory-trainer").count(),0);

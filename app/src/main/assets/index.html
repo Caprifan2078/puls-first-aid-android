@@ -907,9 +907,31 @@ function guideMediaCoverage(pages,records){
  return {guides:entries.filter(hasMedia).length,critical:entries.filter(x=>x.critical&&hasMedia(x)).length,photoGuides:entries.filter(x=>x.photo).length,videoGuides:entries.filter(x=>x.video).length,both:entries.filter(hasBoth).length,criticalBoth:entries.filter(x=>x.critical&&hasBoth(x)).length,photos,videos};
 }
 function mediaCoverage(){return {...guideMediaCoverage(PAGES,approvedAidMedia),medicines:Object.keys(medicineMedia).length,kits:Object.keys(kitMedia).length}}
-function renderLibraryStatus(){const ru=state.lang==="ru";const critical=PAGES.filter(p=>p.level==="critical").length,c=mediaCoverage();return '<details class="panel secondary library-status"><summary>'+(ru?"Состав офлайн-базы":"Offline library contents")+'</summary><p>'+PAGES.length+' '+(ru?"инструкций, из них критических: ":"guides, critical: ")+critical+'</p><p>'+MEDICINES.length+' '+(ru?"справочных записей о лекарствах":"medicine reference entries")+'</p><p>'+KITS.length+' '+(ru?"набора оснащения":"equipment kits")+'</p><p>'+(ru?"Проверенные материалы первой помощи: ":"Reviewed first-aid media: ")+approvedAidMedia.length+'</p><div class="library-coverage"><p>'+(ru?"Инструкции с проверенными медиа: ":"Guides with reviewed media: ")+c.guides+' / '+PAGES.length+'</p><p>'+(ru?"Критические инструкции с медиа: ":"Critical guides with media: ")+c.critical+' / '+critical+'</p><p>'+(ru?"Фото / видео первой помощи: ":"First-aid photos / videos: ")+c.photos+' / '+c.videos+'</p><p>'+(ru?"Инструкции с фото: ":"Guides with photos: ")+c.photoGuides+' / '+PAGES.length+'</p><p>'+(ru?"Инструкции с видео: ":"Guides with videos: ")+c.videoGuides+' / '+PAGES.length+'</p><p>'+(ru?"Инструкции с фото и видео: ":"Guides with both photos and videos: ")+c.both+' / '+PAGES.length+'</p><p>'+(ru?"Критические инструкции с фото и видео: ":"Critical guides with both photos and videos: ")+c.criticalBoth+' / '+critical+'</p><p>'+(ru?"Препараты с примерами фото: ":"Medicines with example photos: ")+c.medicines+' / '+MEDICINES.length+'</p><p>'+(ru?"Аптечки с примерами фото: ":"Kits with example photos: ")+c.kits+' / '+KITS.length+'</p></div><div id="review-inventory-slot">'+renderReviewInventory()+'</div><p class="minor">'+(ru?"Сведения о составе базы; файлы не проверяются при каждом запуске.":"Library inventory; files are not checked at every launch.")+'</p><p class="minor">'+(ru?"Ссылки на внешние источники требуют интернета.":"External source links require internet.")+'</p></details>'}
-function renderMediaCredits(){const ru=state.lang==="ru";return '<details class="panel secondary media-credits"><summary>'+(ru?"Авторы и лицензии медиа":"Media credits and licenses")+' · '+mediaCredits.length+'</summary><p class="minor">'+(ru?"Лицензии отдельных материалов сохраняются. Авторы не подтверждают и не рекламируют ПУЛЬС.":"Each media item retains its license. Creators do not endorse PULS.")+'</p><p class="minor">'+(ru?"Пиктограммы оснащения и памяток созданы для ПУЛЬС без сторонних изображений; не демонстрируют медицинскую технику.":"Equipment and reminder pictograms are original project artwork, not demonstrations of medical technique.")+'</p>'+mediaCredits.map(a=>'<div class="credit-item"><strong>'+esc(a.title)+'</strong><small>'+esc(a.author+" · "+a.license)+'</small><small>'+esc(a.modifications)+'</small><a class="link" href="'+esc(a.source)+'">'+(ru?"Оригинал":"Original")+'</a> <a class="link" href="'+esc(a.license_url)+'">'+(ru?"Лицензия":"License")+'</a></div>').join("")+'</details>'}
-function loadMediaCredits(){fetch("media/credits.json").then(r=>r.ok?r.json():null).then(data=>{if(!data||!Array.isArray(data.items))return;mediaCredits=data.items.filter(a=>a&&a.title&&a.author&&a.license&&typeof a.source==="string"&&a.source.startsWith("https://commons.wikimedia.org/wiki/File:")&&AID_MEDIA_LICENSES.has(a.license_url));if(location.hash==="#/more"){const old=document.querySelector(".media-credits");if(old){const holder=document.createElement("div");holder.innerHTML=renderMediaCredits();const next=holder.firstElementChild;next.open=old.open;old.replaceWith(next)}}}).catch(()=>{})}
+function libraryMediaLines(){
+ const ru=state.lang==="ru",critical=PAGES.filter(p=>p.level==="critical").length,c=mediaCoverage();
+ return [(ru?"Проверенные материалы первой помощи: ":"Reviewed first-aid media: ")+approvedAidMedia.length,
+ (ru?"Инструкции с проверенными медиа: ":"Guides with reviewed media: ")+c.guides+' / '+PAGES.length,
+ (ru?"Критические инструкции с медиа: ":"Critical guides with media: ")+c.critical+' / '+critical,
+ (ru?"Фото / видео первой помощи: ":"First-aid photos / videos: ")+c.photos+' / '+c.videos,
+ (ru?"Инструкции с фото: ":"Guides with photos: ")+c.photoGuides+' / '+PAGES.length,
+ (ru?"Инструкции с видео: ":"Guides with videos: ")+c.videoGuides+' / '+PAGES.length,
+ (ru?"Инструкции с фото и видео: ":"Guides with both photos and videos: ")+c.both+' / '+PAGES.length,
+ (ru?"Критические инструкции с фото и видео: ":"Critical guides with both photos and videos: ")+c.criticalBoth+' / '+critical,
+ (ru?"Препараты с примерами фото: ":"Medicines with example photos: ")+c.medicines+' / '+MEDICINES.length,
+ (ru?"Аптечки с примерами фото: ":"Kits with example photos: ")+c.kits+' / '+KITS.length];
+}
+function renderLibraryStatus(){const ru=state.lang==="ru";const critical=PAGES.filter(p=>p.level==="critical").length,lines=libraryMediaLines();return '<details class="panel secondary library-status"><summary>'+(ru?"Состав офлайн-базы":"Offline library contents")+'</summary><p>'+PAGES.length+' '+(ru?"инструкций, из них критических: ":"guides, critical: ")+critical+'</p><p>'+MEDICINES.length+' '+(ru?"справочных записей о лекарствах":"medicine reference entries")+'</p><p>'+KITS.length+' '+(ru?"набора оснащения":"equipment kits")+'</p><p data-library-reviewed>'+lines[0]+'</p><div class="library-coverage">'+lines.slice(1).map(line=>'<p>'+line+'</p>').join("")+'</div><div id="review-inventory-slot">'+renderReviewInventory()+'</div><p class="minor">'+(ru?"Сведения о составе базы; файлы не проверяются при каждом запуске.":"Library inventory; files are not checked at every launch.")+'</p><p class="minor">'+(ru?"Ссылки на внешние источники требуют интернета.":"External source links require internet.")+'</p></details>'}
+function mediaCreditsTitle(){return (state.lang==="ru"?"Авторы и лицензии медиа":"Media credits and licenses")+' · '+mediaCredits.length}
+function renderMediaCreditItems(){const ru=state.lang==="ru";return mediaCredits.map(a=>'<div class="credit-item"><strong>'+esc(a.title)+'</strong><small>'+esc(a.author+" · "+a.license)+'</small><small>'+esc(a.modifications)+'</small><a class="link" href="'+esc(a.source)+'">'+(ru?"Оригинал":"Original")+'</a> <a class="link" href="'+esc(a.license_url)+'">'+(ru?"Лицензия":"License")+'</a></div>').join("")}
+function renderMediaCredits(){const ru=state.lang==="ru";return '<details class="panel secondary media-credits"><summary>'+mediaCreditsTitle()+'</summary><p class="minor">'+(ru?"Лицензии отдельных материалов сохраняются. Авторы не подтверждают и не рекламируют ПУЛЬС.":"Each media item retains its license. Creators do not endorse PULS.")+'</p><p class="minor">'+(ru?"Пиктограммы оснащения и памяток созданы для ПУЛЬС без сторонних изображений; не демонстрируют медицинскую технику.":"Equipment and reminder pictograms are original project artwork, not demonstrations of medical technique.")+'</p>'+'<div data-media-credit-items>'+renderMediaCreditItems()+'</div>'+'</details>'}
+function refreshMediaCredits(){
+ const section=document.querySelector(".media-credits");
+ if(!section)return;
+ const summary=section.querySelector("summary"),items=section.querySelector("[data-media-credit-items]"),title=mediaCreditsTitle(),html=renderMediaCreditItems();
+ if(summary&&summary.textContent!==title)summary.textContent=title;
+ if(items&&items.innerHTML!==html)items.innerHTML=html;
+}
+function loadMediaCredits(){fetch("media/credits.json").then(r=>r.ok?r.json():null).then(data=>{if(!data||!Array.isArray(data.items))return;mediaCredits=data.items.filter(a=>a&&a.title&&a.author&&a.license&&typeof a.source==="string"&&a.source.startsWith("https://commons.wikimedia.org/wiki/File:")&&AID_MEDIA_LICENSES.has(a.license_url));if(location.hash==="#/more")refreshMediaCredits()}).catch(()=>{})}
 function renderArchivedMediaLinks(){const ru=state.lang==="ru";return '<details class="panel secondary archive-media"><summary>'+(ru?"Архив учебных материалов (онлайн)":"Archived educational materials (online)")+'</summary><p class="minor">'+(ru?"Восстановленные источники старой версии. Материалы не прошли независимую клиническую проверку; не используй их вместо текущих инструкций или указаний диспетчера. Видео открываются в браузере и не входят в офлайн-базу.":"Recovered sources from the older version. These materials have not been independently clinically reviewed; do not use them instead of current instructions or dispatcher advice. Videos open in the browser and are not part of the offline library.")+'</p><a class="tile" href="https://commons.wikimedia.org/wiki/File:CPR.webm"><div><strong>'+(ru?"Архивный ролик о СЛР":"Archived CPR video")+'</strong><p class="minor">Simpleshow Japan · CC BY-SA 4.0</p></div></a><a class="tile" href="https://commons.wikimedia.org/wiki/File:Auvi-Q_Injection.webm"><div><strong>'+(ru?"Архивный ролик об автоинъекторе":"Archived autoinjector video")+'</strong><p class="minor">Z22 · CC BY-SA 4.0</p></div></a></details>'}
 let reviewMedia=null,reviewLoading=false,reviewFailed=false,reviewOffset=0;
 let guideOriginalRows=null;
@@ -1128,7 +1150,13 @@ function renderReview(){
 }
 
 function notifyEmergencyAwake(){const active=state.keepAwake&&document.body.classList.contains("emergency-mode")&&!document.hidden;try{const bridge=window.PulsDisplay;if(bridge){bridge.postMessage(active?"on":"off");if(state.lang==="ru"||state.lang==="en")bridge.postMessage("lang:"+state.lang);if(typeof state.num==="string"&&/^\+?[0-9]{2,7}$/.test(state.num))bridge.postMessage("num:"+state.num)}}catch(_){}}
-function refreshLibraryStatus(){const section=document.querySelector(".library-status");if(!section)return;const open=section.open;const holder=document.createElement("div");holder.innerHTML=renderLibraryStatus();const next=holder.firstElementChild;next.open=open;section.replaceWith(next)}
+function refreshLibraryStatus(){
+ const section=document.querySelector(".library-status");
+ if(!section)return;
+ const nodes=[section.querySelector("[data-library-reviewed]"),...section.querySelectorAll(".library-coverage > p")],lines=libraryMediaLines();
+ if(nodes.length!==lines.length||nodes.some(node=>!node))return;
+ for(let i=0;i<lines.length;i++)if(nodes[i].textContent!==lines[i])nodes[i].textContent=lines[i];
+}
 
 const STUDY_IDS=["scene-safety","cpr","aed","child-cpr","choking","infant-choking","bleeding","tourniquet","stroke","anaphylaxis","burn","seizure"];
 function cleanStudyProgress(rows){return Array.isArray(rows)?[...new Set(rows.filter(id=>STUDY_IDS.includes(id)))]:[]}
@@ -1548,7 +1576,22 @@ function renderTopic(p){
  '</details><p class="foot">'+esc(t("source"))+' '+esc(t("review"))+'</p></article>';
 }
 
-function drawNav(route){const current=(route==="favorites"||route==="review")?"more":route==="topic"?(document.body.classList.contains("emergency-mode")?"sos":"catalog"):route;$("#nav").innerHTML=NAV.map(n=>'<a href="#/'+n[0]+'" class="navitem '+(current===n[0]?"active":"")+' '+(n[0]==="sos"?"sos":"")+'" '+(current===n[0]?'aria-current="page"':'')+'><span aria-hidden="true">'+uiIcon(n[0])+'</span><span>'+esc(n[state.lang==="ru"?2:3])+'</span></a>').join("")}
+function drawNav(route){
+ const current=(route==="favorites"||route==="review")?"more":route==="topic"?(document.body.classList.contains("emergency-mode")?"sos":"catalog"):route;
+ const root=$("#nav"),links=[...root.children];
+ if(links.length!==NAV.length||links.some((link,i)=>link.getAttribute("href")!=="#/"+NAV[i][0]||!link.lastElementChild)){
+  root.innerHTML=NAV.map(n=>'<a href="#/'+n[0]+'" class="navitem '+(current===n[0]?"active":"")+' '+(n[0]==="sos"?"sos":"")+'" '+(current===n[0]?'aria-current="page"':'')+'><span aria-hidden="true">'+uiIcon(n[0])+'</span><span>'+esc(n[state.lang==="ru"?2:3])+'</span></a>').join("");
+  return;
+ }
+ // Keep focus and accessible node identity across route updates and language changes.
+ for(let i=0;i<NAV.length;i++){
+  const n=NAV[i],link=links[i],active=current===n[0],label=n[state.lang==="ru"?2:3];
+  if(link.classList.contains("active")!==active)link.classList.toggle("active",active);
+  if(active){if(link.getAttribute("aria-current")!=="page")link.setAttribute("aria-current","page")}
+  else if(link.hasAttribute("aria-current"))link.removeAttribute("aria-current");
+  if(link.lastElementChild.textContent!==label)link.lastElementChild.textContent=label;
+ }
+}
 let renderedHash="",renderedEntry=0,navSequence=0;
 const navSnapshots=new Map();
 if("scrollRestoration" in history)history.scrollRestoration="manual";
