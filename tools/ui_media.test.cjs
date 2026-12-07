@@ -929,6 +929,7 @@ test('medicine photo states distinguish missing, pending, reviewed and failed in
    const expected={ru:{missing:'Фото пока нет',pending:'Фото: предварительная проверка',reviewed:'Фото: проверенный пример',unreviewed:'Фото: предварительная проверка'},en:{missing:'No photo yet',pending:'Photo: pending review',reviewed:'Photo: reviewed example',unreviewed:'Photo: pending review'}}[lang][mode];
    const rendered=vm.runInContext('renderMedicineGroups("x",rows)',ctx);
    assert.ok(rendered.includes(expected),lang+' '+mode);
+   assert.ok(rendered.includes('class="medicine-photo-status '+(metadata?'photo-pending':'med-source-type')+'">'));
    assert.equal(rendered.includes('<img'),!!metadata);
    if(mode==='reviewed'){
     const classes=new Set(['photo-pending']);const status={textContent:'',dataset:{},classList:{add:x=>classes.add(x),remove:x=>classes.delete(x)}};let removed=false;
@@ -941,7 +942,7 @@ test('medicine photo states distinguish missing, pending, reviewed and failed in
     const rerendered=vm.runInContext('renderMedicineGroups("x",rows)',ctx);
     assert.ok(!rerendered.includes('<img'));
     assert.ok(rerendered.includes(lang==='ru'?'Фото недоступно':'Photo unavailable'));
-    assert.ok(rerendered.includes('data-photo-failed="true"'));
+    assert.ok(rerendered.includes('class="medicine-photo-status med-source-type" data-photo-failed="true">'));
     assert.deepEqual([...classes],['med-source-type']);
    }
   }
