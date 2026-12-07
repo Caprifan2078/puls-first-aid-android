@@ -5,3 +5,6 @@ Verified source APK: run 47819741534 / artifact 16059493701, commit 82b75b60250e
 Local FFmpeg synthetic test (640x360, 90 frames, motion/text/audio, 681840 source bytes): CRF20 421373 bytes, SSIM .997280, worst .996258; CRF23 337722 bytes, .995187, .993082; CRF26 252676 bytes, .990693, .987393. CRF29 182519 bytes, SSIM .984432, below threshold; excluded. Audio hash and geometry matched; source hash unchanged. Synthetic test not clinical proof or result on real medical clips.
 
 Python unit/real-source CI pending. No APK size savings claimed, no original replacement, no main/release changes.
+
+
+Follow-up run 47821819010: successful synthetic and source tests, but zero real encoding attempts, all eight largest clips rejected by eligibility/length. This is NOT evidence of real compression performance. Improve sampling toward 5 MB, cap individual files at 12 MB and scan at most 24; cheap header preflight records explicit rejection reasons before full decoding. At most two actual candidates, unchanged strict quality gates and original SHA checks. Added regression for ranking and preflight. Existing relevance metadata includes unrelated clips; association alone does not imply clinical relevance. No media replaced or approved.

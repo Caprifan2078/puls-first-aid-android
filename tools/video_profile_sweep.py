@@ -15,8 +15,8 @@ from review_guide_media import hidden_files
 ROOT = Path(__file__).resolve().parents[1]
 PROFILES = (20, 23, 26)
 MAX_SOURCES = 2
-MAX_SCANNED = 8
-MAX_BYTES = 50_000_000
+MAX_SCANNED = 24
+MAX_BYTES = 12_000_000
 
 def checked_destination(out):
     target = out.resolve()
@@ -44,6 +44,36 @@ def winner(results):
         accepted.append(row)
     return min(accepted, key=lambda r: (r["candidate_bytes"], -r["ssim"], r["crf"])) if accepted else None
 
+def preflight(info):
+    """Cheap stream-header rejection; full frame-count and quality gates still follow."""
+    streams = info.get("streams", [])
+    videos = [v for v in streams if v.get("codec_type") == "video"]
+    audio = [v for v in streams if v.get("codec_type") == "audio"]
+    if len(videos) != 1 or len(audio) > 2 or len(videos) + len(audio) != len(streams):
+        return "unsupported_stream_layout"
+    v = videos[0]
+    try:
+        duration = float(info["format"]["duration"])
+        width, height = v["width"], v["height"]
+        if not 1 <= duration <= 90:
+            return "duration_outside_pilot_budget"
+        if v.get("codec_name") != "h264" or v.get("pix_fmt") != "yuv420p":
+            return "unsupported_codec_or_pixel_format"
+        if not (0 < min(width, height) <= 1080 and max(width, height) <= 1920 and width % 2 == height % 2 == 0):
+            return "unsupported_dimensions"
+        if v.get("side_data_list") or v.get("tags", {}).get("rotate"):
+            return "unsupported_rotation_or_side_data"
+        if v.get("field_order", "progressive") not in ("progressive", "unknown") or v.get("color_transfer") in ("smpte2084", "arib-std-b67"):
+            return "unsupported_interlace_or_hdr"
+    except (KeyError, TypeError, ValueError):
+        return "invalid_stream_metadata"
+    return None
+
+def probe_header(path):
+    raw = subprocess.run(["ffprobe", "-v", "error", "-show_streams", "-show_format", "-of", "json", str(path)],
+                         capture_output=True, text=True, check=True, timeout=20)
+    return json.loads(raw.stdout)
+
 def rank_sources(z, index, hidden):
     if len(z.namelist()) != len(set(z.namelist())):
         raise ValueError("duplicate APK entry")
@@ -64,7 +94,7 @@ def rank_sources(z, index, hidden):
         record = {"path": "review/" + name, "bytes": size, "sha256": row["sha256"]}
         provenance = source_provenance(index, record)
         candidates.append((name, record, provenance))
-    return sorted(candidates, key=lambda item: (-item[1]["bytes"], item[0]))
+    return sorted(candidates, key=lambda item: (abs(item[1]["bytes"] - 5_000_000), item[0]))
 
 def sweep(apk, html, out):
     checked_destination(out)
@@ -91,10 +121,14 @@ def sweep(apk, html, out):
                 entry = {"path": record["path"], "source_bytes": record["bytes"],
                          "source_sha256": record["sha256"], "provenance": provenance, "profiles": []}
                 try:
+                    reason = preflight(probe_header(source))
+                    if reason:
+                        entry["status"] = reason
+                        results.append(entry)
+                        continue
                     info = probe(source)
-                    # Keep this experiment cheap: use only bounded, short source clips.
                     if not eligible(info) or float(info["format"]["duration"]) > 90:
-                        entry["status"] = "unsupported_or_long_source"
+                        entry["status"] = "full_decode_eligibility_rejected"
                         results.append(entry)
                         continue
                 except (subprocess.SubprocessError, OSError, ValueError, KeyError) as exc:
