@@ -1,8 +1,8 @@
 name: PULS compact UI rebuild from tested media
 on:
   push:
-    branches: [qa/puls-medicine-search-render-perf-20261207, qa/puls-gallery-late-preview-20261207, qa/puls-reuse-verified-media-20261205]
-    paths: ['tools/reuse_verified_qa_media.py','tools/browser_review_smoke.mjs','.github/workflows/compact-ui-rebuild.yml']
+    branches: [qa/puls-webview-accessibility-recovery-20261207, qa/puls-medicine-search-render-perf-20261207, qa/puls-gallery-late-preview-20261207, qa/puls-reuse-verified-media-20261205]
+    paths: ['app/src/main/java/**','tools/native_recovery_smoke.py','tools/test_native_recovery_smoke.py','tools/reuse_verified_qa_media.py','tools/browser_review_smoke.mjs','.github/workflows/compact-ui-rebuild.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -43,6 +43,7 @@ jobs:
           python3 tools/audit_medical_reference.py
           python3 -m unittest discover -s tools -p 'test_reuse_verified_qa_media.py' -v
           python3 -m unittest discover -s tools -p 'test_apk_size_inventory.py' -v
+          python3 -m unittest discover -s tools -p 'test_native_recovery_smoke.py' -v
           node --test tools/ui_media.test.cjs
           python3 -m unittest discover -s tools -p 'test_compact_review_partition.py' -v
       - uses: actions/download-artifact@v4

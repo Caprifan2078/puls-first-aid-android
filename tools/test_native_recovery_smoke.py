@@ -2,7 +2,7 @@ import unittest
 import subprocess
 from unittest.mock import patch
 import xml.etree.ElementTree as ET
-from native_recovery_smoke import PACKAGE, app_nodes, bounds, button, require_button, guide_controls, DIAL, STOP, disable_network, verify_offline, no_default_network, app_crash_detected, english_sos_visible
+from native_recovery_smoke import PACKAGE, app_nodes, bounds, button, require_button, guide_controls, DIAL, STOP, disable_network, verify_offline, no_default_network, app_crash_detected, english_sos_visible, russian_sos_visible, home_web_visible, launch_timings, total_pss_kb
 
 
 def fixture(package=PACKAGE, labels=(), rect="[0,0][100,50]", enabled="true"):
@@ -72,6 +72,48 @@ class RecoveryHarnessTest(unittest.TestCase):
         root.find("node").set("text", "Emergency first aid")
         root.findall("node")[2].set("text", "Switch to English")
         self.assertFalse(check())
+
+    def test_bare_webview_restart_is_not_success(self):
+        root = ET.fromstring(fixture(labels=("ПУЛЬС — первая помощь",)))
+        root[0].set("class", "android.webkit.WebView")
+        nodes = app_nodes(ET.tostring(root))
+        self.assertTrue(bool(nodes))  # the old default predicate passed
+        self.assertFalse(home_web_visible(nodes))
+        for heading, toggle in (("Первая помощь", "Переключить на английский"), ("First aid", "Switch to Russian")):
+            root = ET.fromstring(fixture(labels=(heading, toggle)))
+            search = ET.SubElement(root, "node", package=PACKAGE,
+                                   **{"class":"android.widget.EditText","enabled":"true","bounds":"[0,50][100,100]"})
+            check = lambda: home_web_visible(app_nodes(ET.tostring(root)))
+            self.assertTrue(check())
+            search.set("enabled", "false")
+            self.assertFalse(check())
+            search.set("enabled", "true")
+            root[1].set("clickable", "false")
+            self.assertFalse(check())
+
+    def test_russian_sos_requires_exact_current_ui_and_controls(self):
+        root = ET.fromstring(fixture(labels=("Экстренная помощь", "Что случилось?", "Переключить на английский")))
+        call = ET.SubElement(root, "node", package=PACKAGE, text="", **{
+            "content-desc":"Вызвать помощь","bounds":"[0,50][100,100]","clickable":"true","enabled":"true"})
+        check = lambda: russian_sos_visible(app_nodes(ET.tostring(root)))
+        self.assertTrue(check())
+        root[1].set("text","Что произошло?")
+        self.assertFalse(check())
+        root[1].set("text","Что случилось?")
+        call.set("enabled","false")
+        self.assertFalse(check())
+        call.set("enabled","true")
+        root[2].set("clickable","false")
+        self.assertFalse(check())
+
+    def test_performance_parser_distinguishes_activity_from_ready(self):
+        report = "Status: ok\nLaunchState: COLD\nTotalTime: 1606\nWaitTime: 1694\nComplete\n"
+        self.assertEqual(launch_timings(report), {"launch_state":"COLD","TotalTime_ms":1606,"WaitTime_ms":1694})
+        self.assertEqual(launch_timings("TotalTime: 1\nTotalTime: 2\nWaitTime: -1\n"), {})
+        self.assertEqual(launch_timings("LaunchState: HOT\nTotalTime: 0\n"), {"launch_state":"HOT","TotalTime_ms":0})
+        self.assertEqual(total_pss_kb(" TOTAL PSS: 123456  TOTAL RSS: 234567"),123456)
+        self.assertIsNone(total_pss_kb("TOTAL RSS: 234567"))
+        self.assertIsNone(total_pss_kb("TOTAL PSS: 1\nTOTAL PSS: 2"))
 
     def test_no_fake_bounds(self):
         self.assertIsNone(bounds(ET.Element("node", bounds="garbage")))

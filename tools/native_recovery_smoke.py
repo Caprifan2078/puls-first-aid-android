@@ -1,6 +1,7 @@
 """Strict offline Android smoke: retry UI transport, never waive assertions."""
 from pathlib import Path
 import os
+import json
 import re
 import subprocess
 import time
@@ -248,6 +249,41 @@ def assert_no_app_crash(name):
         raise AssertionError("App process crash detected: " + name)
 
 
+def launch_timings(output):
+    """Parse ActivityManager metrics without confusing them with WebView readiness."""
+    result = {}
+    for field in ("TotalTime", "WaitTime"):
+        matches = re.findall(r"^" + field + r":\s*(\d+)\s*$", output, re.MULTILINE)
+        if len(matches) == 1:
+            result[field + "_ms"] = int(matches[0])
+    state = re.findall(r"^LaunchState:\s*(COLD|WARM|HOT)\s*$", output, re.MULTILINE)
+    if len(state) == 1:
+        result["launch_state"] = state[0]
+    return result
+
+
+def total_pss_kb(output):
+    """Only accept the explicit total PSS field, not a subtotal or RSS."""
+    matches = re.findall(r"\bTOTAL PSS:\s*(\d+)\b", output)
+    return int(matches[0]) if len(matches) == 1 else None
+
+
+def capture_ready_metrics(started, launch):
+    # The accessibility predicate has already passed. Keep raw memory evidence.
+    result = dict(launch, accessible_home_observed_ms=round((time.monotonic()-started)*1000))
+    try:
+        mem = adb("shell", "dumpsys", "meminfo", PACKAGE, check=False, timeout=15)
+        Path("native-home-meminfo.txt").write_bytes(mem.stdout)
+        if mem.returncode == 0:
+            pss = total_pss_kb(mem.stdout.decode(errors="replace"))
+            if pss is not None:
+                result["total_pss_kb"] = pss
+    except (OSError, RuntimeError, subprocess.TimeoutExpired) as exc:
+        result["memory_measurement_error"] = type(exc).__name__
+    Path("native-performance.json").write_text(json.dumps(result, indent=2)+"\n", encoding="utf-8")
+    print("PERFORMANCE: " + json.dumps(result), flush=True)
+
+
 def start(extra=None):
     assert_no_app_crash("native-before-restart")
     adb("shell", "am", "force-stop", PACKAGE)
@@ -256,10 +292,12 @@ def start(extra=None):
     args = ["shell", "am", "start", "-W", "-n", ACTIVITY]
     if extra:
         args += ["--ez", extra, "true"]
+    started = time.monotonic()
     result = adb(*args, timeout=60).stdout.decode(errors="replace")
     print(result, flush=True)
     if "Status: ok" not in result:
         raise AssertionError("Activity did not report successful launch")
+    return started, launch_timings(result)
 
 
 def tap(node):
@@ -344,12 +382,31 @@ def check_browse_layout(nodes, english=False):
             and bounds(search)[3] <= bounds(language)[1])
 
 
+def home_web_visible(nodes):
+    """Reject a bare WebView or startup overlay even when the activity is alive."""
+    heading = any(n.get("text") in ("Первая помощь", "First aid") for n in nodes)
+    language = button(nodes, ("Переключить на английский", "Switch to Russian")) is not None
+    search = visible_search(nodes) is not None
+    return heading and language and search
+
+
 def english_sos_visible(nodes):
     """Match the recovered SOS route and require enabled, clickable controls."""
     heading = any(n.get("text") == "Emergency first aid" for n in nodes)
     question = any(n.get("text") == "What happened?" for n in nodes)
     language = button(nodes, ("Switch to Russian",)) is not None
     call = any(n.get("content-desc") == "Call emergency"
+               and n.get("clickable") == "true" and n.get("enabled") == "true"
+               for n in nodes)
+    return heading and question and language and call
+
+
+def russian_sos_visible(nodes):
+    """Require the Russian route and its interactive controls after a real tap."""
+    heading = any(n.get("text") == "Экстренная помощь" for n in nodes)
+    question = any(n.get("text") == "Что случилось?" for n in nodes)
+    language = button(nodes, ("Переключить на английский",)) is not None
+    call = any(n.get("content-desc") == "Вызвать помощь"
                and n.get("clickable") == "true" and n.get("enabled") == "true"
                for n in nodes)
     return heading and question and language and call
@@ -370,8 +427,11 @@ def verify_language_recovery():
     tap(retry)
     wait_log("NATIVE_LANGUAGE_SYNC:en", "native-language-sync.txt")
     wait_log("UI_READY:true", "native-language-web.txt")
-    dump("native-language-web", english_sos_visible, timeout=45)
-    print("PASS: native English choice survives WebView recovery", flush=True)
+    nodes = dump("native-language-web", english_sos_visible, timeout=45)
+    # Exercise the recovered accessible control, not just the rendered pixels.
+    tap(require_button(nodes, ("Switch to Russian",)))
+    dump("native-language-web-ru", russian_sos_visible, timeout=30)
+    print("PASS: native English choice survives WebView recovery and accessible language toggle works", flush=True)
 
 
 def main():
@@ -406,9 +466,10 @@ def main():
         raise AssertionError("No accessible step narration control")
     adb("shell", "pidof", PACKAGE)
     evidence("native-fallback-final")
-    start()
+    started, launch = start()
     wait_log("UI_READY:true", "native-restart.txt")
-    dump("native-restart")
+    dump("native-restart", home_web_visible, timeout=45)
+    capture_ready_metrics(started, launch)
     verify_language_recovery()
     assert_no_app_crash("native-final")
     verify_offline(evidence_path="native-network-final.txt")
