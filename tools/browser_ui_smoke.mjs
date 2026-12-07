@@ -201,7 +201,8 @@ try{
   await browseDrug.locator("summary").click();
   await browseDrug.locator("a.link").first().waitFor({state:"visible"});
   assert.equal(await browseDrug.getAttribute("data-med-body"),null);
-  assert.equal(await browseDrug.locator("a.link").first().getAttribute("href"),"https://www.nhs.uk/medicines/paracetamol-for-adults/");
+  assert.ok(await browseDrug.locator(':scope > a.link[href="https://www.nhs.uk/medicines/paracetamol-for-adults/"]').isVisible());
+  assert.ok(await browseDrug.locator('.med-redflag a[href="#/topic/paracetamol-overdose"]').isVisible());
   await browseDrug.locator("summary").click();
   await browseDrug.locator("summary").click();
   assert.ok(await browseDrug.locator("a.link").first().isVisible());

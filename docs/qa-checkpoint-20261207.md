@@ -34,3 +34,6 @@ PR116 full Android run 47907670292 passed; artifact 16098924458; APK 1,416,396,1
 
 
 Medicine browse render optimization: keep all 534 rows, group counts, inline images, warnings and photo status; defer only collapsed reference body in browse mode. Open via native details toggle (including keyboard/assistive interaction), hydrate synchronously on explicit restored disclosure, retain body on reopen. Search results remain eager. Actual source corpus bilingual 1068 complete detail parity checks passed (exact reconstructed HTML); initial generated browse HTML and tag counts: {"before":[{"lang":"ru","chars":455781,"elements":6851,"rows":534},{"lang":"en","chars":443086,"elements":6851,"rows":534}],"after":[{"lang":"ru","chars":214038,"elements":4652,"rows":534},{"lang":"en","chars":214807,"elements":4652,"rows":534}]}. JS/browser syntax passed; persistent all-corpus parity and real browse click/reopen tests added. No medical content or media changed. Independent branch to avoid cancelling PR117 full rebuild. Browser CI pending.
+
+
+Self-review: paracetamol has an emergency guide link before the main leaflet; browser fixture must verify both exact links rather than assume the first anchor is external. Correct selector to direct leaflet anchor and explicit overdose guide; add cross-card/unknown-ID hydration rejection fixtures. No product code change.

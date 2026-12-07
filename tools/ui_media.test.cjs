@@ -1214,3 +1214,13 @@ test('lazy medicine reference bodies preserve every bilingual detail and hydrate
  assert.equal(counts[0].rows,medicineCount);assert.equal(counts[1].rows,medicineCount);
  assert.ok(counts.every(r=>r.elements<6851));
 });
+
+
+test('medicine hydration rejects cross-card and unknown identifiers without inserting any markup',()=>{
+ const ctx=createSliceContext({MEDICINES:[{id:"known"}],renderMedDetails:()=>{throw Error("must not render invalid card")}});
+ vm.runInContext(js.slice(js.indexOf("function hydrateMedicineInfo("),js.indexOf("function renderMedicineGroups(")),ctx);
+ for(const [id,owner] of [["known","other"],["unknown","unknown"],["","known"],["known",null]]){
+  ctx.d={dataset:{medBody:id},closest:()=>owner?{dataset:{medId:owner}}:null,insertAdjacentHTML(){throw Error("invalid insertion")}};
+  assert.equal(vm.runInContext("hydrateMedicineInfo(d)",ctx),false);
+ }
+});
