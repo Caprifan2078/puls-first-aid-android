@@ -923,6 +923,7 @@ test('medicine photo states distinguish missing, pending, reviewed and failed in
  ctx.rows=[{id:'m',ru:'Тест',en:'Test',group:'g'}];
  for(const lang of ['ru','en']){
   ctx.state.lang=lang;
+  vm.runInContext('failedMedicinePhotos.clear()',ctx);
   for(const [mode,metadata] of [['missing',null],['pending',{rights_review:'approved',visual_review:'approved'}],['reviewed',{rights_review:'approved',visual_review:'approved',review_ref:'fixture'}],['unreviewed',{rights_review:'pending',visual_review:'pending'}]]){
    ctx.medicineMedia=metadata?{m:{...metadata,author:'fixture',license:'fixture',source:'fixture',license_url:'fixture'}}:{};
    const expected={ru:{missing:'Фото пока нет',pending:'Фото: предварительная проверка',reviewed:'Фото: проверенный пример',unreviewed:'Фото: предварительная проверка'},en:{missing:'No photo yet',pending:'Photo: pending review',reviewed:'Photo: reviewed example',unreviewed:'Photo: pending review'}}[lang][mode];
@@ -930,14 +931,18 @@ test('medicine photo states distinguish missing, pending, reviewed and failed in
    assert.ok(rendered.includes(expected),lang+' '+mode);
    assert.equal(rendered.includes('<img'),!!metadata);
    if(mode==='reviewed'){
-    const status={textContent:'',dataset:{}};let removed=false;
+    const classes=new Set(['photo-pending']);const status={textContent:'',dataset:{},classList:{add:x=>classes.add(x),remove:x=>classes.delete(x)}};let removed=false;
     const row={dataset:{medId:'m'},querySelector:s=>s==='.medicine-photo-status'?status:{remove:()=>{removed=true}}};
     ctx.brokenImage={closest:()=>row};
     vm.runInContext('handleMedicinePhotoError(brokenImage)',ctx);
     assert.equal(status.textContent,lang==='ru'?'Фото недоступно':'Photo unavailable');
     assert.equal(removed,true);
     assert.equal(ctx.medicineMedia.m,undefined);
-    assert.ok(!vm.runInContext('renderMedicineGroups("x",rows)',ctx).includes('<img'));
+    const rerendered=vm.runInContext('renderMedicineGroups("x",rows)',ctx);
+    assert.ok(!rerendered.includes('<img'));
+    assert.ok(rerendered.includes(lang==='ru'?'Фото недоступно':'Photo unavailable'));
+    assert.ok(rerendered.includes('data-photo-failed="true"'));
+    assert.deepEqual([...classes],['med-source-type']);
    }
   }
  }

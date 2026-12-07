@@ -153,7 +153,15 @@ try {
  assert.match(await page.locator(".medicine-photo-status").innerText(),/недоступно|unavailable/);
  assert.ok(await page.locator('.med-info > a.link[href="https://www.nhs.uk/medicines/paracetamol-for-adults/"]').isVisible());
  assert.deepEqual(errors,[]);
- console.log("PASS late medicine media, malformed manifest entry and focus preservation");
+ await page.locator("#medicine-search").fill("регидрон");
+ assert.doesNotMatch(await page.locator(".medicine-photo-status").innerText(),/недоступно|unavailable/);
+ await page.locator("#medicine-search").fill("парацетамол");
+ assert.match(await page.locator(".medicine-photo-status").innerText(),/недоступно|unavailable/);
+ assert.equal(await page.locator(".medicine-row img").count(),0);
+ assert.equal(await page.locator(".medicine-row .photo-credit").count(),0);
+ assert.equal(await page.locator(".medicine-photo-status").getAttribute("data-photo-failed"),"true");
+ assert.deepEqual(errors,[]);
+ console.log("PASS late medicine media, focus preservation and persistent session error after search");
  // An unrelated late photo must not rebuild the current result or steal focus.
  await page.unroute("**/media/medicines/manifest.json");
  let releaseUnrelated,unrelatedSeen;
