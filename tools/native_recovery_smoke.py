@@ -344,6 +344,14 @@ def check_browse_layout(nodes, english=False):
             and bounds(search)[3] <= bounds(language)[1])
 
 
+def home_web_visible(nodes):
+    """Reject a bare WebView or startup overlay even when the activity is alive."""
+    heading = any(n.get("text") in ("Первая помощь", "First aid") for n in nodes)
+    language = button(nodes, ("Переключить на английский", "Switch to Russian")) is not None
+    search = visible_search(nodes) is not None
+    return heading and language and search
+
+
 def english_sos_visible(nodes):
     """Match the recovered SOS route and require enabled, clickable controls."""
     heading = any(n.get("text") == "Emergency first aid" for n in nodes)
@@ -358,7 +366,7 @@ def english_sos_visible(nodes):
 def russian_sos_visible(nodes):
     """Require the Russian route and its interactive controls after a real tap."""
     heading = any(n.get("text") == "Экстренная помощь" for n in nodes)
-    question = any(n.get("text") == "Что произошло?" for n in nodes)
+    question = any(n.get("text") == "Что случилось?" for n in nodes)
     language = button(nodes, ("Переключить на английский",)) is not None
     call = any(n.get("content-desc") == "Вызвать помощь"
                and n.get("clickable") == "true" and n.get("enabled") == "true"
@@ -422,7 +430,7 @@ def main():
     evidence("native-fallback-final")
     start()
     wait_log("UI_READY:true", "native-restart.txt")
-    dump("native-restart")
+    dump("native-restart", home_web_visible, timeout=45)
     verify_language_recovery()
     assert_no_app_crash("native-final")
     verify_offline(evidence_path="native-network-final.txt")
