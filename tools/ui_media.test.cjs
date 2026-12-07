@@ -1186,3 +1186,14 @@ test('exact topic index preserves ordering, same-label group matching and replac
  assert.equal(optimized.queries,2096);
  assert.ok(optimized.reads<baseline.reads/10);
 });
+
+
+test('pretokenized emergency search retains complete bilingual ordered ranking',()=>{
+ const pages=vm.runInNewContext(js.slice(js.indexOf("const PAGES="),js.indexOf("const NAV="))+"PAGES");
+ const source=function extract(s){return [s.split("\n").find(x=>x.startsWith("const norm=")).replace("const norm=s=>","const rawNorm=s=>"),"let normCalls=0;const norm=s=>{normCalls++;return rawNorm(s)};",s.split("\n").find(x=>x.startsWith("const match=")),s.slice(s.indexOf("function oneEdit("),s.indexOf("\n}",s.indexOf("function oneEdit("))+2),s.slice(s.indexOf("const SEARCH_PHRASES="),s.indexOf("function sosSearchResults("))].join("\n")};
+ const legacy=js.replace("const match=(p,q,query=norm(q).split(\" \").filter(w=>w.length>1).slice(0,8))=>{","const match=(p,q)=>{const query=norm(q).split(\" \").filter(w=>w.length>1).slice(0,8);").replace("const priority=phrasePriorities(normalized),terms=normalized.split(\" \").filter(w=>w.length>1),matchTerms=terms.slice(0,8);","const priority=phrasePriorities(normalized),terms=normalized.split(\" \").filter(w=>w.length>1);").replace('!match(p,normalized,matchTerms))return null;',"!match(p,normalized))return null;");
+ const driver="const queries=[...SEARCH_PHRASES.flatMap(x=>x[1]),...PAGES.flatMap(p=>[p.ru,p.en,p.id,p.ru.slice(0,6),p.en.slice(0,6)]),\"\",\" \",\"!!!\",\"a\",\"ё\",\"no matches zz\",\"baby not breathing\",\"A B C D E F G H I J\",\"one two three four five six seven eight nine ten\"];\n const answers=[];let checked=0;\n for(const q of queries)for(const [cat,critical] of [[\"all\",false],[\"all\",true],[\"children\",false]]){\n  const rows=searchTopicRows(q,cat,critical);\n  answers.push(rows.map(p=>p.id).join(\",\"));checked++;\n }\n return {answers,checked,normCalls};";
+ const run=s=>new Function("PAGES",source(s)+"\n"+driver)(pages);
+ const old=run(legacy),next=run(js);
+ assert.deepEqual(next.answers,old.answers);assert.equal(next.checked,3039);assert.ok(next.normCalls<old.normCalls/3);
+});
