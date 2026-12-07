@@ -194,6 +194,18 @@ try{
   await noOverflow();
   await page.screenshot({path:"puls-"+engine+"-kit-"+width+".png"});
   await page.locator('a[href="#/kits/medicines"]').click();
+  await page.locator("#medicine-search").fill("");
+  assert.equal(await page.locator(".med-info[data-med-body]").count(),534);
+  const browseDrug=page.locator('[data-med-id="paracetamol"] .med-info');
+  await page.locator('.medicine-group[data-group="pain"] > summary').click();
+  await browseDrug.locator("summary").click();
+  await browseDrug.locator("a.link").first().waitFor({state:"visible"});
+  assert.equal(await browseDrug.getAttribute("data-med-body"),null);
+  assert.equal(await browseDrug.locator("a.link").first().getAttribute("href"),"https://www.nhs.uk/medicines/paracetamol-for-adults/");
+  await browseDrug.locator("summary").click();
+  await browseDrug.locator("summary").click();
+  assert.ok(await browseDrug.locator("a.link").first().isVisible());
+  await page.locator('.medicine-group[data-group="pain"] > summary').click();
   // Exact names must precede confusing substring matches, even across groups.
   for(const [query,id,similar] of [
    ["Циталопрам","citalopram","escitalopram"],
