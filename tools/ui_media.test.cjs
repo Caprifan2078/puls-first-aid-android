@@ -56,7 +56,7 @@ test('unapproved first-aid media never renders; approved paths are local only',(
 
 test('medicine search finds generic and aliases, rejects unmatched queries',()=>{const ctx=createSliceContext({state:{lang:"ru"},esc:String,norm:v=>String(v||"").toLowerCase()});vm.runInContext(js.slice(js.indexOf("const MEDICINES="),js.indexOf("const KIT_GROUPS=")),ctx);assert.equal(vm.runInContext('medRows("регидрон")[0].id',ctx),"ors");assert.equal(vm.runInContext('medRows("aspirin")[0].id',ctx),"aspirin");assert.equal(vm.runInContext('medRows("zz-no-match").length',ctx),0);assert.equal(vm.runInContext('medRows("").length',ctx),medicineCount);});
 
-test('home search no longer forces navigation or uses invalid search selection API',()=>{const body=js.slice(js.indexOf("function liveSearch()"),js.indexOf('document.addEventListener("error"'));assert.ok(body.includes('$("#home-browse").hidden=active'));assert.ok(!body.includes('location.hash="#/catalog"'));assert.ok(!body.includes("setSelectionRange"));});
+test('home search no longer forces navigation or uses invalid search selection API',()=>{const body=js.slice(js.indexOf("function liveSearch()"),js.indexOf('document.addEventListener("error"'));assert.ok(body.includes('syncEmergencySearch($("#home-browse"),$("#home-results")'));assert.ok(!body.includes('location.hash="#/catalog"'));assert.ok(!body.includes("setSelectionRange"));});
 
 test('all medicine cards contain reference classification and source status, no dosing tables',()=>{const ctx=createSliceContext({state:{lang:"ru"},esc:String,norm:v=>String(v||"").toLowerCase()});vm.runInContext(js.slice(js.indexOf("const MEDICINES="),js.indexOf("const KIT_GROUPS=")),ctx);assert.equal(vm.runInContext('MEDICINES.filter(m=>MED_DETAILS[m.id]).length',ctx),medicineCount);assert.equal(vm.runInContext('Object.values(MED_DETAILS).filter(m=>m.source).length',ctx),medicineCount);assert.ok(vm.runInContext('renderMedDetails(MEDICINES.find(m=>m.id==="calamine"))',ctx).includes("ссылка требует проверки"));});
 
@@ -1196,4 +1196,11 @@ test('pretokenized emergency search retains complete bilingual ordered ranking',
  const run=s=>new Function("PAGES",source(s)+"\n"+driver)(pages);
  const old=run(legacy),next=run(js);
  assert.deepEqual(next.answers,old.answers);assert.equal(next.checked,3039);assert.ok(next.normCalls<old.normCalls/3);
+});
+
+
+test('equivalent home and SOS search inputs keep result DOM and distinguish blank from punctuation',()=>{
+ const source=js.slice(js.indexOf("function emergencySearchKey("),js.indexOf("function homeSearchResults("));
+ const norm=js.split("\n").find(x=>x.startsWith("const norm="));
+ assert.deepEqual(new Function(norm+"\n"+source+"\n"+"let renders=0,writes=0;const browse={hidden:false},result={hidden:true,dataset:{},set innerHTML(x){writes++}};const calls=[];\n const run=(q,lang=\"ru\",context=\"112\")=>{syncEmergencySearch(browse,result,q,emergencySearchKey(q,lang,context),()=>{renders++;return \"result\"});calls.push([browse.hidden,result.hidden,writes,renders])};\n run(\"\");run(\" \");run(\"инсульт\");run(\"ИНСУЛЬТ \");run(\"инсульт!!!\");run(\"ожог\");run(\"ожог\",\"en\");run(\"ожог\",\"en\",\"911\");run(\"!!!\");run(\"???\");run(\"\");run(\" \");\n return calls;")(),[[false,true,1,0],[false,true,1,0],[true,false,2,1],[true,false,2,1],[true,false,2,1],[true,false,3,2],[true,false,4,3],[true,false,5,4],[true,false,6,5],[true,false,6,5],[false,true,7,5],[false,true,7,5]]);
 });

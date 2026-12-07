@@ -36,6 +36,9 @@ try{
   assert.ok(page.url().endsWith("#/home"),"search must remain on home");
   assert.ok(await page.locator("#home-results").isVisible());
   assert.ok(await page.locator('#home-results a[href="#/topic/stroke"]').count());
+  await page.locator('#home-results a[href="#/topic/stroke"]').first().evaluate(el=>{window.qaEmergencySearchNode=el});
+  await page.locator("#search").fill("ИНСУЛЬТ ");
+  assert.equal(await page.locator('#home-results a[href="#/topic/stroke"]').first().evaluate(el=>el===window.qaEmergencySearchNode),true);
   await noOverflow();
   await page.locator("#search").fill("");
   assert.ok(await page.locator("#home-browse").isVisible());
@@ -52,6 +55,10 @@ try{
   await page.locator('[data-sos-category="children"] summary').click();
   await page.locator("#sos-search").fill("инсульт");
   assert.ok(await page.locator('#sos-results a[href="#/topic/stroke"]').isVisible());
+  await page.locator('#sos-results a[href="#/topic/stroke"]').first().evaluate(el=>{window.qaEmergencySearchNode=el});
+  await page.locator("#sos-search").fill("ИНСУЛЬТ ");
+  assert.equal(await page.locator('#sos-results a[href="#/topic/stroke"]').first().evaluate(el=>el===window.qaEmergencySearchNode),true);
+  await page.locator("#sos-search").fill("инсульт");
   assert.ok(await page.locator('.sos-heading a[href="tel:112"]').isVisible());
   assert.ok(!(await page.locator("#sos-browse").isVisible()));
   // A new SOS visit starts with emergency shortcuts; browser Back restores its search.
