@@ -1548,7 +1548,22 @@ function renderTopic(p){
  '</details><p class="foot">'+esc(t("source"))+' '+esc(t("review"))+'</p></article>';
 }
 
-function drawNav(route){const current=(route==="favorites"||route==="review")?"more":route==="topic"?(document.body.classList.contains("emergency-mode")?"sos":"catalog"):route;$("#nav").innerHTML=NAV.map(n=>'<a href="#/'+n[0]+'" class="navitem '+(current===n[0]?"active":"")+' '+(n[0]==="sos"?"sos":"")+'" '+(current===n[0]?'aria-current="page"':'')+'><span aria-hidden="true">'+uiIcon(n[0])+'</span><span>'+esc(n[state.lang==="ru"?2:3])+'</span></a>').join("")}
+function drawNav(route){
+ const current=(route==="favorites"||route==="review")?"more":route==="topic"?(document.body.classList.contains("emergency-mode")?"sos":"catalog"):route;
+ const root=$("#nav"),links=[...root.children];
+ if(links.length!==NAV.length||links.some((link,i)=>link.getAttribute("href")!=="#/"+NAV[i][0]||!link.lastElementChild)){
+  root.innerHTML=NAV.map(n=>'<a href="#/'+n[0]+'" class="navitem '+(current===n[0]?"active":"")+' '+(n[0]==="sos"?"sos":"")+'" '+(current===n[0]?'aria-current="page"':'')+'><span aria-hidden="true">'+uiIcon(n[0])+'</span><span>'+esc(n[state.lang==="ru"?2:3])+'</span></a>').join("");
+  return;
+ }
+ // Keep focus and accessible node identity across route updates and language changes.
+ for(let i=0;i<NAV.length;i++){
+  const n=NAV[i],link=links[i],active=current===n[0],label=n[state.lang==="ru"?2:3];
+  if(link.classList.contains("active")!==active)link.classList.toggle("active",active);
+  if(active){if(link.getAttribute("aria-current")!=="page")link.setAttribute("aria-current","page")}
+  else if(link.hasAttribute("aria-current"))link.removeAttribute("aria-current");
+  if(link.lastElementChild.textContent!==label)link.lastElementChild.textContent=label;
+ }
+}
 let renderedHash="",renderedEntry=0,navSequence=0;
 const navSnapshots=new Map();
 if("scrollRestoration" in history)history.scrollRestoration="manual";
