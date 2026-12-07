@@ -2,7 +2,7 @@ import unittest
 import subprocess
 from unittest.mock import patch
 import xml.etree.ElementTree as ET
-from native_recovery_smoke import PACKAGE, app_nodes, bounds, button, require_button, guide_controls, DIAL, STOP, disable_network, verify_offline, no_default_network, app_crash_detected, english_sos_visible, russian_sos_visible, home_web_visible, launch_timings, total_pss_kb
+from native_recovery_smoke import PACKAGE, app_nodes, bounds, button, require_button, guide_controls, DIAL, STOP, disable_network, verify_offline, no_default_network, app_crash_detected, english_sos_visible, russian_sos_visible, home_web_visible, launch_timings, total_pss_kb, web_control, medicine_browse_visible, startup_phase_timings, STARTUP_PHASES
 
 
 def fixture(package=PACKAGE, labels=(), rect="[0,0][100,50]", enabled="true"):
@@ -13,6 +13,42 @@ def fixture(package=PACKAGE, labels=(), rect="[0,0][100,50]", enabled="true"):
 
 
 class RecoveryHarnessTest(unittest.TestCase):
+    def test_startup_phase_timings(self):
+        trace = '\n'.join(f'I/PULS_QA( 123): STARTUP_PHASE:1:{phase}:{value}'
+                          for phase, value in zip(STARTUP_PHASES, (0, 620, 650, 700, 1600, 1680)))
+        self.assertEqual(startup_phase_timings(trace + '\nI/PULS_QA( 123): UI_READY:true'),
+                         dict(zip((p + '_ms' for p in STARTUP_PHASES), (0, 620, 650, 700, 1600, 1680))))
+        for bad in (trace.rsplit('\n', 1)[0], trace + '\n' + trace.splitlines()[-1],
+                    trace.replace(':1:ui_ready:', ':2:ui_ready:'),
+                    trace.replace('123): STARTUP_PHASE:1:ui_ready:', '456): STARTUP_PHASE:1:ui_ready:'),
+                    trace.replace(':ui_ready:1680', ':ui_ready:10'),
+                    trace.replace(':web_start:0', ':web_start:1'),
+                    trace.replace(':page_finished:', ':unexpected:'),
+                    '\n'.join(reversed(trace.splitlines()))):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                startup_phase_timings(bad)
+        self.assertEqual(startup_phase_timings(trace.replace(':panel_ready:620', ':panel_ready:0'))['panel_ready_ms'], 0)
+
+    def test_medicine_accessibility_controls(self):
+        root = ET.fromstring(fixture(labels=("534 / 534",)))
+        search = ET.SubElement(root, "node", package=PACKAGE, **{
+            "class":"android.widget.EditText","enabled":"true","bounds":"[0,50][100,100]"})
+        group = ET.SubElement(root, "node", package=PACKAGE, text="", **{
+            "content-desc":"Боль и температура · 12","enabled":"true","clickable":"true","bounds":"[0,100][100,150]"})
+        check = lambda: medicine_browse_visible(app_nodes(ET.tostring(root)))
+        self.assertTrue(check())
+        for node, attr, bad in ((search,"enabled","false"),(group,"clickable","false"),
+                                (group,"bounds","[0,0][0,0]"),(group,"package","other"),
+                                (root[0],"text","533 / 534")):
+            original = node.get(attr)
+            node.set(attr,bad)
+            self.assertFalse(check())
+            node.set(attr,original)
+        group.set("content-desc","Боль и температура extra")
+        nodes = app_nodes(ET.tostring(root))
+        self.assertIsNone(web_control(nodes,"Боль и температура"))
+        self.assertIsNotNone(web_control(nodes,"Боль и температура",prefix=True))
+
     def test_valid_controls(self):
         nodes = app_nodes(fixture(labels=(DIAL[0], STOP[0])))
         self.assertTrue(guide_controls(nodes))

@@ -15,6 +15,7 @@ import android.os.Bundle;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
@@ -65,6 +66,13 @@ public final class MainActivity extends Activity {
     private ValueCallback<Uri[]> uploadCallback;
     private WebViewAssetLoader loader;
     private int readyGeneration;
+    private long startupTraceStart;
+    private boolean startupPageFinished;
+
+    private void traceStartup(String phase) {
+        Log.i("PULS_QA", "STARTUP_PHASE:" + readyGeneration + ":" + phase + ":"
+                + (SystemClock.elapsedRealtime() - startupTraceStart));
+    }
     private boolean foreground;
     private boolean emergencyAwake;
     private String lastAppUrl = START_URL;
@@ -114,6 +122,7 @@ public final class MainActivity extends Activity {
                 }
                 uiReady = true;
                 revealReadyWeb(view);
+                traceStartup("ui_ready");
                 Log.i("PULS_QA", "UI_READY:true");
             }
             else if (attempt < 30) view.postDelayed(() -> checkUiReady(view, generation, attempt + 1), 1000);
@@ -222,6 +231,7 @@ public final class MainActivity extends Activity {
         startupPanel = startupScroll;
         host.addView(startupScroll,new FrameLayout.LayoutParams(-1,-1));
         setSafeContent(host);
+        traceStartup("panel_ready");
         Log.i("PULS_QA","STARTUP_EMERGENCY_READY");
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
@@ -281,7 +291,13 @@ public final class MainActivity extends Activity {
                 }
             }
             @Override public void onPageFinished(WebView view, String url) {
-                if (view == web && isAppPage(url)) checkUiReady(view, readyGeneration, 0);
+                if (view == web && isAppPage(url)) {
+                    if (!startupPageFinished) {
+                        startupPageFinished = true;
+                        traceStartup("page_finished");
+                    }
+                    checkUiReady(view, readyGeneration, 0);
+                }
             }
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri uri = request.getUrl();
@@ -363,9 +379,14 @@ public final class MainActivity extends Activity {
         fallbackTopic = "";
         uiReady = false;
         final int generation = ++readyGeneration;
+        startupTraceStart = SystemClock.elapsedRealtime();
+        startupPageFinished = false;
+        Log.i("PULS_QA", "STARTUP_PHASE:" + generation + ":web_start:0");
         try {
             createWebView();
+            traceStartup("web_created");
             web.loadUrl(lastAppUrl);
+            traceStartup("load_dispatched");
             // Covers a hung renderer that never invokes onPageFinished or evaluateJavascript.
             uiHandler.postDelayed(() -> {
                 if (generation == readyGeneration && !uiReady && !isFinishing() && !isDestroyed()) showNativeFallback();

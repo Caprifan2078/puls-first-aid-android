@@ -136,10 +136,14 @@ try {
   await Promise.race([seen,new Promise((_,reject)=>{seenTimer=setTimeout(()=>reject(new Error("Medicine manifest request did not start")),10000)})]);
  } catch(error) {releaseManifest();throw error} finally {clearTimeout(seenTimer)}
  await page.locator("#medicine-search").fill("парацетамол");
- await page.locator("#medicine-search").evaluate(el=>{window.qaMedicineInput=el;el.focus()});
+ await page.locator(".med-info summary").click();
+ await page.locator(".medicine-row").evaluate(el=>{window.qaLateMedicineRow=el;window.qaLateMedicineInfo=el.querySelector(".med-info")});
+ await page.locator(".med-info > a.link").focus();
+ await page.locator(".med-info > a.link").evaluate(el=>{window.qaLateMedicineLink=el});
  releaseManifest();
  await page.waitForFunction(()=>document.querySelector(".medicine-row img")?.naturalWidth>0);
- assert.equal(await page.evaluate(()=>document.activeElement===window.qaMedicineInput),true,"late media cannot replace the active input");
+ assert.equal(await page.evaluate(()=>document.activeElement===window.qaLateMedicineLink&&window.qaLateMedicineRow===document.querySelector(".medicine-row")&&window.qaLateMedicineInfo===document.querySelector(".med-info")),true,"late media must retain the focused reference link and row");
+ assert.ok(await page.locator(".med-info").evaluate(d=>d.open));
  assert.equal(await page.locator("#medicine-search").inputValue(),"парацетамол");
  assert.deepEqual(errors,[]);
  assert.match(await page.locator(".medicine-photo-status").innerText(),/предварительная проверка|pending review/);
@@ -147,10 +151,17 @@ try {
  assert.equal(await page.locator(".medicine-row img").count(),0);
  assert.equal(await page.locator(".medicine-row .photo-credit").count(),0);
  assert.match(await page.locator(".medicine-photo-status").innerText(),/недоступно|unavailable/);
- await page.locator(".med-info summary").click();
  assert.ok(await page.locator('.med-info > a.link[href="https://www.nhs.uk/medicines/paracetamol-for-adults/"]').isVisible());
  assert.deepEqual(errors,[]);
- console.log("PASS late medicine media, malformed manifest entry and focus preservation");
+ await page.locator("#medicine-search").fill("регидрон");
+ assert.doesNotMatch(await page.locator(".medicine-photo-status").innerText(),/недоступно|unavailable/);
+ await page.locator("#medicine-search").fill("парацетамол");
+ assert.match(await page.locator(".medicine-photo-status").innerText(),/недоступно|unavailable/);
+ assert.equal(await page.locator(".medicine-row img").count(),0);
+ assert.equal(await page.locator(".medicine-row .photo-credit").count(),0);
+ assert.equal(await page.locator(".medicine-photo-status").getAttribute("data-photo-failed"),"true");
+ assert.deepEqual(errors,[]);
+ console.log("PASS late medicine media, focus preservation and persistent session error after search");
  // An unrelated late photo must not rebuild the current result or steal focus.
  await page.unroute("**/media/medicines/manifest.json");
  let releaseUnrelated,unrelatedSeen;

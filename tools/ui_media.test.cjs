@@ -923,21 +923,27 @@ test('medicine photo states distinguish missing, pending, reviewed and failed in
  ctx.rows=[{id:'m',ru:'Тест',en:'Test',group:'g'}];
  for(const lang of ['ru','en']){
   ctx.state.lang=lang;
+  vm.runInContext('failedMedicinePhotos.clear()',ctx);
   for(const [mode,metadata] of [['missing',null],['pending',{rights_review:'approved',visual_review:'approved'}],['reviewed',{rights_review:'approved',visual_review:'approved',review_ref:'fixture'}],['unreviewed',{rights_review:'pending',visual_review:'pending'}]]){
    ctx.medicineMedia=metadata?{m:{...metadata,author:'fixture',license:'fixture',source:'fixture',license_url:'fixture'}}:{};
    const expected={ru:{missing:'Фото пока нет',pending:'Фото: предварительная проверка',reviewed:'Фото: проверенный пример',unreviewed:'Фото: предварительная проверка'},en:{missing:'No photo yet',pending:'Photo: pending review',reviewed:'Photo: reviewed example',unreviewed:'Photo: pending review'}}[lang][mode];
    const rendered=vm.runInContext('renderMedicineGroups("x",rows)',ctx);
    assert.ok(rendered.includes(expected),lang+' '+mode);
+   assert.ok(rendered.includes('class="medicine-photo-status '+(metadata?'photo-pending':'med-source-type')+'">'));
    assert.equal(rendered.includes('<img'),!!metadata);
    if(mode==='reviewed'){
-    const status={textContent:'',dataset:{}};let removed=false;
+    const classes=new Set(['photo-pending']);const status={textContent:'',dataset:{},classList:{add:x=>classes.add(x),remove:x=>classes.delete(x)}};let removed=false;
     const row={dataset:{medId:'m'},querySelector:s=>s==='.medicine-photo-status'?status:{remove:()=>{removed=true}}};
     ctx.brokenImage={closest:()=>row};
     vm.runInContext('handleMedicinePhotoError(brokenImage)',ctx);
     assert.equal(status.textContent,lang==='ru'?'Фото недоступно':'Photo unavailable');
     assert.equal(removed,true);
     assert.equal(ctx.medicineMedia.m,undefined);
-    assert.ok(!vm.runInContext('renderMedicineGroups("x",rows)',ctx).includes('<img'));
+    const rerendered=vm.runInContext('renderMedicineGroups("x",rows)',ctx);
+    assert.ok(!rerendered.includes('<img'));
+    assert.ok(rerendered.includes(lang==='ru'?'Фото недоступно':'Photo unavailable'));
+    assert.ok(rerendered.includes('class="medicine-photo-status med-source-type" data-photo-failed="true">'));
+    assert.deepEqual([...classes],['med-source-type']);
    }
   }
  }
@@ -1165,14 +1171,14 @@ test('medicine search cache preserves exact ranking and avoids redundant result 
 
 
 test('late medicine media skips unrelated or empty manifest rerenders',async()=>{
- const fixture="const MEDICINES=[{id:\"a\"},{id:\"b\"}],medicineMedia=Object.create(null),medicineQuery=\"a\";\n const valid={id:\"b\",author:\"Fixture\",license:\"CC0\",source:\"https://commons.wikimedia.org/wiki/File:Fixture.jpg\",license_url:\"https://creativecommons.org/publicdomain/zero/1.0/\"};\n const MED_LICENSE_URLS=new Set([valid.license_url]);\n let renders=0,restores=0,library=0;\n const results={querySelectorAll:()=>[],set innerHTML(v){renders++}};\n const $=q=>q===\"#medicine-results\"?results:null;\n const location={hash},window={scrollY:0};\n const medRows=()=>MEDICINES.filter(m=>m.id===query);\n const medicineDisclosureSnapshot=()=>[],renderMedicineGroups=()=>\"\",restoreMedicineGroups=()=>{},restoreMedicineDisclosures=()=>{},restoreRouteScroll=()=>restores++,refreshLibraryStatus=()=>library++;\n const payload=kind===\"invalid\"?[null,{...valid,id:\"unknown\"},{...valid,license_url:\"https://example.invalid/\"}]:kind===\"valid\"?[valid]:[];\n const fetch=async()=>({ok:kind!==\"missing\",json:async()=>payload});\n";
+ const fixture="const MEDICINES=[{id:\"a\"},{id:\"b\"}],medicineMedia=Object.create(null),medicineQuery=\"a\";\n const valid={id:\"b\",author:\"Fixture\",license:\"CC0\",source:\"https://commons.wikimedia.org/wiki/File:Fixture.jpg\",license_url:\"https://creativecommons.org/publicdomain/zero/1.0/\"};\n const MED_LICENSE_URLS=new Set([valid.license_url]);\n let renders=0,restores=0,library=0,patches=0;\n const results={querySelectorAll:()=>[],set innerHTML(v){renders++}};\n const $=q=>q===\"#medicine-results\"?results:null;\n const location={hash},window={scrollY:0};\n const medRows=()=>MEDICINES.filter(m=>m.id===query);const patchMedicinePhotos=(root,added)=>{if(added.has(query))patches++};\n const medicineDisclosureSnapshot=()=>[],renderMedicineGroups=()=>\"\",restoreMedicineGroups=()=>{},restoreMedicineDisclosures=()=>{},restoreRouteScroll=()=>restores++,refreshLibraryStatus=()=>library++;\n const payload=kind===\"invalid\"?[null,{...valid,id:\"unknown\"},{...valid,license_url:\"https://example.invalid/\"}]:kind===\"valid\"?[valid]:[];\n const fetch=async()=>({ok:kind!==\"missing\",json:async()=>payload});\n";
  const source=js.slice(js.indexOf("function loadMedicineMedia(){"),js.indexOf("// Original PULS equipment pictograms"));
- const tail="loadMedicineMedia();for(let i=0;i<20;i++)await Promise.resolve();return {renders,restores,library,stored:Object.keys(medicineMedia).join(\",\")};";
+ const tail="loadMedicineMedia();for(let i=0;i<20;i++)await Promise.resolve();return {renders,restores,library,patches,stored:Object.keys(medicineMedia).join(\",\")};";
  const AsyncFunction=Object.getPrototypeOf(async function(){}).constructor;
  for(const kind of ["missing","invalid","valid","empty"])for(const query of ["a","b"])for(const hash of ["#/kits/medicines","#/more","#/home"]){
   const x=await new AsyncFunction("kind","query","hash",fixture+source+tail)(kind,query,hash);
   const expected=Number(kind==="valid"&&query==="b"&&hash==="#/kits/medicines");
-  assert.equal(x.renders,expected);assert.equal(x.restores,expected);assert.equal(x.library,Number(kind==="valid"&&hash==="#/more"));assert.equal(x.stored,kind==="valid"?"b":"");
+  assert.equal(x.renders,0);assert.equal(x.restores,0);assert.equal(x.patches,expected);assert.equal(x.library,Number(kind==="valid"&&hash==="#/more"));assert.equal(x.stored,kind==="valid"?"b":"");
  }
 });
 
@@ -1223,4 +1229,10 @@ test('medicine hydration rejects cross-card and unknown identifiers without inse
   ctx.d={dataset:{medBody:id},closest:()=>owner?{dataset:{medId:owner}}:null,insertAdjacentHTML(){throw Error("invalid insertion")}};
   assert.equal(vm.runInContext("hydrateMedicineInfo(d)",ctx),false);
  }
+});
+
+
+test('late medicine photo patches only matching rows and never replaces controls or duplicates media',()=>{
+ const source=js.slice(js.indexOf("function renderMedicinePhoto("),js.indexOf("function renderMedicineGroups("));
+ assert.equal(new Function(source+"const state={lang:\"ru\"},esc=x=>String(x??\"\"),medicinePhotoStatus=()=>\"pending\",MEDICINES=[{id:\"a\",ru:\"A\",en:\"A\"},{id:\"b\",ru:\"B\",en:\"B\"}],medicineMedia={b:{author:\"QA\",license:\"CC0\",source:\"https://commons.wikimedia.org/wiki/File:QA.jpg\",license_url:\"https://creativecommons.org/publicdomain/zero/1.0/\"}};\n const make=id=>{const writes=[];let image=false,credit=false;const status={dataset:{photoFailed:\"true\"},classList:{remove(){},add(){}},textContent:\"old\"};const label={insertAdjacentHTML(where,html){writes.push([where,html]);if(where===\"beforebegin\")image=true;else credit=true}};return {dataset:{medId:id},status,writes,querySelector(s){return s===\".med-label\"?label:s===\".medicine-photo-status\"?status:s===\"img\"?image:s===\".photo-credit\"?credit:null}}};\n const first=make(\"a\"),second=make(\"b\"),root={querySelectorAll:()=>[first,second],set innerHTML(v){throw Error(\"whole list rebuilt\")}};\n if(patchMedicinePhotos(root,new Set([\"b\"]))!==1||first.writes.length!==0||second.writes.length!==2||second.status.textContent!==\"pending\"||second.status.dataset.photoFailed!==undefined)throw Error(\"patch\");\n if(patchMedicinePhotos(root,new Set([\"b\"]))!==1||second.writes.length!==2)throw Error(\"duplicate\");\n if(patchMedicinePhotos(root,new Set([\"unknown\"]))!==0||patchMedicinePhotos(null,new Set([\"b\"]))!==0)throw Error(\"unknown\");\n return true;")(),true);
 });
