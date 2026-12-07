@@ -905,7 +905,7 @@ function loadReviewMedia(retry=false){
  if(isReviewRoute(location.hash)&&!$("#review-results"))route(true);
  if(location.hash.startsWith("#/more"))refreshReviewAvailability();
  if(location.hash==="#/kits/medicines")refreshMedicineArchiveLinks();
- return fetchReviewManifest("media/review-previews/manifest.json").then(p=>{if(p.schema!==1||!Array.isArray(p.items))throw Error("bad previews");reviewPreviewDimensions=selectReviewPreviews(rows,p.items);reviewPreviewFiles=new Set(reviewPreviewDimensions.keys())}).catch(()=>{reviewPreviewFiles=new Set();reviewPreviewDimensions=new Map()}).then(()=>{reviewMedia=rows});
+ return fetchReviewManifest("media/review-previews/manifest.json").then(p=>{if(p.schema!==1||!Array.isArray(p.items))throw Error("bad previews");reviewPreviewDimensions=selectReviewPreviews(rows,p.items);reviewPreviewFiles=new Set(reviewPreviewDimensions.keys())}).catch(()=>{reviewPreviewFiles=new Set();reviewPreviewDimensions=new Map()}).then(()=>{reviewMedia=rows;if(isReviewRoute(location.hash))recoverLateReviewPreviews()});
  }).catch(()=>{reviewFailed=true}).finally(()=>{reviewLoading=false;if(isReviewRoute(location.hash)){if(!$("#review-results"))route(true)}else if(location.hash.startsWith("#/more")){refreshReviewAvailability()}else if(location.hash==="#/kits/medicines"){refreshMedicineArchiveLinks()}else if(location.hash.startsWith("#/topic/")){const p=PAGES.find(x=>x.id===safeTopicId(location.hash.split("/")[2]));if(p)refreshGuideStepExamples(p)}})
 }
 function reviewLink(){
@@ -1573,6 +1573,18 @@ function restoreReviewPreviewAfterOriginalError(media,file){
  status.textContent=ru?"Оригинал не открылся. Показана миниатюра; оригинал можно открыть повторно.":"Original could not be opened. Showing thumbnail; you can retry the original.";
  media.setAttribute("src","media/review-previews/"+file);
  return true;
+}
+function recoverLateReviewPreviews(){
+ const list=$("#review-results");if(!list)return;
+ for(const media of list.querySelectorAll("img[data-review-photo][hidden]")){
+  const host=media.closest(".review-card"),panel=host?.querySelector(".media-recovery");
+  const button=host?.querySelector("[data-review-original]");
+  if(!panel||!button)continue;
+  const hadFocus=panel.contains(document.activeElement);
+  if(!restoreReviewPreviewAfterOriginalError(media,media.dataset.reviewPhoto))continue;
+  panel.remove();media.hidden=false;button.hidden=false;
+  if(hadFocus)button.focus({preventScroll:true});
+ }
 }
 function handleReviewMediaError(media){
  const file=media.dataset.reviewPhoto;
