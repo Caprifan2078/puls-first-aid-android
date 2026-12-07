@@ -412,6 +412,48 @@ def russian_sos_visible(nodes):
     return heading and question and language and call
 
 
+def web_control(nodes, label, prefix=False):
+    # WebView anchors expose content-desc rather than text on Android.
+    for node in nodes:
+        if node.get("enabled") != "true" or node.get("clickable") != "true" or not bounds(node):
+            continue
+        for name in (node.get("text", ""), node.get("content-desc", "")):
+            if name == label or (prefix and name.startswith(label + " ")):
+                return node
+    return None
+
+
+def medicine_browse_visible(nodes):
+    return (any(n.get("text") == "534 / 534" for n in nodes)
+            and visible_search(nodes) is not None
+            and web_control(nodes, "Боль и температура", prefix=True) is not None)
+
+
+def verify_medicine_browse(nodes):
+    """Exercise the packaged WebView medicine catalogue, not the Python fixtures."""
+    kits = web_control(nodes, "Аптечки")
+    if kits is None:
+        raise AssertionError("Missing accessible kits navigation")
+    tap(kits)
+    nodes = dump("native-medicine-kits", lambda n: web_control(n, "Лекарства") is not None)
+    tap(web_control(nodes, "Лекарства"))
+    nodes = dump("native-medicine-browse", medicine_browse_visible, timeout=45)
+    # A real disclosure of the first pain/fever group must reveal the medicine row.
+    tap(web_control(nodes, "Боль и температура", prefix=True))
+    def paracetamol_visible(n):
+        return (any(x.get("text") == "Парацетамол" for x in n)
+                and web_control(n, "О препарате") is not None)
+    nodes = dump("native-medicine-group", paracetamol_visible, timeout=35)
+    tap(web_control(nodes, "О препарате"))
+    # The first row contains a local reference and emergency warning.
+    # No external reference is opened during this offline test.
+    nodes = dump("native-medicine-detail",
+                 lambda n: any("Обезболивающее и жаропонижающее" in x.get("text", "") for x in n),
+                 timeout=35)
+    assert web_control(nodes, "О препарате") is not None
+    print("PASS: offline Android medicine catalogue, group and lazy reference disclosure", flush=True)
+
+
 def verify_language_recovery():
     """Change language in native UI and retry the WebView, with no network."""
     start("puls_qa_hold_startup")
@@ -468,8 +510,9 @@ def main():
     evidence("native-fallback-final")
     started, launch = start()
     wait_log("UI_READY:true", "native-restart.txt")
-    dump("native-restart", home_web_visible, timeout=45)
+    nodes = dump("native-restart", home_web_visible, timeout=45)
     capture_ready_metrics(started, launch)
+    verify_medicine_browse(nodes)
     verify_language_recovery()
     assert_no_app_crash("native-final")
     verify_offline(evidence_path="native-network-final.txt")

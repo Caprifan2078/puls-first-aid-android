@@ -2,7 +2,7 @@ import unittest
 import subprocess
 from unittest.mock import patch
 import xml.etree.ElementTree as ET
-from native_recovery_smoke import PACKAGE, app_nodes, bounds, button, require_button, guide_controls, DIAL, STOP, disable_network, verify_offline, no_default_network, app_crash_detected, english_sos_visible, russian_sos_visible, home_web_visible, launch_timings, total_pss_kb
+from native_recovery_smoke import PACKAGE, app_nodes, bounds, button, require_button, guide_controls, DIAL, STOP, disable_network, verify_offline, no_default_network, app_crash_detected, english_sos_visible, russian_sos_visible, home_web_visible, launch_timings, total_pss_kb, web_control, medicine_browse_visible
 
 
 def fixture(package=PACKAGE, labels=(), rect="[0,0][100,50]", enabled="true"):
@@ -13,6 +13,26 @@ def fixture(package=PACKAGE, labels=(), rect="[0,0][100,50]", enabled="true"):
 
 
 class RecoveryHarnessTest(unittest.TestCase):
+    def test_medicine_accessibility_controls(self):
+        root = ET.fromstring(fixture(labels=("534 / 534",)))
+        search = ET.SubElement(root, "node", package=PACKAGE, **{
+            "class":"android.widget.EditText","enabled":"true","bounds":"[0,50][100,100]"})
+        group = ET.SubElement(root, "node", package=PACKAGE, text="", **{
+            "content-desc":"Боль и температура · 12","enabled":"true","clickable":"true","bounds":"[0,100][100,150]"})
+        check = lambda: medicine_browse_visible(app_nodes(ET.tostring(root)))
+        self.assertTrue(check())
+        for node, attr, bad in ((search,"enabled","false"),(group,"clickable","false"),
+                                (group,"bounds","[0,0][0,0]"),(group,"package","other"),
+                                (root[0],"text","533 / 534")):
+            original = node.get(attr)
+            node.set(attr,bad)
+            self.assertFalse(check())
+            node.set(attr,original)
+        group.set("content-desc","Боль и температура extra")
+        nodes = app_nodes(ET.tostring(root))
+        self.assertIsNone(web_control(nodes,"Боль и температура"))
+        self.assertIsNotNone(web_control(nodes,"Боль и температура",prefix=True))
+
     def test_valid_controls(self):
         nodes = app_nodes(fixture(labels=(DIAL[0], STOP[0])))
         self.assertTrue(guide_controls(nodes))

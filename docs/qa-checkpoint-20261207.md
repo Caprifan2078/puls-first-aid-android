@@ -43,3 +43,6 @@ PR118 exact head 17a0edb0de5a676436b9aba9ddf465a8c2d14ca6 passed run 47915847753
 
 
 Added isolated paired Chromium benchmark (baseline c57a25a, optimized current branch) using 7 RU and 7 EN trials per version, fresh contexts, alternating order, identical 390x844 viewport and empty local media fixtures. Measure actual home->medicine route DOM completion and two animation-frame opportunities, count elements, compare exact expanded paracetamol reference. No timing threshold or invented FPS/device timing; no external requests. Workflow runs independently of full APK and browser regressions; results pending.
+
+
+Verified PR117 full run 47915491891 success, artifact 16102328275, APK 1,416,396,334 bytes, 2,257 unchanged media entries, 116/116 JS tests, actual Android recovery/locale/offline checks. Single cold Activity 1861 ms, accessible home observed 8956 ms, PSS 90925 KiB. PR119 Chromium run 47916945607 passed 119/119, responsive viewports and actual late focused leaflet/photo identity check. Added strict Android medicine browse scenario (bottom navigation -> medicines -> first group -> local paracetamol disclosure), XML matching tests, new full APK rebuild from verified PR117 baseline. Native UI scenario has not yet run; expected accessible labels based on actual prior UI evidence and source. No media or clinical changes.
