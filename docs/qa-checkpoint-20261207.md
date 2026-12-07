@@ -16,3 +16,6 @@ Follow-up evidence: failed run 47822006683 also contains native-restart.xml with
 
 
 Exact topic index: runtime now uses a lazy WeakMap index over immutable sanitized manifest arrays for guide/medicine-targeted filtering, preserving original ordering and same-label group checks. Tested actual old/new functions with 5,001 synthetic records, 2096 query scenarios including RU/EN, photo/video, duplicate labels, forbidden recovery video, unknown topic and replaced manifest. Ordered results identical; label access operations 6990000 -> 30031. Source and test syntax passed. Persistent regression added. Browser CI pending due to platform startup failures. Not a real-device timing measurement; no media or medical content changed.
+
+
+Local Node benchmark on actual historical full-quality audit artifact 15909642315 (1,242 raw review records, not the newer 1,224-item sanitized APK): 465 target IDs, 2,325 query cases, exact ordered parity; 2,311,361 -> 7,683 label accesses; median batch 136.914 -> 3.314 ms over seven alternating runs. Not a phone screen latency measurement. Reproducible read-only benchmark added at tools/benchmark_review_topic_index.cjs. Its synthetic execution and source parity passed in JS; real audit timing above measured using equivalent extracted functions in local Node 22. No new Android build yet.
