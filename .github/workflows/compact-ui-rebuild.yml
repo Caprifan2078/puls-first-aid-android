@@ -1,7 +1,7 @@
 name: PULS compact UI rebuild from tested media
 on:
   push:
-    branches: [qa/puls-reuse-verified-media-20261205]
+    branches: [qa/puls-gallery-late-preview-20261207, qa/puls-reuse-verified-media-20261205]
     paths: ['tools/reuse_verified_qa_media.py','tools/browser_review_smoke.mjs','.github/workflows/compact-ui-rebuild.yml']
   workflow_dispatch:
 permissions:
@@ -39,13 +39,15 @@ jobs:
           python3 -m unittest discover -s tools -p 'test_gradle_ci.py' -v
           python3 -m unittest discover -s tools -p 'test_exact_media_coverage.py' -v
           python3 tools/audit_medical_reference.py
+          python3 -m unittest discover -s tools -p 'test_reuse_verified_qa_media.py' -v
+          python3 -m unittest discover -s tools -p 'test_apk_size_inventory.py' -v
           node --test tools/ui_media.test.cjs
           python3 -m unittest discover -s tools -p 'test_compact_review_partition.py' -v
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
-          run-id: 47473612728
-          name: PULS-Compact-Photo-Expansion-QA-APK-Offline-Tested
+          run-id: 47477909831
+          name: PULS-Compact-UI-QA-APK-Offline-Tested
           path: compact-baseline
       - name: Restore previously verified originals and previews without re-encoding
         run: |
@@ -68,6 +70,8 @@ jobs:
           python3 tools/reuse_verified_qa_media.py verify --baseline compact-baseline/app-debug.apk --apk "$APK" --out full-preservation.json
           python3 tools/audit_media_rights.py --mode qa --apk "$APK" --review-root app/src/debug/assets/media/review
           python3 tools/verify_native_assets.py --apk "$APK"
+          python3 tools/apk_size_inventory.py --apk compact-baseline/app-debug.apk --out full-baseline-size.json
+          python3 tools/apk_size_inventory.py --apk "$APK" --out full-apk-size.json
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
       - name: Record exact APK build provenance
         run: |

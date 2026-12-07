@@ -1,7 +1,7 @@
 # PULS QA checkpoint — 2026-12-07
 
-Base: a4bf084818e4fb9846199cc5d3a48975e698012e (PR 110). Browser UI run 47478803880 succeeded. Last offline-tested compact UI APK: run 47477909831, artifact 15914542776, 1,385,233,377 bytes (different commit).
+Base: 8e69447332048407cd94ce872d1a64d3d0d355d8, PR 111. Browser run 47816340728 and privacy checks passed. Verified baseline APK run 47477909831, artifact 15914542776.
 
-Reproduced original-photo failure hiding valid thumbnail. Recovery retains thumbnail, resets zoom and bilingual action, announces failure, allows retry; if thumbnail also fails, existing one-way fallback and generic recovery remain. 18 isolated assertions and 1 script syntax checks passed before commit. Added persistent Node test; browser CI pending. No medical content, approvals, media bytes or main branch changes.
+Reproduced original failure while optional thumbnail manifest is still pending. The old load path leaves the original hidden after thumbnails arrive. Recovery now preserves the existing gallery DOM and restores the verified thumbnail, warning, action and keyboard focus only when the failed retry control was focused. Does not touch visible photos or media without an eligible thumbnail. 64 isolated assertions and JS syntax checks passed before commit. Added persistent Node test and actual browser delay/error/focus scenario.
 
-Next: verify browser CI and real Android QA rebuild; do not claim new APK or clinical approval until verified.
+Full APK rebuild configured from the previously tested artifact with all media bytes and metadata preserved, baseline/current size inventory, exact coverage, signature and Android offline smoke. New CI pending. No clinical approvals, content edits, release or main changes.

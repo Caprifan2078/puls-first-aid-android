@@ -158,17 +158,29 @@ try {
  const thumb={...reviewRecord,original_sha256:digest,bytes:photoBytes.length,width:320,height:180};
  let originalAttempts=0,originalHealthy=false;
  await page.route("**/media/review/manifest.json",r=>r.fulfill({json:{schema:1,review_only:[reviewRecord]}}));
- await page.route("**/media/review-previews/manifest.json",r=>r.fulfill({json:{schema:1,items:[thumb]}}));
+ let releasePreviews;
+ const previewGate=new Promise(r=>{releasePreviews=r});
+ await page.route("**/media/review-previews/manifest.json",async r=>{await previewGate;return r.fulfill({json:{schema:1,items:[thumb]}})});
  await page.route("**/media/review-previews/"+reviewFile,r=>r.fulfill({contentType:"image/jpeg",body:photoBytes}));
  await page.route("**/media/review/"+reviewFile,r=>{originalAttempts++;return originalHealthy?r.fulfill({contentType:"image/jpeg",body:photoBytes}):r.fulfill({status:404,body:"test failure"})});
- await page.goto("http://127.0.0.1:"+server.address().port+"/index.html?qa=gallery-original#/review");
- await page.waitForFunction(()=>!reviewLoading&&Array.isArray(reviewMedia)&&reviewPreviewFiles.size===1);
- // The early gallery intentionally renders originals before previews resolve; use a fresh route.
- await page.evaluate(()=>location.hash="#/more");
- await page.waitForURL(u=>u.hash==="#/more");
- await page.evaluate(()=>location.hash="#/review");
  const card=page.locator(".review-card").first(),photo=card.locator("img"),openOriginal=card.locator("[data-review-original]");
+ try{
+  await page.goto("http://127.0.0.1:"+server.address().port+"/index.html?qa=gallery-original#/review",{waitUntil:"domcontentloaded"});
+  await card.locator(".media-recovery").waitFor({state:"visible"});
+  assert.equal(await page.evaluate(()=>reviewMedia===null&&reviewLoading),true);
+  assert.equal(await photo.isVisible(),false);
+  await card.locator(".media-recovery button").focus();
+  await card.evaluate(el=>{window.qaLateGalleryCard=el;window.qaLateGalleryQuery=document.querySelector("#review-q")});
+ }finally{releasePreviews()}
+ await page.waitForFunction(()=>!reviewLoading&&Array.isArray(reviewMedia)&&reviewPreviewFiles.size===1);
  await page.waitForFunction(()=>{const img=document.querySelector(".review-card img");return img?.getAttribute("src")?.startsWith("media/review-previews/")&&img.naturalWidth>0});
+ assert.ok(await photo.isVisible());
+ assert.equal(await card.locator(".media-recovery").count(),0);
+ assert.equal(await page.evaluate(()=>window.qaLateGalleryCard===document.querySelector(".review-card")&&window.qaLateGalleryQuery===document.querySelector("#review-q")),true);
+ assert.equal(await openOriginal.evaluate(el=>el===document.activeElement),true);
+ await page.screenshot({path:"puls-gallery-late-preview.png"});
+ console.log("PASS delayed preview manifest restores hidden photo without replacing card or search");
+
  await openOriginal.click();
  await card.locator(".review-original-error").waitFor({state:"visible"});
  await page.waitForFunction(()=>{const img=document.querySelector(".review-card img");return img?.getAttribute("src")?.startsWith("media/review-previews/")&&img.naturalWidth>0});
