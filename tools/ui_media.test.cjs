@@ -1162,3 +1162,16 @@ test('medicine search cache preserves exact ranking and avoids redundant result 
  const result=vm.runInContext("(()=>{let checks=0;for(const m of MEDICINES)for(const name of [m.ru,m.en])for(const q of [name,name.toUpperCase()+\" \",name.slice(0,Math.max(1,Math.floor(name.length/2)))]){const normalized=norm(q),matches=MEDICINES.filter(x=>normalized.split(\" \").filter(Boolean).every(w=>medicineHay(x).includes(w))),exact=x=>norm(x.ru)===normalized||norm(x.en)===normalized;const expected=matches.filter(exact).concat(matches.filter(x=>!exact(x)));const got=medRows(q);if(got.map(x=>x.id).join(\",\")!==expected.map(x=>x.id).join(\",\"))throw Error(\"rank parity \"+q);const groups=medicineGroupOrder(q,got,MED_GROUPS),first=new Set(expected.filter(exact).map(x=>x.group));const expectedGroups=MED_GROUPS.filter(g=>first.has(g[0])).concat(MED_GROUPS.filter(g=>!first.has(g[0])));if(groups.map(g=>g[0]).join(\",\")!==expectedGroups.map(g=>g[0]).join(\",\"))throw Error(\"group parity \"+q);checks++}return checks})()",ctx);
  assert.equal(result,medicineCount*6);
 });
+
+
+test('late medicine media skips unrelated or empty manifest rerenders',async()=>{
+ const fixture="const MEDICINES=[{id:\"a\"},{id:\"b\"}],medicineMedia=Object.create(null),medicineQuery=\"a\";\n const valid={id:\"b\",author:\"Fixture\",license:\"CC0\",source:\"https://commons.wikimedia.org/wiki/File:Fixture.jpg\",license_url:\"https://creativecommons.org/publicdomain/zero/1.0/\"};\n const MED_LICENSE_URLS=new Set([valid.license_url]);\n let renders=0,restores=0,library=0;\n const results={querySelectorAll:()=>[],set innerHTML(v){renders++}};\n const $=q=>q===\"#medicine-results\"?results:null;\n const location={hash},window={scrollY:0};\n const medRows=()=>MEDICINES.filter(m=>m.id===query);\n const medicineDisclosureSnapshot=()=>[],renderMedicineGroups=()=>\"\",restoreMedicineGroups=()=>{},restoreMedicineDisclosures=()=>{},restoreRouteScroll=()=>restores++,refreshLibraryStatus=()=>library++;\n const payload=kind===\"invalid\"?[null,{...valid,id:\"unknown\"},{...valid,license_url:\"https://example.invalid/\"}]:kind===\"valid\"?[valid]:[];\n const fetch=async()=>({ok:kind!==\"missing\",json:async()=>payload});\n";
+ const source=js.slice(js.indexOf("function loadMedicineMedia(){"),js.indexOf("// Original PULS equipment pictograms"));
+ const tail="loadMedicineMedia();for(let i=0;i<20;i++)await Promise.resolve();return {renders,restores,library,stored:Object.keys(medicineMedia).join(\",\")};";
+ const AsyncFunction=Object.getPrototypeOf(async function(){}).constructor;
+ for(const kind of ["missing","invalid","valid","empty"])for(const query of ["a","b"])for(const hash of ["#/kits/medicines","#/more","#/home"]){
+  const x=await new AsyncFunction("kind","query","hash",fixture+source+tail)(kind,query,hash);
+  const expected=Number(kind==="valid"&&query==="b"&&hash==="#/kits/medicines");
+  assert.equal(x.renders,expected);assert.equal(x.restores,expected);assert.equal(x.library,Number(kind==="valid"&&hash==="#/more"));assert.equal(x.stored,kind==="valid"?"b":"");
+ }
+});
