@@ -10,7 +10,7 @@ import tempfile
 import zipfile
 from pathlib import Path
 from video_compression_pilot import compress, eligible, probe, provenance_index, sha, source_provenance
-from review_guide_media import hidden_files
+from review_guide_media import hidden_files, quarantine_map, guides, excluded_association
 
 ROOT = Path(__file__).resolve().parents[1]
 PROFILES = (20, 23, 26)
@@ -74,16 +74,28 @@ def probe_header(path):
                          capture_output=True, text=True, check=True, timeout=20)
     return json.loads(raw.stdout)
 
-def rank_sources(z, index, hidden):
+def visible_guide_topics(name, row, quarantine, guide_ids):
+    """Mirror the app/dossier's topic quarantine; an archived label is not visibility."""
+    labels = row.get("labels", [])
+    if not isinstance(labels, list):
+        return []
+    return sorted({
+        l["id"][6:] for l in labels
+        if isinstance(l, dict) and l.get("group") == "guide"
+        and isinstance(l.get("id"), str) and l["id"].startswith("guide:")
+        and l["id"][6:] in guide_ids
+        and not excluded_association(name, l["id"][6:], quarantine)
+    })
+
+def rank_sources(z, index, hidden, quarantine, guide_ids):
     if len(z.namelist()) != len(set(z.namelist())):
         raise ValueError("duplicate APK entry")
     candidates = []
     for name, row in index.items():
         if not re.fullmatch(r"[a-f0-9]{40}\.mp4", name) or name in hidden:
             continue
-        if not any(isinstance(l, dict) and l.get("group") == "guide"
-                   and isinstance(l.get("id"), str) and l["id"].startswith("guide:")
-                   for l in row.get("labels", [])):
+        topics = visible_guide_topics(name, row, quarantine, guide_ids)
+        if not topics:
             continue
         size = row.get("bytes")
         if type(size) is not int or not 1_000_000 <= size <= MAX_BYTES:
@@ -91,7 +103,7 @@ def rank_sources(z, index, hidden):
         entry = "assets/media/review/" + name
         if z.getinfo(entry).file_size != size:
             raise ValueError("archive entry size mismatch")
-        record = {"path": "review/" + name, "bytes": size, "sha256": row["sha256"]}
+        record = {"path": "review/" + name, "bytes": size, "sha256": row["sha256"], "visible_guide_topics": topics}
         provenance = source_provenance(index, record)
         candidates.append((name, record, provenance))
     return sorted(candidates, key=lambda item: (abs(item[1]["bytes"] - 5_000_000), item[0]))
@@ -99,7 +111,9 @@ def rank_sources(z, index, hidden):
 def sweep(apk, html, out):
     checked_destination(out)
     hidden = hidden_files(html)
-    if not hidden:
+    quarantine = quarantine_map(html)
+    guide_ids = set(guides(html))
+    if not hidden or not quarantine or not guide_ids:
         raise ValueError("missing visibility policy")
     out.parent.mkdir(parents=True, exist_ok=True)
     before = sha(apk)
@@ -108,7 +122,7 @@ def sweep(apk, html, out):
         stage = Path(temp) / "report"; stage.mkdir()
         work = Path(temp) / "work"; work.mkdir()
         with zipfile.ZipFile(apk) as z:
-            ranked = rank_sources(z, provenance_index(z), hidden)
+            ranked = rank_sources(z, provenance_index(z), hidden, quarantine, guide_ids)
             for name, record, provenance in ranked[:MAX_SCANNED]:
                 if attempted >= MAX_SOURCES:
                     break
@@ -119,7 +133,8 @@ def sweep(apk, html, out):
                 if sha(source) != record["sha256"]:
                     raise ValueError("source checksum mismatch")
                 entry = {"path": record["path"], "source_bytes": record["bytes"],
-                         "source_sha256": record["sha256"], "provenance": provenance, "profiles": []}
+                         "source_sha256": record["sha256"], "visible_guide_topics": record["visible_guide_topics"],
+                         "provenance": provenance, "profiles": []}
                 try:
                     reason = preflight(probe_header(source))
                     if reason:

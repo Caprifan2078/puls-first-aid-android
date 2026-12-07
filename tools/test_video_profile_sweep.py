@@ -4,7 +4,7 @@ import unittest
 import zipfile
 from pathlib import Path
 from unittest.mock import patch
-from video_profile_sweep import checked_destination, rank_sources, winner, preflight, PROFILES, ROOT
+from video_profile_sweep import checked_destination, rank_sources, winner, preflight, visible_guide_topics, PROFILES, ROOT
 from video_compression_pilot import compress
 from test_video_compression_provenance import ROW, NAME
 
@@ -59,7 +59,7 @@ class SweepTests(unittest.TestCase):
                 for n,r in index.items():
                     z.writestr("assets/media/review/"+n,b"x"*r["bytes"])
             with zipfile.ZipFile(p) as z, patch("video_profile_sweep.source_provenance",return_value={"fixture":True}) as check:
-                self.assertEqual([x[0] for x in rank_sources(z,index,{names[2]})],[names[0]])
+                self.assertEqual([x[0] for x in rank_sources(z,index,{names[2]}, {}, {"cpr"})],[names[0]])
                 self.assertEqual(check.call_count,1)
 
     def test_preflight_short_h264_and_explicit_reasons(self):
@@ -91,7 +91,45 @@ class SweepTests(unittest.TestCase):
                 for n,r in index.items():
                     z.writestr("assets/media/review/"+n,b"x"*r["bytes"])
             with zipfile.ZipFile(p) as z, patch("video_profile_sweep.source_provenance",return_value={"fixture":True}):
-                self.assertEqual([r[0] for r in rank_sources(z,index,set())],[names[1],names[2],names[0]])
+                self.assertEqual([r[0] for r in rank_sources(z,index,set(), {}, {"cpr"})],[names[1],names[2],names[0]])
+
+    def test_actual_quarantined_sources_are_not_encoding_candidates(self):
+        # Actual single-topic records in verified audit 15909642315.
+        rows = {
+            "334fea47c97a25d03a49c4d47b758da6e5578e68.mp4": "embedded-object",
+            "4b0ee1fe531929979ad457fe88bcdca3c3f21aa9.mp4": "imminent-birth",
+            "c983f8fb1473227d8003fd045ab825f7ce4fa90f.mp4": "scene-safety",
+            "d74e36ebe23ce62282747ef87d9e3dca678ef218.mp4": "scene-safety",
+            "e3bce16a7498c078bc7ce8d4b5f6eefd111f94c9.mp4": "scene-safety",
+        }
+        quarantine = {}
+        index = {}
+        for name, topic in rows.items():
+            quarantine.setdefault(topic, []).append(name[:16])
+            index[name] = {"labels": [{"group": "guide", "id": "guide:" + topic}],
+                           "bytes": 5_000_000, "sha256": "a"*64}
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d)/"fixture.apk"
+            with zipfile.ZipFile(p, "w"):
+                pass
+            with zipfile.ZipFile(p) as z, patch("video_profile_sweep.source_provenance") as check:
+                self.assertEqual(rank_sources(z,index,set(),quarantine,set(rows.values())), [])
+                check.assert_not_called()
+
+    def test_mixed_association_retains_only_eligible_known_guide(self):
+        name = "a"*40 + ".mp4"
+        row = {"labels": [None, {"group":"guide","id":"guide:blocked"},
+                          {"group":"guide","id":"guide:allowed"},
+                          {"group":"guide","id":"guide:allowed"},
+                          {"group":"guide","id":"guide:unknown"},
+                          {"group":"medicine","id":"guide:other"},
+                          {"group":"guide","id":7}]}
+        self.assertEqual(visible_guide_topics(name,row,{"blocked":[name[:16]]},
+                         {"blocked","allowed","other"}),["allowed"])
+        self.assertEqual(visible_guide_topics(name,{"labels":None},{},{"allowed"}),[])
+        special = "82689bebfa6a3c2fa9d6c7efbf78a5c542d60cb2.mp4"
+        self.assertEqual(visible_guide_topics(special,{"labels":[{"group":"guide","id":"guide:unconscious"}]},
+                         {},{"unconscious"}),[])
 
 if __name__=="__main__":
     unittest.main()
