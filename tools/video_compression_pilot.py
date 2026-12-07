@@ -60,13 +60,15 @@ def eligible(info):
             and s.get("color_transfer") not in ("smpte2084", "arib-std-b67"))
 
 
-def compress(source, candidate):
+def compress(source, candidate, crf=20):
+    if type(crf) is not int or crf not in (20, 23, 26):
+        raise ValueError("unsupported experimental CRF")
     old = probe(source)
     if not eligible(old):
         return {"status": "unsupported_source"}
     run(["ffmpeg", "-v", "error", "-xerror", "-nostdin", "-i", str(source),
          "-map", "0:v:0", "-map", "0:a?", "-c:v", "libx264", "-preset", "medium",
-         "-crf", "20", "-pix_fmt", "yuv420p", "-c:a", "copy", "-fps_mode", "passthrough",
+         "-crf", str(crf), "-pix_fmt", "yuv420p", "-c:a", "copy", "-fps_mode", "passthrough",
          "-movflags", "+faststart", "-threads", "2", str(candidate)])
     new = probe(candidate)
     v0 = next(s for s in old["streams"] if s["codec_type"] == "video")
