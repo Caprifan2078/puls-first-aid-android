@@ -32,6 +32,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.13'
+      - name: Install pinned image verification dependency
+        run: python3 -m pip install Pillow==11.3.0
       - name: Independent source regression tests
         run: |
           python3 -m unittest discover -s tools -p 'test_guide_example_pilot.py' -v
@@ -52,7 +54,6 @@ jobs:
       - name: Restore previously verified originals and previews without re-encoding
         run: |
           (cd compact-baseline && sha256sum -c apk.sha256)
-          python3 -m pip install Pillow==11.3.0
           python3 -m py_compile tools/reuse_verified_qa_media.py
           python3 tools/reuse_verified_qa_media.py prepare --baseline compact-baseline/app-debug.apk --out full-reuse-prepare.json
           python3 tools/audit_media_rights.py --mode qa
