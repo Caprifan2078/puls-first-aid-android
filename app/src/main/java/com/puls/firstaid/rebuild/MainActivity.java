@@ -113,7 +113,7 @@ public final class MainActivity extends Activity {
                     Log.i("PULS_QA","NATIVE_LANGUAGE_SYNC:"+language);
                 }
                 uiReady = true;
-                dismissStartupPanel();
+                revealReadyWeb(view);
                 Log.i("PULS_QA", "UI_READY:true");
             }
             else if (attempt < 30) view.postDelayed(() -> checkUiReady(view, generation, attempt + 1), 1000);
@@ -200,8 +200,11 @@ public final class MainActivity extends Activity {
         web = new WebView(this);
         web.setBackgroundColor(0xFF091923);
         FrameLayout host = new FrameLayout(this);
+        // Hide the loading view visually and from accessibility without disabling
+        // WebView's virtual descendants; the startup panel owns interaction until ready.
+        web.setVisibility(View.INVISIBLE);
+        web.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
         host.addView(web, new FrameLayout.LayoutParams(-1, -1));
-        web.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         ScrollView startupScroll = new ScrollView(this);
         startupScroll.setFillViewport(true);
         startupScroll.setBackgroundColor(0xFF091923);
@@ -343,7 +346,13 @@ public final class MainActivity extends Activity {
         startupPanel = null;
         if (panel != null && panel.getParent() instanceof ViewGroup)
             ((ViewGroup) panel.getParent()).removeView(panel);
-        if (web != null) web.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
+    }
+
+    private void revealReadyWeb(WebView view) {
+        // Only the generation-checked readiness callback may reveal this view.
+        view.setVisibility(View.VISIBLE);
+        dismissStartupPanel();
+        view.sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED);
     }
 
     private void startWeb(String url) {

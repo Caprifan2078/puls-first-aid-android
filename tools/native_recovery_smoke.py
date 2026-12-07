@@ -355,6 +355,17 @@ def english_sos_visible(nodes):
     return heading and question and language and call
 
 
+def russian_sos_visible(nodes):
+    """Require the Russian route and its interactive controls after a real tap."""
+    heading = any(n.get("text") == "Экстренная помощь" for n in nodes)
+    question = any(n.get("text") == "Что произошло?" for n in nodes)
+    language = button(nodes, ("Переключить на английский",)) is not None
+    call = any(n.get("content-desc") == "Вызвать помощь"
+               and n.get("clickable") == "true" and n.get("enabled") == "true"
+               for n in nodes)
+    return heading and question and language and call
+
+
 def verify_language_recovery():
     """Change language in native UI and retry the WebView, with no network."""
     start("puls_qa_hold_startup")
@@ -370,8 +381,11 @@ def verify_language_recovery():
     tap(retry)
     wait_log("NATIVE_LANGUAGE_SYNC:en", "native-language-sync.txt")
     wait_log("UI_READY:true", "native-language-web.txt")
-    dump("native-language-web", english_sos_visible, timeout=45)
-    print("PASS: native English choice survives WebView recovery", flush=True)
+    nodes = dump("native-language-web", english_sos_visible, timeout=45)
+    # Exercise the recovered accessible control, not just the rendered pixels.
+    tap(require_button(nodes, ("Switch to Russian",)))
+    dump("native-language-web-ru", russian_sos_visible, timeout=30)
+    print("PASS: native English choice survives WebView recovery and accessible language toggle works", flush=True)
 
 
 def main():

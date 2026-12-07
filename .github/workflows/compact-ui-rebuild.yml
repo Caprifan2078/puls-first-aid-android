@@ -1,7 +1,7 @@
 name: PULS compact UI rebuild from tested media
 on:
   push:
-    branches: [qa/puls-medicine-search-render-perf-20261207, qa/puls-gallery-late-preview-20261207, qa/puls-reuse-verified-media-20261205]
+    branches: [qa/puls-webview-accessibility-recovery-20261207, qa/puls-medicine-search-render-perf-20261207, qa/puls-gallery-late-preview-20261207, qa/puls-reuse-verified-media-20261205]
     paths: ['tools/reuse_verified_qa_media.py','tools/browser_review_smoke.mjs','.github/workflows/compact-ui-rebuild.yml']
   workflow_dispatch:
 permissions:
