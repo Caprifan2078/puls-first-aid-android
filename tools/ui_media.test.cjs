@@ -1197,3 +1197,10 @@ test('pretokenized emergency search retains complete bilingual ordered ranking',
  const old=run(legacy),next=run(js);
  assert.deepEqual(next.answers,old.answers);assert.equal(next.checked,3039);assert.ok(next.normCalls<old.normCalls/3);
 });
+
+
+test('equivalent home and SOS search inputs keep result DOM and distinguish blank from punctuation',()=>{
+ const source=js.slice(js.indexOf("function emergencySearchKey("),js.indexOf("function homeSearchResults("));
+ const norm=js.split("\n").find(x=>x.startsWith("const norm="));
+ assert.deepEqual(new Function(norm+"\n"+source+"\n"+"let renders=0,writes=0;const browse={hidden:false},result={hidden:true,dataset:{},set innerHTML(x){writes++}};const calls=[];\n const run=(q,lang=\"ru\",context=\"112\")=>{syncEmergencySearch(browse,result,q,emergencySearchKey(q,lang,context),()=>{renders++;return \"result\"});calls.push([browse.hidden,result.hidden,writes,renders])};\n run(\"\");run(\" \");run(\"инсульт\");run(\"ИНСУЛЬТ \");run(\"инсульт!!!\");run(\"ожог\");run(\"ожог\",\"en\");run(\"ожог\",\"en\",\"911\");run(\"!!!\");run(\"???\");run(\"\");run(\" \");\n return calls;")(),[[false,true,1,0],[false,true,1,0],[true,false,2,1],[true,false,2,1],[true,false,2,1],[true,false,3,2],[true,false,4,3],[true,false,5,4],[true,false,6,5],[true,false,6,5],[false,true,7,5],[false,true,7,5]]);
+});
