@@ -629,7 +629,12 @@ const MED_INFO="https://www.nhs.uk/medicines/";
 const medicineSearchIndex=new WeakMap();
 function medicineHay(m){let hay=medicineSearchIndex.get(m);if(hay===undefined){hay=norm(m.ru+" "+m.en+" "+(m.aliases||""));medicineSearchIndex.set(m,hay)}return hay}
 function medMatches(m,q){const terms=norm(q).split(" ").filter(Boolean);if(!terms.length)return !String(q??"").trim();return terms.every(w=>medicineHay(m).includes(w))}
-function medicineExactName(m,query){return !!query&&(norm(m.ru)===query||norm(m.en)===query)}
+function medicineExactName(m,query){
+ if(!query)return false;
+ const cache=medicineExactName.cache||(medicineExactName.cache=new WeakMap());
+ let names=cache.get(m);if(!names){names=[norm(m.ru),norm(m.en)];cache.set(m,names)}
+ return names[0]===query||names[1]===query
+}
 function medRows(q){
  const query=norm(q),terms=query.split(" ").filter(Boolean);
  if(!terms.length)return String(q??"").trim()?[]:MEDICINES.slice();
@@ -640,6 +645,9 @@ function medRows(q){
 function medicineGroupOrder(q,rows,groups){
  const query=norm(q),exact=new Set(rows.filter(m=>medicineExactName(m,query)).map(m=>m.group));
  return groups.filter(g=>exact.has(g[0])).concat(groups.filter(g=>!exact.has(g[0])));
+}
+function medicineResultKey(q,rows){
+ return [q.trim()?"search":"browse",...medicineGroupOrder(q,rows,MED_GROUPS).map(g=>g[0]),"|",...rows.map(m=>m.id)].join("|")
 }
 const MED_LICENSE_URLS=new Set(["https://creativecommons.org/publicdomain/zero/1.0/","https://creativecommons.org/licenses/by-sa/4.0/","https://creativecommons.org/licenses/by-sa/3.0/","https://creativecommons.org/publicdomain/mark/1.0/","https://creativecommons.org/licenses/by/3.0/","https://creativecommons.org/licenses/by/4.0/"]);
 function safeTopicId(value){try{return decodeURIComponent(value||"")}catch(_){return ""}}
@@ -704,10 +712,18 @@ function renderMedicineGroups(q,rows=medRows(q)){
 }
 function renderMedicineShelf(){
  const ru=state.lang==="ru",rows=medRows(medicineQuery);
- return '<section class="medicine-shelf">'+searchField("medicine-search",medicineQuery,ru?"Название или действующее вещество":"Name or active ingredient",ru?"Поиск препарата":"Find a medicine")+'<p class="minor medicine-result-count" role="status" id="medicine-count">'+rows.length+' / '+MEDICINES.length+'</p><p class="minor medicine-reference-note">'+(ru?"Справочный перечень, не рекомендация к приёму. Не определяйте препарат по фото; сверяйте упаковку и инструкцию.":"Reference only, not a treatment recommendation. Never identify medicines by photo; check the label and leaflet.")+'</p><div id="medicine-results">'+renderMedicineGroups(medicineQuery,rows)+'</div><details class="panel secondary"><summary>'+(ru?"Инструкции и безопасность":"Leaflets and safety")+'</summary><p>'+(ru?"Дозировки, противопоказания и правила отпуска зависят от конкретного препарата. Проверяйте местную инструкцию и назначение врача.":"Doses, contraindications and supply rules vary by product. Follow the local leaflet and clinician's instructions.")+'</p><a class="link" href="'+MED_INFO+'">NHS · '+(ru?"Справочник лекарств (англ., интернет)":"Medicines reference (online)")+'</a><p class="minor">'+(ru?"Для России: найдите в ГРЛС точное торговое название, производителя, форму и дозировку. Иностранная справочная страница не заменяет российскую инструкцию.":"For Russia: find the exact brand, manufacturer, formulation and strength in the national register. Foreign reference pages do not replace the local leaflet.")+'</p><a class="link" href="https://grls.rosminzdrav.ru/GRLS.aspx">'+(ru?"ГРЛС Минздрава России (интернет)":"Russian Ministry of Health register (online)")+'</a></details></section>';
+ return '<section class="medicine-shelf">'+searchField("medicine-search",medicineQuery,ru?"Название или действующее вещество":"Name or active ingredient",ru?"Поиск препарата":"Find a medicine")+'<p class="minor medicine-result-count" role="status" id="medicine-count">'+rows.length+' / '+MEDICINES.length+'</p><p class="minor medicine-reference-note">'+(ru?"Справочный перечень, не рекомендация к приёму. Не определяйте препарат по фото; сверяйте упаковку и инструкцию.":"Reference only, not a treatment recommendation. Never identify medicines by photo; check the label and leaflet.")+'</p><div id="medicine-results" data-med-result-key="'+esc(medicineResultKey(medicineQuery,rows))+'">'+renderMedicineGroups(medicineQuery,rows)+'</div><details class="panel secondary"><summary>'+(ru?"Инструкции и безопасность":"Leaflets and safety")+'</summary><p>'+(ru?"Дозировки, противопоказания и правила отпуска зависят от конкретного препарата. Проверяйте местную инструкцию и назначение врача.":"Doses, contraindications and supply rules vary by product. Follow the local leaflet and clinician's instructions.")+'</p><a class="link" href="'+MED_INFO+'">NHS · '+(ru?"Справочник лекарств (англ., интернет)":"Medicines reference (online)")+'</a><p class="minor">'+(ru?"Для России: найдите в ГРЛС точное торговое название, производителя, форму и дозировку. Иностранная справочная страница не заменяет российскую инструкцию.":"For Russia: find the exact brand, manufacturer, formulation and strength in the national register. Foreign reference pages do not replace the local leaflet.")+'</p><a class="link" href="https://grls.rosminzdrav.ru/GRLS.aspx">'+(ru?"ГРЛС Минздрава России (интернет)":"Russian Ministry of Health register (online)")+'</a></details></section>';
 }
 let medicineBrowseGroups=[];
-function updateMedicineSearch(q){if(!medicineQuery.trim())medicineBrowseGroups=[...document.querySelectorAll(".medicine-group[open]")].map(d=>d.dataset.group);medicineQuery=q;const rows=medRows(q),results=$("#medicine-results"),disclosures=medicineDisclosureSnapshot(results);results.innerHTML=renderMedicineGroups(q,rows);restoreMedicineGroups(medicineBrowseGroups,q);restoreMedicineDisclosures(results,disclosures);$("#medicine-count").textContent=rows.length+" / "+MEDICINES.length}
+function updateMedicineSearch(q){
+ const results=$("#medicine-results");if(!results)return;
+ if(!medicineQuery.trim())medicineBrowseGroups=[...document.querySelectorAll(".medicine-group[open]")].map(d=>d.dataset.group);
+ medicineQuery=q;const rows=medRows(q),key=medicineResultKey(q,rows);
+ if(results.dataset.medResultKey===key)return;
+ const disclosures=medicineDisclosureSnapshot(results);results.innerHTML=renderMedicineGroups(q,rows);results.dataset.medResultKey=key;
+ restoreMedicineGroups(medicineBrowseGroups,q);restoreMedicineDisclosures(results,disclosures);
+ $("#medicine-count").textContent=rows.length+" / "+MEDICINES.length
+}
 function medicineDisclosureSnapshot(root){return [...root.querySelectorAll("[data-med-id]")].flatMap(row=>[...row.querySelectorAll(":scope .med-info[open],:scope .photo-credit[open]")].map(d=>[row.dataset.medId,d.classList.contains("med-info")?"info":"credit"]))}
 function restoreMedicineDisclosures(root,snapshot){const open=new Map();for(const [id,kind] of snapshot){if(!open.has(id))open.set(id,new Set());open.get(id).add(kind)}for(const row of root.querySelectorAll("[data-med-id]")){const flags=open.get(row.dataset.medId);if(!flags)continue;for(const [kind,selector] of [["info",".med-info"],["credit",".photo-credit"]]){const d=row.querySelector(selector);if(d&&flags.has(kind))d.open=true}}}
 function loadMedicineMedia(){

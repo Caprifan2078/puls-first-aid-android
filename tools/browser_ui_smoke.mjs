@@ -213,6 +213,11 @@ try{
   assert.equal(await page.locator(".medicine-row").count(),1);
   await page.locator(".med-info summary").click();
   assert.ok(await page.locator(".med-info a.link").isVisible());
+  await page.locator(".medicine-row").evaluate(el=>{window.qaMedicineRow=el;window.qaMedicineInfo=el.querySelector(".med-info")});
+  await page.locator("#medicine-search").fill("РЕГИДРОН ");
+  assert.equal(await page.evaluate(()=>window.qaMedicineRow===document.querySelector(".medicine-row")&&window.qaMedicineInfo===document.querySelector(".med-info")),true,"equivalent search must retain existing DOM");
+  assert.ok(await page.locator(".med-info a.link").isVisible(),"open details survive equivalent query");
+  assert.equal(await page.locator("#medicine-search").inputValue(),"РЕГИДРОН ");
   await page.locator("#medicine-search").fill("zznoresults");
   assert.equal(await page.locator(".medicine-row").count(),0);
   await page.locator('[data-action="clear-medicine-search"]').click();
