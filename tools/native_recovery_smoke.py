@@ -268,9 +268,29 @@ def total_pss_kb(output):
     return int(matches[0]) if len(matches) == 1 else None
 
 
+STARTUP_PHASES = ('web_start', 'panel_ready', 'web_created', 'load_dispatched', 'page_finished', 'ui_ready')
+
+
+def startup_phase_timings(output):
+    """One complete generation from the current launch; monotonic elapsed ms."""
+    matches = re.findall(r'^I/PULS_QA\s*\(\s*(\d+)\): STARTUP_PHASE:(\d+):([a-z_]+):(\d+)\s*$', output, re.MULTILINE)
+    if len(matches) != len(STARTUP_PHASES):
+        raise ValueError('Missing or duplicate startup phase markers')
+    if len({(pid, generation) for pid, generation, _, _ in matches}) != 1:
+        raise ValueError('Mixed startup processes or generations')
+    if tuple(phase for _, _, phase, _ in matches) != STARTUP_PHASES:
+        raise ValueError('Unexpected startup phase order')
+    times = [int(value) for _, _, _, value in matches]
+    if times[0] != 0 or any(a > b for a, b in zip(times, times[1:])):
+        raise ValueError('Invalid monotonic startup timings')
+    return {phase + '_ms': value for phase, value in zip(STARTUP_PHASES, times)}
+
+
 def capture_ready_metrics(started, launch):
     # The accessibility predicate has already passed. Keep raw memory evidence.
     result = dict(launch, accessible_home_observed_ms=round((time.monotonic()-started)*1000))
+    # wait_log saved the exact current-launch process markers before accessibility polling.
+    result["app_startup_elapsed"] = startup_phase_timings(Path("native-restart.txt").read_text(encoding="utf-8", errors="replace"))
     try:
         mem = adb("shell", "dumpsys", "meminfo", PACKAGE, check=False, timeout=15)
         Path("native-home-meminfo.txt").write_bytes(mem.stdout)
