@@ -151,6 +151,30 @@ try {
  assert.ok(await page.locator('.med-info > a.link[href="https://www.nhs.uk/medicines/paracetamol-for-adults/"]').isVisible());
  assert.deepEqual(errors,[]);
  console.log("PASS late medicine media, malformed manifest entry and focus preservation");
+ // An unrelated late photo must not rebuild the current result or steal focus.
+ await page.unroute("**/media/medicines/manifest.json");
+ let releaseUnrelated,unrelatedSeen;
+ const unrelatedGate=new Promise(r=>{releaseUnrelated=r}),unrelatedStarted=new Promise(r=>{unrelatedSeen=r});
+ await page.route("**/media/medicines/manifest.json",async route=>{
+  unrelatedSeen();await unrelatedGate;
+  await route.fulfill({json:[{id:"paracetamol",author:"Synthetic QA",license:"CC0 1.0",license_url:"https://creativecommons.org/publicdomain/zero/1.0/",source:"https://commons.wikimedia.org/wiki/File:Test-only-fixture.jpg"}]});
+ });
+ let unrelatedTimer;
+ try{
+  await page.goto("http://127.0.0.1:"+server.address().port+"/index.html?qa=unrelated-manifest#/kits/medicines",{waitUntil:"domcontentloaded"});
+  await Promise.race([unrelatedStarted,new Promise((_,reject)=>{unrelatedTimer=setTimeout(()=>reject(new Error("Unrelated manifest did not start")),10000)})]);
+  await page.locator("#medicine-search").fill("регидрон");
+  await page.locator(".med-info summary").click();
+  await page.locator("#medicine-search").focus();
+  await page.locator(".medicine-row").evaluate(el=>{window.qaUnrelatedRow=el;window.qaUnrelatedInfo=el.querySelector(".med-info")});
+ }finally{clearTimeout(unrelatedTimer);releaseUnrelated()}
+ await page.waitForFunction(()=>!!medicineMedia.paracetamol);
+ assert.equal(await page.evaluate(()=>window.qaUnrelatedRow===document.querySelector(".medicine-row")&&window.qaUnrelatedInfo===document.querySelector(".med-info")&&document.activeElement===document.querySelector("#medicine-search")),true);
+ assert.ok(await page.locator(".med-info a.link").isVisible());
+ await page.locator("#medicine-search").fill("парацетамол");
+ await page.waitForFunction(()=>document.querySelector(".medicine-row img")?.naturalWidth>0);
+ assert.deepEqual(errors,[]);
+ console.log("PASS unrelated late medicine photo preserves DOM and becomes available on matching search");
  // Real image decode and network error: preserve the valid thumbnail, then retry.
  const reviewFile="a".repeat(40)+".jpg";
  const digest=createHash("sha256").update(photoBytes).digest("hex");

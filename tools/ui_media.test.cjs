@@ -1148,3 +1148,30 @@ test('late preview manifest recovers hidden originals without rerender or steali
   assert.equal(x.loaded,true);assert.equal(x.hidden,!available);assert.equal(x.buttonHidden,!available);assert.equal(x.removed,Number(available));assert.equal(x.focusCount,Number(available&&focused));assert.equal(x.src,(available?"media/review-previews/":"media/review/")+"a".repeat(40)+".jpg");assert.ok(available?x.warning.startsWith(lang==="ru"?"Оригинал":"Original"):!x.warning);assert.equal(x.pressed,available?"false":undefined);
  }
 });
+
+
+test('medicine search cache preserves exact ranking and avoids redundant result rebuilds',()=>{
+ const fixture="let medicineQuery=\"\",medicineBrowseGroups=[],renders=0,restores=0,updates=0;\n const MEDICINES=[{id:\"a\"},{id:\"b\"}],MED_GROUPS=[[\"g\"]];\n const norm=s=>s.trim().toLowerCase().replace(/\\s+/g,\" \");\n const medRows=q=>!q.trim()?MEDICINES:norm(q)===\"a\"||norm(q)===\"ab\"?[MEDICINES[0]]:norm(q)===\"b\"?[MEDICINES[1]]:[];\n const medicineGroupOrder=()=>MED_GROUPS;\n const group={dataset:{group:\"g\"},open:true};\n const document={querySelectorAll:()=>[group]};\n const results={dataset:{medResultKey:\"browse|g|||a|b\"},set innerHTML(v){renders++}};\n const count={set textContent(v){updates++}};\n const $=q=>q===\"#medicine-results\"?results:count;\n const medicineDisclosureSnapshot=()=>[],renderMedicineGroups=()=>\"\",restoreMedicineGroups=()=>restores++,restoreMedicineDisclosures=()=>{};\n";
+ const key=js.slice(js.indexOf("function medicineResultKey("),js.indexOf("const MED_LICENSE_URLS="));
+ const update=js.slice(js.indexOf("function updateMedicineSearch("),js.indexOf("function medicineDisclosureSnapshot("));
+ const tail="updateMedicineSearch(\" \");updateMedicineSearch(\"a\");updateMedicineSearch(\"A \");updateMedicineSearch(\"ab\");updateMedicineSearch(\"b\");updateMedicineSearch(\"???\");updateMedicineSearch(\"!!!\");updateMedicineSearch(\"\");return {renders,restores,updates,query:medicineQuery};";
+ assert.deepEqual(new Function(fixture+key+update+tail)(),{renders:4,restores:4,updates:4,query:""});
+ const source=js.slice(js.indexOf("const MEDICINES="),js.indexOf("const MED_LICENSE_URLS="));
+ const n=js.split("\n").find(l=>l.startsWith("const norm="));
+ const ctx=createSliceContext();vm.runInContext(n+"\n"+source,ctx);
+ const result=vm.runInContext("(()=>{let checks=0;for(const m of MEDICINES)for(const name of [m.ru,m.en])for(const q of [name,name.toUpperCase()+\" \",name.slice(0,Math.max(1,Math.floor(name.length/2)))]){const normalized=norm(q),matches=MEDICINES.filter(x=>normalized.split(\" \").filter(Boolean).every(w=>medicineHay(x).includes(w))),exact=x=>norm(x.ru)===normalized||norm(x.en)===normalized;const expected=matches.filter(exact).concat(matches.filter(x=>!exact(x)));const got=medRows(q);if(got.map(x=>x.id).join(\",\")!==expected.map(x=>x.id).join(\",\"))throw Error(\"rank parity \"+q);const groups=medicineGroupOrder(q,got,MED_GROUPS),first=new Set(expected.filter(exact).map(x=>x.group));const expectedGroups=MED_GROUPS.filter(g=>first.has(g[0])).concat(MED_GROUPS.filter(g=>!first.has(g[0])));if(groups.map(g=>g[0]).join(\",\")!==expectedGroups.map(g=>g[0]).join(\",\"))throw Error(\"group parity \"+q);checks++}return checks})()",ctx);
+ assert.equal(result,medicineCount*6);
+});
+
+
+test('late medicine media skips unrelated or empty manifest rerenders',async()=>{
+ const fixture="const MEDICINES=[{id:\"a\"},{id:\"b\"}],medicineMedia=Object.create(null),medicineQuery=\"a\";\n const valid={id:\"b\",author:\"Fixture\",license:\"CC0\",source:\"https://commons.wikimedia.org/wiki/File:Fixture.jpg\",license_url:\"https://creativecommons.org/publicdomain/zero/1.0/\"};\n const MED_LICENSE_URLS=new Set([valid.license_url]);\n let renders=0,restores=0,library=0;\n const results={querySelectorAll:()=>[],set innerHTML(v){renders++}};\n const $=q=>q===\"#medicine-results\"?results:null;\n const location={hash},window={scrollY:0};\n const medRows=()=>MEDICINES.filter(m=>m.id===query);\n const medicineDisclosureSnapshot=()=>[],renderMedicineGroups=()=>\"\",restoreMedicineGroups=()=>{},restoreMedicineDisclosures=()=>{},restoreRouteScroll=()=>restores++,refreshLibraryStatus=()=>library++;\n const payload=kind===\"invalid\"?[null,{...valid,id:\"unknown\"},{...valid,license_url:\"https://example.invalid/\"}]:kind===\"valid\"?[valid]:[];\n const fetch=async()=>({ok:kind!==\"missing\",json:async()=>payload});\n";
+ const source=js.slice(js.indexOf("function loadMedicineMedia(){"),js.indexOf("// Original PULS equipment pictograms"));
+ const tail="loadMedicineMedia();for(let i=0;i<20;i++)await Promise.resolve();return {renders,restores,library,stored:Object.keys(medicineMedia).join(\",\")};";
+ const AsyncFunction=Object.getPrototypeOf(async function(){}).constructor;
+ for(const kind of ["missing","invalid","valid","empty"])for(const query of ["a","b"])for(const hash of ["#/kits/medicines","#/more","#/home"]){
+  const x=await new AsyncFunction("kind","query","hash",fixture+source+tail)(kind,query,hash);
+  const expected=Number(kind==="valid"&&query==="b"&&hash==="#/kits/medicines");
+  assert.equal(x.renders,expected);assert.equal(x.restores,expected);assert.equal(x.library,Number(kind==="valid"&&hash==="#/more"));assert.equal(x.stored,kind==="valid"?"b":"");
+ }
+});
