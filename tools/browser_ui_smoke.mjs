@@ -306,6 +306,8 @@ try{
   await page.locator("#search").fill("инсульт");
   assert.ok(await page.locator('#results a[href="#/topic/stroke"]').count());
   await noOverflow();
+  // Earlier reload scenarios intentionally create a new document and new nav nodes.
+  await page.evaluate(()=>{window.qaNavLinks=[...document.querySelectorAll("#nav a")]});
   await page.locator("#langbtn").click();
   assert.equal(await page.locator("html").getAttribute("lang"),"en");
   assert.equal(await page.evaluate(()=>window.qaNavLinks.every((link,i)=>link===document.querySelectorAll("#nav a")[i])),true,"navigation identity survives language change");

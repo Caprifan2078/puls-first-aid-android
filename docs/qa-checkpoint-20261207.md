@@ -60,3 +60,5 @@ Self-review caught an extra quotation mark in the first candidate status HTML. C
 
 
 Independent stacked navigation candidate: baseline drawNav rewrote all five links on every route update, even equivalent routes. Patch only active class, aria-current and bilingual label when changed; initial render/structural recovery remains original. Actual source isolated fixture: 12 full rebuilds -> 1 across 12 route/language states, 60 link-state comparisons identical including emergency/non-emergency guide mapping, all five DOM model identities retained and same-route update causes zero attribute/label writes. Added persistent regression plus actual browser focus/identity/active-tab/locale assertions. Separate branch so full native rebuild on PR119 is not cancelled. No medical or media changes. Browser CI pending; no device latency claim.
+
+Self-review of browser regression: the suite intentionally reloads twice before language change; reset the node identity snapshot immediately before the locale action so the test measures within-document identity, not across document reloads. No product code change.
