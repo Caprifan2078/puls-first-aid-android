@@ -1175,3 +1175,25 @@ test('late medicine media skips unrelated or empty manifest rerenders',async()=>
   assert.equal(x.renders,expected);assert.equal(x.restores,expected);assert.equal(x.library,Number(kind==="valid"&&hash==="#/more"));assert.equal(x.stored,kind==="valid"?"b":"");
  }
 });
+
+
+test('exact topic index preserves ordering, same-label group matching and replacement archive identity at 5000 rows',()=>{
+ const original="function reviewRows(q=\"\",kind=\"\",group=\"\",target=\"\",source=reviewMedia||guideOriginalRows){\n const terms=q.trim().normalize(\"NFC\").toLowerCase().replaceAll(\"ё\",\"е\").split(/\\s+/).filter(Boolean);\n const cache=reviewRows.cache||(reviewRows.cache=new WeakMap());\n return (source||[]).filter(r=>{if(kind&&!r.file.endsWith(kind===\"video\"?\".mp4\":\".jpg\"))return false;if((group||target)&&!(r.labels||[]).some(x=>(!group||x.group===group)&&(!target||x.id===target)))return false;if(target===\"guide:unconscious\"&&r.file===\"82689bebfa6a3c2fa9d6c7efbf78a5c542d60cb2.mp4\")return false;if(!terms.length)return true;let text=cache.get(r);if(text===undefined){text=[r.title,r.author,...(r.labels||[]).flatMap(x=>[x.ru,x.en])].join(\" \").normalize(\"NFC\").toLowerCase().replaceAll(\"ё\",\"е\");cache.set(r,text)}return terms.every(term=>text.includes(term))})\n}\n";
+ const current=js.slice(js.indexOf("function reviewRows("),js.indexOf("function reviewCards("));
+ const fixture="let reads=0;\n const source=Array.from({length:5000},(_,i)=>{\n  const labels=[{id:\"guide:g\"+(i%162),group:\"guide\",ru:\"Тема\",en:\"Topic\"},{id:\"medicine:m\"+(i%534),group:\"medicine\",ru:\"Лекарство\",en:\"Medicine\"}];\n  if(i%9===0)labels.push(labels[0]);\n  return {file:i.toString(16).padStart(40,\"0\")+(i%3?\".jpg\":\".mp4\"),title:i%2?\"Йод\":\"Café\",author:\"QA\",get labels(){reads++;return labels}};\n });\n source.push({file:\"82689bebfa6a3c2fa9d6c7efbf78a5c542d60cb2.mp4\",labels:[{id:\"guide:unconscious\",group:\"guide\"}]});\n const targets=Array.from({length:162},(_,i)=>\"guide:g\"+i).concat(Array.from({length:534},(_,i)=>\"medicine:m\"+i),[\"guide:unconscious\",\"guide:unknown\"]);\n const queries=targets.flatMap(t=>[[\"\",\"\",\"\",t],[\"йод\",\"photo\",\"\",t],[\"QA\",\"video\",\"guide\",t]]);\n const answers=queries.map(q=>reviewRows(...q,source).map(r=>r.file).join(\",\"));\n const replacement=[{file:\"replacement.jpg\",labels:[{id:\"guide:g0\",group:\"guide\"}]}];\n answers.push(reviewRows(\"\",\"\",\"guide\",\"guide:g0\",replacement).map(r=>r.file).join(\",\"));\n answers.push(reviewRows(\"\",\"\",\"guide\",\"guide:g0\",source).map(r=>r.file).join(\",\"));\n return {answers,reads,queries:queries.length+2};";
+ const baseline=new Function(original+fixture)(),optimized=new Function(current+fixture)();
+ assert.deepEqual(optimized.answers,baseline.answers);
+ assert.equal(optimized.queries,2096);
+ assert.ok(optimized.reads<baseline.reads/10);
+});
+
+
+test('pretokenized emergency search retains complete bilingual ordered ranking',()=>{
+ const pages=vm.runInNewContext(js.slice(js.indexOf("const PAGES="),js.indexOf("const NAV="))+"PAGES");
+ const source=function extract(s){return [s.split("\n").find(x=>x.startsWith("const norm=")).replace("const norm=s=>","const rawNorm=s=>"),"let normCalls=0;const norm=s=>{normCalls++;return rawNorm(s)};",s.split("\n").find(x=>x.startsWith("const match=")),s.slice(s.indexOf("function oneEdit("),s.indexOf("\n}",s.indexOf("function oneEdit("))+2),s.slice(s.indexOf("const SEARCH_PHRASES="),s.indexOf("function sosSearchResults("))].join("\n")};
+ const legacy=js.replace("const match=(p,q,query=norm(q).split(\" \").filter(w=>w.length>1).slice(0,8))=>{","const match=(p,q)=>{const query=norm(q).split(\" \").filter(w=>w.length>1).slice(0,8);").replace("const priority=phrasePriorities(normalized),terms=normalized.split(\" \").filter(w=>w.length>1),matchTerms=terms.slice(0,8);","const priority=phrasePriorities(normalized),terms=normalized.split(\" \").filter(w=>w.length>1);").replace('!match(p,normalized,matchTerms))return null;',"!match(p,normalized))return null;");
+ const driver="const queries=[...SEARCH_PHRASES.flatMap(x=>x[1]),...PAGES.flatMap(p=>[p.ru,p.en,p.id,p.ru.slice(0,6),p.en.slice(0,6)]),\"\",\" \",\"!!!\",\"a\",\"ё\",\"no matches zz\",\"baby not breathing\",\"A B C D E F G H I J\",\"one two three four five six seven eight nine ten\"];\n const answers=[];let checked=0;\n for(const q of queries)for(const [cat,critical] of [[\"all\",false],[\"all\",true],[\"children\",false]]){\n  const rows=searchTopicRows(q,cat,critical);\n  answers.push(rows.map(p=>p.id).join(\",\"));checked++;\n }\n return {answers,checked,normCalls};";
+ const run=s=>new Function("PAGES",source(s)+"\n"+driver)(pages);
+ const old=run(legacy),next=run(js);
+ assert.deepEqual(next.answers,old.answers);assert.equal(next.checked,3039);assert.ok(next.normCalls<old.normCalls/3);
+});
