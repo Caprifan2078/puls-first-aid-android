@@ -1,0 +1,41 @@
+name: PULS medicine browse paired benchmark
+on:
+  push:
+    branches: [qa/puls-medicine-late-photo-dom-20261207]
+    paths: ['tools/benchmark_medicine_browse.mjs','.github/workflows/medicine-browse-benchmark.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: puls-medicine-browse-benchmark-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  benchmark:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: c57a25a3edf9b18bff9ccc876ac2a952c9fa79a4
+          path: benchmark-baseline
+          sparse-checkout: |
+            app/src/main/assets/index.html
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          npm install --no-save --ignore-scripts playwright@1.56.1
+          npx playwright install chromium
+      - name: Compare exact route under identical local media fixtures
+        run: node tools/benchmark_medicine_browse.mjs benchmark-baseline/app/src/main/assets/index.html app/src/main/assets/index.html
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: PULS-medicine-browse-paired-benchmark
+          path: medicine-browse-benchmark.json
+          if-no-files-found: warn
