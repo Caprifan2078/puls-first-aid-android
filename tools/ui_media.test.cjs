@@ -1204,3 +1204,23 @@ test('equivalent home and SOS search inputs keep result DOM and distinguish blan
  const norm=js.split("\n").find(x=>x.startsWith("const norm="));
  assert.deepEqual(new Function(norm+"\n"+source+"\n"+"let renders=0,writes=0;const browse={hidden:false},result={hidden:true,dataset:{},set innerHTML(x){writes++}};const calls=[];\n const run=(q,lang=\"ru\",context=\"112\")=>{syncEmergencySearch(browse,result,q,emergencySearchKey(q,lang,context),()=>{renders++;return \"result\"});calls.push([browse.hidden,result.hidden,writes,renders])};\n run(\"\");run(\" \");run(\"инсульт\");run(\"ИНСУЛЬТ \");run(\"инсульт!!!\");run(\"ожог\");run(\"ожог\",\"en\");run(\"ожог\",\"en\",\"911\");run(\"!!!\");run(\"???\");run(\"\");run(\" \");\n return calls;")(),[[false,true,1,0],[false,true,1,0],[true,false,2,1],[true,false,2,1],[true,false,2,1],[true,false,3,2],[true,false,4,3],[true,false,5,4],[true,false,6,5],[true,false,6,5],[false,true,7,5],[false,true,7,5]]);
 });
+
+
+test('lazy medicine reference bodies preserve every bilingual detail and hydrate once',()=>{
+ const pre=js.split("\n").filter(l=>l.startsWith("const esc=")||l.startsWith("const norm=")).join("\n")+'\nconst state={lang:"ru"},t=k=>k;\n';
+ const source=js.slice(js.indexOf("const MEDICINES="),js.indexOf("const KIT_GROUPS="));
+ assert.equal(new Function(pre+source+"let count=0;\n for(const lang of [\"ru\",\"en\"]){\n  state.lang=lang;\n  for(const m of MEDICINES){\n   const full=renderMedDetails(m),lazy=renderMedDetails(m,true);let body=\"\",writes=0;\n   const detail={dataset:{medBody:m.id},closest:()=>({dataset:{medId:m.id}}),insertAdjacentHTML(where,html){if(where!==\"beforeend\")throw Error(\"position\");body+=html;writes++}};\n   if(!hydrateMedicineInfo(detail)||hydrateMedicineInfo(detail)||writes!==1)throw Error(\"hydrate \"+m.id);\n   if(lazy.replace(/ data-med-body=\"[^\"]+\"/,\"\").replace(\"</details>\",body+\"</details>\")!==full)throw Error(\"parity \"+lang+\" \"+m.id);\n   count++;\n  }\n }\n return count;")(),1068);
+ const counts=new Function(pre+source+"const report=[];for(const lang of [\"ru\",\"en\"]){state.lang=lang;const html=renderMedicineGroups(\"\");report.push({lang,chars:html.length,elements:(html.match(/<[a-z][a-z0-9-]*(?:\\s|>)/g)||[]).length,rows:(html.match(/class=\"medicine-row\"/g)||[]).length})}return report;")();
+ assert.equal(counts[0].rows,medicineCount);assert.equal(counts[1].rows,medicineCount);
+ assert.ok(counts.every(r=>r.elements<6851));
+});
+
+
+test('medicine hydration rejects cross-card and unknown identifiers without inserting any markup',()=>{
+ const ctx=createSliceContext({MEDICINES:[{id:"known"}],renderMedDetails:()=>{throw Error("must not render invalid card")}});
+ vm.runInContext(js.slice(js.indexOf("function hydrateMedicineInfo("),js.indexOf("function renderMedicineGroups(")),ctx);
+ for(const [id,owner] of [["known","other"],["unknown","unknown"],["","known"],["known",null]]){
+  ctx.d={dataset:{medBody:id},closest:()=>owner?{dataset:{medId:owner}}:null,insertAdjacentHTML(){throw Error("invalid insertion")}};
+  assert.equal(vm.runInContext("hydrateMedicineInfo(d)",ctx),false);
+ }
+});
