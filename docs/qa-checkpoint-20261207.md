@@ -37,3 +37,6 @@ Medicine browse render optimization: keep all 534 rows, group counts, inline ima
 
 
 Self-review: paracetamol has an emergency guide link before the main leaflet; browser fixture must verify both exact links rather than assume the first anchor is external. Correct selector to direct leaflet anchor and explicit overdose guide; add cross-card/unknown-ID hydration rejection fixtures. No product code change.
+
+
+PR118 exact head 17a0edb0de5a676436b9aba9ddf465a8c2d14ca6 passed run 47915847753: Chromium/WebKit 118/118 and all responsive/persistence/media cases; privacy passed. Late photo correction: matching late manifest previously replaced entire medicine result HTML even if user focused a leaflet link. Patch only matching mounted rows (photo, credit, status), no list or disclosure replacement, unrelated rows untouched. Extracted source render parity on all 534 synthetic photo-bearing medicines, 12 bilingual browse/search outputs byte-identical. Isolated matching/duplicate/unknown cases passed, syntax passed; existing 24-case loader test now asserts zero rebuilds and only relevant patches. Browser test now focuses actual leaflet link and requires node identity/open state after late image arrival and decode. Independent branch; no clinical or media bytes changed. CI pending.
