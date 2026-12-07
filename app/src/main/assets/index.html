@@ -1559,15 +1559,32 @@ function showLocalMediaFailure(media){
  retry.addEventListener("click",()=>{const src=media.getAttribute("src");if(!src)return;panel.remove();media.hidden=false;if(action)action.hidden=false;setGuidePhotoState(media,"loading");media.removeAttribute("src");media.setAttribute("src",src);if(media.tagName==="VIDEO")media.load()},{once:true});
  panel.append(p,retry);const anchor=media.closest(".aid-photo-viewport")||media;anchor.after(panel);
 }
+function restoreReviewPreviewAfterOriginalError(media,file){
+ if(media.tagName!=="IMG"||!/^[a-f0-9]{40}\.jpg$/.test(file||"")||media.getAttribute("src")!=="media/review/"+file||!reviewPreviewFiles.has(file))return false;
+ const host=media.closest(".review-card"),button=host?.querySelector("[data-review-original]");
+ if(!button)return false;
+ const ru=state.lang==="ru",d=reviewPreviewDimensions.get(file);
+ media.style.maxHeight="280px";
+ media.removeAttribute("width");media.removeAttribute("height");
+ if(d&&Number.isInteger(d.width)&&Number.isInteger(d.height)&&d.width>0&&d.height>0&&d.width<=640&&d.height<=640){media.setAttribute("width",String(d.width));media.setAttribute("height",String(d.height))}
+ button.setAttribute("aria-pressed","false");button.textContent=ru?"Открыть оригинал":"Open original";
+ let status=host.querySelector(".review-original-error");
+ if(!status){status=document.createElement("p");status.className="minor review-original-error";status.setAttribute("role","status");media.after(status)}
+ status.textContent=ru?"Оригинал не открылся. Показана миниатюра; оригинал можно открыть повторно.":"Original could not be opened. Showing thumbnail; you can retry the original.";
+ media.setAttribute("src","media/review-previews/"+file);
+ return true;
+}
 function handleReviewMediaError(media){
  const file=media.dataset.reviewPhoto;
  if(media.tagName==="IMG"&&/^[a-f0-9]{40}\.jpg$/.test(file||"")&&media.getAttribute("src")==="media/review-previews/"+file){
   // A valid manifest cannot guarantee that the packaged thumbnail decodes.
   // Use the original once and avoid requesting the broken preview again this session.
   reviewPreviewFiles.delete(file);reviewPreviewDimensions.delete(file);
+  media.closest(".review-card")?.querySelector(".review-original-error")?.remove();
   media.removeAttribute("width");media.removeAttribute("height");
   media.setAttribute("src","media/review/"+file);return;
  }
+ if(restoreReviewPreviewAfterOriginalError(media,file))return;
  showLocalMediaFailure(media);
 }
 document.addEventListener("error",ev=>{if(ev.target.matches?.(".medicine-row img")){handleMedicinePhotoError(ev.target);ev.target.remove();}if(ev.target.matches?.(".kit-photo img"))ev.target.closest(".kit-photo")?.remove();if(ev.target.matches?.(".aid-figure img,.aid-figure video"))showLocalMediaFailure(ev.target);else if(ev.target.matches?.(".review-card img[data-review-photo],.review-card video"))handleReviewMediaError(ev.target)},true);
@@ -1653,7 +1670,7 @@ document.addEventListener("click",e=>{const button=e.target.closest("[data-suppl
 
 document.addEventListener("click",e=>{if(!e.target.closest("#review-retry")||!isReviewRoute(location.hash)||!reviewFailed)return;loadReviewMedia(true);route(true)});
 document.addEventListener("click",e=>{if(!e.target.closest("#guide-example-retry")||!location.hash.startsWith("#/topic/")||!reviewFailed)return;const p=PAGES.find(x=>x.id===safeTopicId(location.hash.split("/")[2]));if(!p)return;loadReviewMedia(true);refreshGuideStepExamples(p)});
-document.addEventListener("click",e=>{const button=e.target.closest("[data-review-original]");if(!button)return;const file=button.dataset.reviewOriginal;if(!/^[a-f0-9]{40}\.jpg$/.test(file)||!(reviewMedia||guideOriginalRows)?.some(r=>r.file===file))return;const img=button.closest(".review-card")?.querySelector("img[data-review-photo]");if(!img)return;const open=button.getAttribute("aria-pressed")!=="true";img.src=(open||!reviewPreviewFiles.has(file)?"media/review/":"media/review-previews/")+file;img.style.maxHeight=open?"none":"280px";if(open){img.removeAttribute("width");img.removeAttribute("height")}else{const d=reviewPreviewDimensions.get(file);if(d&&Number.isInteger(d.width)&&Number.isInteger(d.height)&&d.width>0&&d.height>0&&d.width<=640&&d.height<=640){img.setAttribute("width",String(d.width));img.setAttribute("height",String(d.height))}}button.setAttribute("aria-pressed",String(open));button.textContent=state.lang==="ru"?(open?"Свернуть фото":"Открыть оригинал"):(open?"Collapse photo":"Open original")});
+document.addEventListener("click",e=>{const button=e.target.closest("[data-review-original]");if(!button)return;const file=button.dataset.reviewOriginal;if(!/^[a-f0-9]{40}\.jpg$/.test(file)||!(reviewMedia||guideOriginalRows)?.some(r=>r.file===file))return;const img=button.closest(".review-card")?.querySelector("img[data-review-photo]");if(!img)return;button.closest(".review-card")?.querySelector(".review-original-error")?.remove();const open=button.getAttribute("aria-pressed")!=="true";img.src=(open||!reviewPreviewFiles.has(file)?"media/review/":"media/review-previews/")+file;img.style.maxHeight=open?"none":"280px";if(open){img.removeAttribute("width");img.removeAttribute("height")}else{const d=reviewPreviewDimensions.get(file);if(d&&Number.isInteger(d.width)&&Number.isInteger(d.height)&&d.width>0&&d.height>0&&d.width<=640&&d.height<=640){img.setAttribute("width",String(d.width));img.setAttribute("height",String(d.height))}}button.setAttribute("aria-pressed",String(open));button.textContent=state.lang==="ru"?(open?"Свернуть фото":"Открыть оригинал"):(open?"Collapse photo":"Open original")});
 document.addEventListener("click",e=>{const b=e.target.closest("[data-reading-scale]");if(!b)return;const scale=Number(b.dataset.readingScale);if(!READING_SCALES.includes(scale))return;state.readingScale=scale;store.set("readingScale",scale);applyReadingStyle();document.querySelectorAll("[data-reading-scale]").forEach(x=>x.setAttribute("aria-pressed",String(Number(x.dataset.readingScale)===scale)));document.querySelectorAll("[data-reading-value]").forEach(x=>x.textContent=scale+"%")});
 document.addEventListener("change",e=>{if(!e.target.matches?.("[data-reading-spacing]"))return;state.readingSpacing=e.target.checked;store.set("readingSpacing",state.readingSpacing);applyReadingStyle()});
 /* Guided active recall; never rendered in emergency routes. Exact guide content only. */

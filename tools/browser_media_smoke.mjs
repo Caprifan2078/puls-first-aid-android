@@ -151,6 +151,44 @@ try {
  assert.ok(await page.locator('.med-info > a.link[href="https://www.nhs.uk/medicines/paracetamol-for-adults/"]').isVisible());
  assert.deepEqual(errors,[]);
  console.log("PASS late medicine media, malformed manifest entry and focus preservation");
+ // Real image decode and network error: preserve the valid thumbnail, then retry.
+ const reviewFile="a".repeat(40)+".jpg";
+ const digest=createHash("sha256").update(photoBytes).digest("hex");
+ const reviewRecord={file:reviewFile,sha256:digest,title:"QA gallery image",author:"Synthetic QA fixture",license:"CC0 1.0",license_url:"https://creativecommons.org/publicdomain/zero/1.0/",source:"https://commons.wikimedia.org/wiki/File:Test-only-fixture.jpg",clinical_approval:false,rights_review:"pending",visual_review:"pending",labels:[{id:"guide:cpr",group:"guide",ru:"СЛР",en:"CPR"}]};
+ const thumb={...reviewRecord,original_sha256:digest,bytes:photoBytes.length,width:320,height:180};
+ let originalAttempts=0,originalHealthy=false;
+ await page.route("**/media/review/manifest.json",r=>r.fulfill({json:{schema:1,review_only:[reviewRecord]}}));
+ await page.route("**/media/review-previews/manifest.json",r=>r.fulfill({json:{schema:1,items:[thumb]}}));
+ await page.route("**/media/review-previews/"+reviewFile,r=>r.fulfill({contentType:"image/jpeg",body:photoBytes}));
+ await page.route("**/media/review/"+reviewFile,r=>{originalAttempts++;return originalHealthy?r.fulfill({contentType:"image/jpeg",body:photoBytes}):r.fulfill({status:404,body:"test failure"})});
+ await page.goto("http://127.0.0.1:"+server.address().port+"/index.html?qa=gallery-original#/review");
+ await page.waitForFunction(()=>!reviewLoading&&Array.isArray(reviewMedia)&&reviewPreviewFiles.size===1);
+ // The early gallery intentionally renders originals before previews resolve; use a fresh route.
+ await page.evaluate(()=>location.hash="#/more");
+ await page.waitForURL(u=>u.hash==="#/more");
+ await page.evaluate(()=>location.hash="#/review");
+ const card=page.locator(".review-card").first(),photo=card.locator("img"),openOriginal=card.locator("[data-review-original]");
+ await page.waitForFunction(()=>{const img=document.querySelector(".review-card img");return img?.getAttribute("src")?.startsWith("media/review-previews/")&&img.naturalWidth>0});
+ await openOriginal.click();
+ await card.locator(".review-original-error").waitFor({state:"visible"});
+ await page.waitForFunction(()=>{const img=document.querySelector(".review-card img");return img?.getAttribute("src")?.startsWith("media/review-previews/")&&img.naturalWidth>0});
+ assert.ok(await photo.isVisible());
+ assert.equal(await openOriginal.getAttribute("aria-pressed"),"false");
+ assert.equal(await card.locator(".media-recovery").count(),0);
+ assert.match(await card.locator(".review-original-error").innerText(),/Оригинал не открылся|Original could not be opened/);
+ originalHealthy=true;
+ const beforeRetry=originalAttempts;
+ await openOriginal.click();
+ await page.waitForFunction(()=>{const img=document.querySelector(".review-card img");return img?.getAttribute("src")?.startsWith("media/review/")&&img.complete&&img.naturalWidth>0});
+ assert.ok(originalAttempts>beforeRetry);
+ assert.equal(await card.locator(".review-original-error").count(),0);
+ assert.equal(await openOriginal.getAttribute("aria-pressed"),"true");
+ await openOriginal.click();
+ await page.waitForFunction(()=>document.querySelector(".review-card img")?.getAttribute("src")?.startsWith("media/review-previews/"));
+ assert.equal(await openOriginal.getAttribute("aria-pressed"),"false");
+ assert.deepEqual(errors,[]);
+ await page.screenshot({path:"puls-gallery-original-retry.png"});
+ console.log("PASS gallery original 404: decoded thumbnail retained, retry succeeds, collapse restored");
  await ctx.close();
 } finally {
  await browser?.close();

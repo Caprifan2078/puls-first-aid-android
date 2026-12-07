@@ -1127,3 +1127,11 @@ test('gallery group and topic must match the same association and reset clears a
  assert.deepEqual(JSON.parse(vm.runInContext("JSON.stringify(reviewFilterSnapshot())",ctx)),{q:"",kind:"",group:"",topic:"",offset:0});
  assert.equal(focused,1);assert.equal(updates,1);
 });
+
+
+test('original failure retains valid preview and avoids retry loop in both languages',()=>{
+ const source=js.slice(js.indexOf("function restoreReviewPreviewAfterOriginalError("),js.indexOf('document.addEventListener("error"',js.indexOf("function handleReviewMediaError(")));
+ const setup="const file=\"a\".repeat(40)+\".jpg\";\n const attrs={src:\"media/review/\"+file,width:\"640\",height:\"480\"},button={textContent:\"\",setAttribute(k,v){this[k]=v}};\n let status=null,generic=0;\n const host={querySelector(q){return q===\".review-original-error\"?status:button}};\n const media={tagName:\"IMG\",dataset:{reviewPhoto:file},style:{maxHeight:\"none\"},getAttribute:k=>attrs[k],setAttribute(k,v){attrs[k]=v},removeAttribute(k){delete attrs[k]},closest:()=>host,after(p){status=p}};\n const reviewPreviewFiles=new Set([file]),reviewPreviewDimensions=new Map([[file,{width:320,height:240}]]);\n const document={createElement(){return {setAttribute(k,v){this[k]=v},remove(){status=null}}}};\n const showLocalMediaFailure=()=>generic++;\n const state={lang};\n";
+ const assertions="handleReviewMediaError(media);\n check(attrs.src===\"media/review-previews/\"+file,\"thumbnail restored\");\n check(generic===0,\"generic hide avoided\");\n check(button[\"aria-pressed\"]===\"false\",\"toggle reset\");\n check(button.textContent===(lang===\"ru\"?\"Открыть оригинал\":\"Open original\"),\"localized action\");\n check(attrs.width===\"320\"&&attrs.height===\"240\"&&media.style.maxHeight===\"280px\",\"dimensions\");\n check(status?.role===\"status\"&&status.textContent.length>0,\"visible warning\");\n handleReviewMediaError(media);\n check(!reviewPreviewFiles.has(file)&&!reviewPreviewDimensions.has(file)&&status===null,\"bad preview quarantined\");\n check(attrs.src===\"media/review/\"+file,\"single original fallback\");\n handleReviewMediaError(media);\n check(generic===1,\"both files failed: generic recovery\");\n";
+ for(const lang of ["ru","en"])new Function("lang","check",setup+source+assertions)(lang,(ok,msg)=>assert.ok(ok,msg));
+});
