@@ -2,7 +2,7 @@ import unittest
 import subprocess
 from unittest.mock import patch
 import xml.etree.ElementTree as ET
-from native_recovery_smoke import PACKAGE, app_nodes, bounds, button, require_button, guide_controls, DIAL, STOP, disable_network, verify_offline, no_default_network, app_crash_detected, english_sos_visible, russian_sos_visible, home_web_visible
+from native_recovery_smoke import PACKAGE, app_nodes, bounds, button, require_button, guide_controls, DIAL, STOP, disable_network, verify_offline, no_default_network, app_crash_detected, english_sos_visible, russian_sos_visible, home_web_visible, launch_timings, total_pss_kb
 
 
 def fixture(package=PACKAGE, labels=(), rect="[0,0][100,50]", enabled="true"):
@@ -105,6 +105,15 @@ class RecoveryHarnessTest(unittest.TestCase):
         call.set("enabled","true")
         root[2].set("clickable","false")
         self.assertFalse(check())
+
+    def test_performance_parser_distinguishes_activity_from_ready(self):
+        report = "Status: ok\nLaunchState: COLD\nTotalTime: 1606\nWaitTime: 1694\nComplete\n"
+        self.assertEqual(launch_timings(report), {"launch_state":"COLD","TotalTime_ms":1606,"WaitTime_ms":1694})
+        self.assertEqual(launch_timings("TotalTime: 1\nTotalTime: 2\nWaitTime: -1\n"), {})
+        self.assertEqual(launch_timings("LaunchState: HOT\nTotalTime: 0\n"), {"launch_state":"HOT","TotalTime_ms":0})
+        self.assertEqual(total_pss_kb(" TOTAL PSS: 123456  TOTAL RSS: 234567"),123456)
+        self.assertIsNone(total_pss_kb("TOTAL RSS: 234567"))
+        self.assertIsNone(total_pss_kb("TOTAL PSS: 1\nTOTAL PSS: 2"))
 
     def test_no_fake_bounds(self):
         self.assertIsNone(bounds(ET.Element("node", bounds="garbage")))

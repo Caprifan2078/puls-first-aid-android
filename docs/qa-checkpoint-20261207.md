@@ -15,6 +15,9 @@ Android accessibility failure: run 47822006683 compiled and passed source/full a
 Follow-up evidence: failed run 47822006683 also contains native-restart.xml with only layout containers and one empty WebView root. The previous dump default accepted any app node, so restart was a false positive. Require home heading, enabled accessible language toggle and editable search instead. Correct RU SOS assertion to actual rendered 'Что случилось?' (previous new predicate incorrectly expected 'Что произошло?'). Added fixture regression and include native smoke unit tests in compact rebuild; trigger on Java and native test changes. CI startup failures remain; no APK declared verified.
 
 
+Performance evidence instrumentation: parse ActivityManager cold/warm/hot and TotalTime/WaitTime independently of WebView accessibility. After strict home control gate, record host-observed elapsed time and explicit total PSS in native-performance.json with raw native-home-meminfo.txt. No timeout or assertion relaxed, no fabricated metric if meminfo is absent. Previous failed run restart XML locally confirmed six bare app containers, old predicate true and new strict predicate false; bilingual fixtures 6/6. No local Android SDK/ADB or network checkout; current Actions startup_failure blocks new emulator results.
+
+
 Exact topic index: runtime now uses a lazy WeakMap index over immutable sanitized manifest arrays for guide/medicine-targeted filtering, preserving original ordering and same-label group checks. Tested actual old/new functions with 5,001 synthetic records, 2096 query scenarios including RU/EN, photo/video, duplicate labels, forbidden recovery video, unknown topic and replaced manifest. Ordered results identical; label access operations 6990000 -> 30031. Source and test syntax passed. Persistent regression added. Browser CI pending due to platform startup failures. Not a real-device timing measurement; no media or medical content changed.
 
 
