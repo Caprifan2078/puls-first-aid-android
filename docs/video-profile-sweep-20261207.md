@@ -11,3 +11,6 @@ Follow-up run 47821819010: successful synthetic and source tests, but zero real 
 
 
 Root cause refinement from actual full audit artifact 15909642315 and runtime sanitizer: five large rejected clips (96,900,886 bytes total) have exactly one guide association each, already excluded by existing per-topic quarantine. They are not visible to users; no need to change the gallery or delete originals. The experimental ranker only respected global hidden IDs. It now requires a known guide with a non-quarantined association, uses the same exclusion helper as the dossier, and records surviving guide IDs in the technical report. Tests cover all five actual filenames, the special recovery-video exclusion, unknown/malformed/duplicate labels and mixed associations. No app source or assets changed. CI pending.
+
+
+Actions runner recovered; verified latest offline APK from run 47904337847 (all 2257 media bytes unchanged). Use that artifact for the updated preflight/quarantine experiment. Separate genuine measured profiles from failed or skipped encoding attempts; workflow now fails if no real-source quality result exists, after preserving diagnostic report. Added unit test for valid/rejected/failed/NaN/nonpositive profile values. No originals changed or clinical approvals granted. Pending new real-source run.

@@ -4,7 +4,7 @@ import unittest
 import zipfile
 from pathlib import Path
 from unittest.mock import patch
-from video_profile_sweep import checked_destination, rank_sources, winner, preflight, visible_guide_topics, PROFILES, ROOT
+from video_profile_sweep import checked_destination, rank_sources, winner, preflight, visible_guide_topics, measured_profile_count, PROFILES, ROOT
 from video_compression_pilot import compress
 from test_video_compression_provenance import ROW, NAME
 
@@ -130,6 +130,16 @@ class SweepTests(unittest.TestCase):
         special = "82689bebfa6a3c2fa9d6c7efbf78a5c542d60cb2.mp4"
         self.assertEqual(visible_guide_topics(special,{"labels":[{"group":"guide","id":"guide:unconscious"}]},
                          {},{"unconscious"}),[])
+
+    def test_only_complete_quality_measurements_count(self):
+        valid = {"status":"candidate","frames":15,"ssim":.99,"min_frame_ssim":.96}
+        rejected = {**valid,"status":"quality_or_savings_gate","ssim":.9}
+        rows = [{"profiles":[valid,rejected,{"status":"failed"},
+                             {**valid,"frames":False},{**valid,"ssim":float("nan")},
+                             {**valid,"min_frame_ssim":-1}]},
+                {"status":"unsupported_source","profiles":[]}]
+        self.assertEqual(measured_profile_count(rows),2)
+        self.assertEqual(measured_profile_count([{"profiles":[{"status":"failed"}]}]),0)
 
 if __name__=="__main__":
     unittest.main()

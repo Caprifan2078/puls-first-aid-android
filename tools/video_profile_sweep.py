@@ -108,6 +108,17 @@ def rank_sources(z, index, hidden, quarantine, guide_ids):
         candidates.append((name, record, provenance))
     return sorted(candidates, key=lambda item: (abs(item[1]["bytes"] - 5_000_000), item[0]))
 
+def measured_profile_count(results):
+    """Do not confuse encoding attempts, unsupported inputs or errors with a measured result."""
+    return sum(
+        1 for entry in results for profile in entry.get("profiles", [])
+        if profile.get("status") in ("candidate", "quality_or_savings_gate")
+        and type(profile.get("frames")) is int and profile["frames"] > 0
+        and all(type(profile.get(k)) in (int, float) and 0 <= profile[k] <= 1
+                for k in ("ssim", "min_frame_ssim"))
+    )
+
+
 def sweep(apk, html, out):
     checked_destination(out)
     hidden = hidden_files(html)
@@ -181,7 +192,7 @@ def sweep(apk, html, out):
         report = {"schema": 1, "notice": "Isolated technical QA only. No clinical or visual/rights approval; originals unchanged.",
                   "apk_sha256": before, "profiles": list(PROFILES), "scanned": scanned, "attempted": attempted,
                   "accepted": sum(r["status"] == "candidate" for r in results),
-                  "candidate_savings_bytes": savings, "results": results}
+                  "candidate_savings_bytes": savings, "measured_profiles": measured_profile_count(results), "results": results}
         (stage / "report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
         checked_destination(out)
         stage.rename(out)
@@ -193,5 +204,8 @@ if __name__ == "__main__":
     p.add_argument("--apk", required=True, type=Path)
     p.add_argument("--html", required=True, type=Path)
     p.add_argument("--out", required=True, type=Path)
+    p.add_argument("--require-measured-profile", action="store_true", help="Fail after saving evidence if no real source profile could be measured")
     args = p.parse_args()
-    sweep(args.apk, args.html, args.out)
+    report = sweep(args.apk, args.html, args.out)
+    if args.require_measured_profile and report["measured_profiles"] == 0:
+        raise SystemExit("No real-source quality measurement; inspect preserved report")
