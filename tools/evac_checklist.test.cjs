@@ -3,6 +3,7 @@ const assert=require("node:assert/strict");
 const fs=require("node:fs");
 const path=require("node:path");
 const vm=require("node:vm");
+const {moreScreen}=require("./render_contract_helpers.cjs");
 const html=fs.readFileSync(path.join(__dirname,"../app/src/main/assets/index.html"),"utf8");
 const policy=html.split("/* PULS_EVAC_POLICY_BEGIN */")[1].split("/* PULS_EVAC_POLICY_END */")[0];
 const {ids,clean,progress}=vm.runInNewContext(policy+";({ids:EVAC_ITEMS.map(x=>x[0]),clean:cleanEvacChecklist,progress:evacProgress})");
@@ -27,7 +28,14 @@ test("all 4096 possible checklist combinations",()=>{
  }
 });
 test("checklist only in preparation screen, with warning and failed-write rollback",()=>{
- assert.ok(html.includes('renderStudy()+(studying?"":renderFamilyPlan()+renderEvacChecklist())'));
+ for(const lang of ["ru","en"]){
+  const normal=moreScreen(html,"#/more",lang),study=moreScreen(html,"#/more/study",lang);
+  assert.match(normal,/\[family\]\[evac\]/);
+  assert.match(normal,/\[study-entry\]/);
+  assert.doesNotMatch(normal,/\[study\]/);
+  assert.match(study,/\[study\]/);
+  assert.doesNotMatch(study,/\[family\]|\[evac\]|\[study-entry\]|settings-panel/);
+ }
  assert.ok(html.includes("do not delay for belongings, checklist items or your phone"));
  assert.ok(html.includes("updateEvacChecklist(panel,ok?next:prev)"));
  assert.ok(html.includes('store.set("evacChecklistV1",{})'));
