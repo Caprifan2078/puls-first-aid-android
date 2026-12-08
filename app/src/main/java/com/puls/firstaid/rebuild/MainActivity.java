@@ -129,7 +129,7 @@ public final class MainActivity extends Activity {
                 uiReady = true;
                 revealReadyWeb(view);
                 // The hidden page must never overwrite durable emergency settings.
-                view.evaluateJavascript("if(typeof store!=='undefined')store.syncNativeSnapshot();if(typeof notifyEmergencyAwake==='function')notifyEmergencyAwake();", null);
+                view.evaluateJavascript("if(typeof flushInitialRecent==='function')flushInitialRecent();if(typeof store!=='undefined')store.syncNativeSnapshot();if(typeof notifyEmergencyAwake==='function')notifyEmergencyAwake();", null);
                 traceStartup("ui_ready");
                 Log.i("PULS_QA", "UI_READY:true");
             }
