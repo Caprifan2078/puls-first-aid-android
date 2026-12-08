@@ -323,7 +323,13 @@ try{
   assert.ok(await page.locator("#catalog-media-filter").isVisible());
   assert.ok(await page.locator("#catalog-media-status").isVisible());
   await page.locator("#catalog-media-summary").click();
+  await page.locator("#search").fill("инсульт"+" ".repeat(600));
+  assert.equal(await page.locator("#search").getAttribute("aria-invalid"),"true");
+  assert.ok(await page.locator("#search-limit").isVisible());
+  assert.equal(await page.locator("#results a[href^='#/topic/']").count(),0);
   await page.locator("#search").fill("инсульт");
+  assert.equal(await page.locator("#search").getAttribute("aria-invalid"),null);
+  assert.equal(await page.locator("#search-limit").isVisible(),false);
   assert.equal(await hints.isVisible(),false,"typed query hides examples");
   assert.ok(await page.locator('#results a[href="#/topic/stroke"]').count());
   await page.locator("#search").fill("   ");

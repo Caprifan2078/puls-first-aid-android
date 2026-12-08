@@ -44,3 +44,16 @@ test("search cache returns independent result arrays and stays bounded",()=>{
  assert.equal(searchTopicRows(" ").length,0);
  assert.equal(searchTopicRows("x").length,0);
 });
+
+
+test("all terms must match in noncurated searches and oversized input is rejected without caching",()=>{
+ for(const term of ["thermometer","ankle","повязка","saline","antiseptic"]){
+  const query=Array(8).fill(term).join(" ")+" qzxvplmn";
+  assert.equal(searchTopicRows(query).length,0,query);
+ }
+ assert.equal(searchTopicRows("stroke"+" ".repeat(506))[0]?.id,"stroke");
+ assert.equal(searchTopicRows("stroke"+" ".repeat(507)).length,0);
+ const count=searchTopicRows.cache.size;
+ for(const q of ["stroke"+"x".repeat(1000000)," ".repeat(100000), "ankle ".repeat(10000)])assert.equal(searchTopicRows(q).length,0);
+ assert.equal(searchTopicRows.cache.size,count);
+});

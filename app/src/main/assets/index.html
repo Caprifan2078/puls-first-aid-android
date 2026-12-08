@@ -452,7 +452,7 @@ const esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 const t=k=>I[state.lang][k]||k;
 const caption=(p)=>p[state.lang]||p.ru;
 const norm=s=>String(s||"").normalize("NFC").toLowerCase().replace(/ё/g,"е").replace(/[^a-zа-яa-z0-9 ]/ig," ").replace(/\s+/g," ").trim();
-const match=(p,q,query=norm(q).split(" ").filter(w=>w.length>1).slice(0,8))=>{const cache=match.cache||(match.cache=new WeakMap());let entry=cache.get(p);if(!entry){const hay=norm(p.ru+" "+p.en+" "+p.aliases+" "+(p.stepsRu||[]).join(" ")+" "+(p.stepsEn||[]).join(" "));entry={hay,words:[...new Set(hay.split(" ").filter(w=>w.length>2))]};entry.prefixes=new Set();entry.byFirst=new Map();for(const z of entry.words){if(z.length>=4)entry.prefixes.add(z.slice(0,4));const bucket=entry.byFirst.get(z[0])||[];bucket.push(z);entry.byFirst.set(z[0],bucket)};cache.set(p,entry)}return query.every(w=>entry.hay.includes(w)||(w.length>=4&&entry.prefixes.has(w.slice(0,4)))||(w.length>=5&&(entry.byFirst.get(w[0])||[]).some(z=>oneEdit(w,z))))};
+const match=(p,q,query=[...new Set(norm(q).split(" ").filter(w=>w.length>1))])=>{const cache=match.cache||(match.cache=new WeakMap());let entry=cache.get(p);if(!entry){const hay=norm(p.ru+" "+p.en+" "+p.aliases+" "+(p.stepsRu||[]).join(" ")+" "+(p.stepsEn||[]).join(" "));entry={hay,words:[...new Set(hay.split(" ").filter(w=>w.length>2))]};entry.prefixes=new Set();entry.byFirst=new Map();for(const z of entry.words){if(z.length>=4)entry.prefixes.add(z.slice(0,4));const bucket=entry.byFirst.get(z[0])||[];bucket.push(z);entry.byFirst.set(z[0],bucket)};cache.set(p,entry)}return query.every(w=>entry.hay.includes(w)||(w.length>=4&&entry.prefixes.has(w.slice(0,4)))||(w.length>=5&&(entry.byFirst.get(w[0])||[]).some(z=>oneEdit(w,z))))};
 const dial=()=>'<a class="redbtn" href="tel:'+esc(state.num)+'" aria-label="'+esc(t("call"))+'">☎ '+esc(state.num)+' · '+esc(t("call"))+'</a>';
 const warn=()=>'<div class="banner"><span class="symbol">ⓘ</span><span>'+esc(t("warning"))+'</span></div>';
 const tag=p=>'<span class="tag '+p.level+'">'+(p.level==="critical"?"SOS":p.level==="urgent"?(state.lang==="ru"?"ВАЖНО":"URGENT"):(state.lang==="ru"?"ИНСТРУКЦИЯ":"GUIDE"))+'</span>';
@@ -464,9 +464,16 @@ const categoryButtons=()=>{
   return '<button class="chip '+(selected?"active":"")+'" aria-pressed="'+selected+'" data-cat="'+c[0]+'" aria-label="'+esc(short===full?full:short+" — "+full)+'" title="'+esc(full)+'"><span class="category-full" aria-hidden="true">'+esc(full)+'</span><span class="category-short" aria-hidden="true">'+esc(short)+'</span></button>';
  }).join("")+'</div>';
 };
-function searchField(id,value,placeholder,label){return '<div class="searchbox clearable-search"><input id="'+esc(id)+'" class="search" type="search" autocomplete="off" placeholder="'+esc(placeholder)+'" value="'+esc(value)+'" aria-label="'+esc(label)+'"><button type="button" class="search-clear" data-clear-input="'+esc(id)+'" aria-label="'+esc(t("clearSearch"))+'" '+(String(value).length?"":"hidden")+'><span aria-hidden="true">×</span></button></div>'}
+function searchField(id,value,placeholder,label){
+ const over=String(value).length>512,limitId=id+"-limit";
+ return '<div class="searchbox clearable-search"><input id="'+esc(id)+'" class="search" type="search" autocomplete="off" placeholder="'+esc(placeholder)+'" value="'+esc(value)+'" aria-label="'+esc(label)+'" aria-describedby="'+esc(limitId)+'" '+(over?'aria-invalid="true"':"")+'><button type="button" class="search-clear" data-clear-input="'+esc(id)+'" aria-label="'+esc(t("clearSearch"))+'" '+(String(value).length?"":"hidden")+'><span aria-hidden="true">×</span></button></div><p id="'+esc(limitId)+'" class="minor" role="status" '+(over?"":"hidden")+'>'+(state.lang==="ru"?"Слишком длинный запрос. Сократи его до 512 символов.":"Query is too long. Shorten it to 512 characters.")+'</p>'
+}
 const search=()=>searchField("search",state.q,t("q"),t("find"));
-function syncSearchClear(input){const button=input?.parentElement?.querySelector("[data-clear-input]");if(button)button.hidden=!input.value.length}
+function syncSearchClear(input){
+ const button=input?.parentElement?.querySelector("[data-clear-input]");if(button)button.hidden=!input.value.length;
+ if(!input)return;const note=document.getElementById(input.id+"-limit"),over=input.value.length>512;
+ if(note)note.hidden=!over;if(over)input.setAttribute("aria-invalid","true");else input.removeAttribute("aria-invalid");
+}
 document.addEventListener("input",e=>{if(e.target.matches?.(".clearable-search input"))syncSearchClear(e.target)});
 document.addEventListener("click",e=>{const b=e.target.closest("[data-clear-input]");if(!b)return;const input=document.getElementById(b.dataset.clearInput);if(!input||!input.matches(".clearable-search input"))return;input.value="";input.dispatchEvent(new Event("input",{bubbles:true}));input.focus({preventScroll:true})});
 const title=(h,p)=>'<div class="screenhead"><div class="kicker" style="color:var(--accent)">ПУЛЬС · OFFLINE</div><h1>'+esc(h)+'</h1><p>'+esc(p)+'</p></div>';
@@ -596,6 +603,7 @@ document.addEventListener("click",ev=>{
  if(currentRouteKey()==="#/catalog/children"){ev.preventDefault();route();}
 });
 function emergencySearchKey(q,lang,context=""){
+ if(q.length>512)return JSON.stringify([!!q.trim(),"query-too-long",lang,context]);
  return JSON.stringify([!!q.trim(),norm(q),lang,context]);
 }
 function syncEmergencySearch(browse,result,q,key,render){
@@ -647,13 +655,15 @@ function titleTypoScore(q,words){
 /* PULS_TITLE_TYPO_END */
 const topicTitleIndex=new WeakMap();
 function searchTopicRows(q,category="all",criticalOnly=false){
+ if(typeof q!=="string"||q.length>512)return [];
  const normalized=norm(q);if(!normalized||!normalized.split(" ").some(w=>w.length>1))return [];
  const cache=searchTopicRows.cache||(searchTopicRows.cache=new Map()),key=JSON.stringify([normalized,category,!!criticalOnly]);if(cache.has(key)){const value=cache.get(key);cache.delete(key);cache.set(key,value);return value.slice()}const value=computeTopicRows(normalized,category,criticalOnly);cache.set(key,value);if(cache.size>64)cache.delete(cache.keys().next().value);return value.slice();
 }
 function computeTopicRows(q,category="all",criticalOnly=false){
+ if(typeof q!=="string"||q.length>512)return [];
  const normalized=norm(q);
  if(!normalized||!normalized.split(" ").some(w=>w.length>1))return [];
- const priority=phrasePriorities(normalized),terms=normalized.split(" ").filter(w=>w.length>1),matchTerms=terms.slice(0,8);
+ const priority=phrasePriorities(normalized),terms=normalized.split(" ").filter(w=>w.length>1),matchTerms=[...new Set(terms)];
  return PAGES.filter(p=>(!criticalOnly||p.level==="critical")&&(category==="all"||p.category===category)).map((p,i)=>{
  let entry=topicTitleIndex.get(p);if(!entry){const title=norm(p.ru+" "+p.en);entry={title,words:[...new Set(title.split(" "))],aliases:norm(p.aliases),ru:norm(p.ru),en:norm(p.en)};topicTitleIndex.set(p,entry)}
  const {title,aliases}=entry,exactTitle=normalized===entry.ru||normalized===entry.en;
@@ -786,7 +796,7 @@ let medicineQuery="";
 const MED_INFO="https://www.nhs.uk/medicines/";
 const medicineSearchIndex=new WeakMap();
 function medicineHay(m){let hay=medicineSearchIndex.get(m);if(hay===undefined){hay=norm(m.ru+" "+m.en+" "+(m.aliases||""));medicineSearchIndex.set(m,hay)}return hay}
-function medMatches(m,q){const terms=norm(q).split(" ").filter(Boolean);if(!terms.length)return !String(q??"").trim();return terms.every(w=>medicineHay(m).includes(w))}
+function medMatches(m,q){if(String(q??"").length>512)return false;const terms=norm(q).split(" ").filter(Boolean);if(!terms.length)return !String(q??"").trim();return terms.every(w=>medicineHay(m).includes(w))}
 function medicineExactName(m,query){
  if(!query)return false;
  const cache=medicineExactName.cache||(medicineExactName.cache=new WeakMap());
@@ -794,6 +804,7 @@ function medicineExactName(m,query){
  return names[0]===query||names[1]===query
 }
 function medRows(q){
+ if(String(q??"").length>512)return [];
  const query=norm(q),terms=query.split(" ").filter(Boolean);
  if(!terms.length)return String(q??"").trim()?[]:MEDICINES.slice();
  const exact=[],other=[];
@@ -801,6 +812,7 @@ function medRows(q){
  return exact.concat(other);
 }
 function medicineGroupOrder(q,rows,groups){
+ if(String(q??"").length>512)return groups.slice();
  const query=norm(q),exact=new Set(rows.filter(m=>medicineExactName(m,query)).map(m=>m.group));
  return groups.filter(g=>exact.has(g[0])).concat(groups.filter(g=>!exact.has(g[0])));
 }
@@ -1235,6 +1247,7 @@ function studyReviewLink(p){
  return '<a class="study-review-link" href="#/review/guide/'+esc(p.id)+'"><strong>'+(ru?"Фото и видео по теме — на проверке":"Topic photos and videos — pending review")+'</strong><span>'+photos+(ru?" фото · ":" photos · ")+videos+(ru?" видео":" videos")+'</span><small>'+(ru?"Не проверены врачом. Не для оказания помощи.":"Not clinically reviewed. Not for first aid.")+'</small></a>';
 }
 function reviewRows(q="",kind="",group="",target="",source=reviewMedia||guideOriginalRows){
+ if(typeof q!=="string"||q.length>512)return [];
  // The manifest is sanitized into a new array on each load. Index by that
  // array identity; never retain a previous archive or change the original order.
  if(target&&Array.isArray(source)){
@@ -1312,7 +1325,7 @@ function updateReviewGallery(reset=true){
  reviewOffset=reviewPageOffset(rows.length,reviewOffset);
  const key=reviewRenderKey(rows);
  if(list.dataset.renderKey!==key){releaseAidVideos(list);list.innerHTML=reviewCards(rows);list.dataset.renderKey=key}
- $("#review-count").textContent=reviewResultCount(rows);
+ $("#review-count").textContent=filter.q.length>512?(state.lang==="ru"?"Слишком длинный запрос. Сократи его до 512 символов.":"Query is too long. Shorten it to 512 characters."):reviewResultCount(rows);
  syncReviewPagination(rows.length);
 }
 function reviewTopicOptions(){

@@ -16,6 +16,9 @@ public final class FallbackGuideIndexTest {
         check(idx.find("breathing child").size()==1,"English multiword");
         check(idx.find("младенец").size()==1,"aliases");
         check(idx.find("unknown xyz").isEmpty(),"empty");
+        check(idx.find("burn"+" ".repeat(508)).size()==1,"512 chars accepted");
+        check(idx.find("burn"+" ".repeat(509)).isEmpty(),"513 chars rejected without truncation");
+        check(idx.find(" ".repeat(100000)).isEmpty(),"oversized whitespace is not browse");
         check(idx.find("горячая вода").get(0).id.equals("burn"),"multiword alias");
         check(FallbackGuideIndex.page(idx.find(""),99).size()==3,"clamp");
         check(FallbackGuideIndex.page(idx.find("missing"),-1).isEmpty(),"empty page");
