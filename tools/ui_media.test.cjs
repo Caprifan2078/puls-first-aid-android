@@ -889,9 +889,10 @@ test('visually unusable black images and unrelated archival items stay hidden ac
  const a=js.indexOf("function sanitizeReviewRows("),b=js.indexOf("function selectReviewPreviews(",a);
  const ctx=createSliceContext({});vm.runInContext(js.slice(a,b),ctx);
  const hidden=JSON.parse(js.split("const REVIEW_HIDDEN_FILES=")[1].split(";")[0]);
- assert.equal(hidden.length,28);
- assert.equal(new Set(hidden).size,28);
+ assert.equal(hidden.length,29);
+ assert.equal(new Set(hidden).size,29);
  assert.ok(hidden.includes('05ef0efb41752dc7065b7b7d9962c46e0fac88c1.mp4'));
+ assert.ok(hidden.includes('9fee00e06b91c279a8ec641b59524869181d471c.mp4'));
  for(const name of ["1137ad42fb6793f7979a2628123b45211c13bad8.mp4","b170adc1b60c7da70139ace360efa7a51b757883.mp4"])assert.ok(hidden.includes(name));
  for(const name of ["6df2a0bafea166546e7b8802c6c6e0d3033f9259.mp4","78b43190fdc51164a4ac81e8c88b36487df37528.mp4"])assert.ok(hidden.includes(name));
  assert.ok(hidden.includes('ecac292c944649f0e11584eab98a0285aaaa17e0.mp4'));
@@ -1345,4 +1346,10 @@ test('failed checklist and bookmark writes never report success; accessibility r
   const run=new Function("snapshot","lang",setup+"\n"+extract(js)+"\n"+exercise);
   assert.deepEqual(run(snapshot,lang),{failures:12,accessibility:150,checked:{"home:1":true},saved:[]});
  }
+});
+
+
+test('reviewed unrelated CCTV clip is globally hidden without deleting original associations',()=>{
+ const code=js.slice(js.indexOf('function sanitizeReviewRows('),js.indexOf('function selectReviewPreviews('));
+ assert.deepEqual(new Function(code+'\n'+"const file=\"9fee00e06b91c279a8ec641b59524869181d471c.mp4\",base={clinical_approval:false,rights_review:\"pending\",visual_review:\"pending\",author:\"QA\",license:\"CC0\",source:\"https://commons.wikimedia.org/wiki/File:QA.mp4\"};const original=[{...base,file,labels:[{group:\"guide\",id:\"guide:traffic-collision\"}]}],mixed=[{...base,file,labels:[{group:\"guide\",id:\"guide:traffic-collision\"},{group:\"guide\",id:\"guide:cpr\"}]}];return [sanitizeReviewRows(original).length,sanitizeReviewRows(mixed).length,original[0].labels.length,mixed[0].labels.length];")(),[0,0,1,2]);
 });

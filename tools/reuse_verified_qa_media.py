@@ -82,7 +82,13 @@ def media_digests(apk):
 REVIEWED_HIDES = {
     "05ef0efb41752dc7065b7b7d9962c46e0fac88c1.mp4": {
         "label": "guide:dka",
+        "sha256": "c2640ff171db7badb58a9289dcecd238b521a38274ac24c4a8f1d903d9457fdc",
         "reason": "unrelated cinematic footage; no clinical approval",
+    },
+    "9fee00e06b91c279a8ec641b59524869181d471c.mp4": {
+        "label": "guide:traffic-collision",
+        "sha256": "62982f917c248147b53137b390b5a48ecc17b172e081432454238d599748299a",
+        "reason": "street surveillance footage; sampled frames show no first-aid demonstration",
     },
 }
 
@@ -100,7 +106,8 @@ def verify_coverage(baseline, apk, inventory, allowed_hidden=()):
     changes = []
     for name in sorted(added):
         policy = REVIEWED_HIDES[name]
-        require(name in inventory and policy["label"] in inventory[name]["labels"],
+        require(name in inventory and policy["label"] in inventory[name]["labels"]
+                and inventory[name].get("sha256") == policy["sha256"],
                 "reviewed hide is not bound to the verified original")
         changes.append({"file": name, **policy})
     # Recompute the baseline with ONLY the explicitly reviewed visibility change.

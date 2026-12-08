@@ -306,6 +306,12 @@ try{
   await page.locator("#search").fill("");
   assert.ok(await hints.isVisible());
   await noOverflow();
+  await page.evaluate(()=>window.scrollTo(0,0));
+  const layout=await page.evaluate(()=>({first:document.querySelector("#results .tile").getBoundingClientRect().bottom,nav:document.querySelector("nav.nav").getBoundingClientRect().top,targets:[...document.querySelectorAll("#catalog-categories .chip,.body-browser>summary,.catalog-media-disclosure>summary")].map(el=>({width:el.getBoundingClientRect().width,height:el.getBoundingClientRect().height,overflow:el.scrollWidth>el.clientWidth+1}))}));
+  assert.equal(layout.targets.length,8);
+  assert.ok(layout.targets.every(t=>t.width>=44&&t.height>=44&&!t.overflow),JSON.stringify(layout));
+  if(width<=390)assert.ok(layout.first<=layout.nav-2,"first guide must fit above navigation: "+JSON.stringify(layout));
+  console.log("PASS compact catalogue "+engine+" "+width+" "+JSON.stringify(layout));
   await page.screenshot({path:"puls-"+engine+"-compact-catalog-"+width+".png"});
   assert.equal(await page.locator("#results .tile").count(),40);
   const firstPage=await page.locator("#results .tile").evaluateAll(items=>items.map(el=>el.getAttribute("href")));
