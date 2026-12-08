@@ -1111,6 +1111,7 @@ function loadReviewMedia(retry=false){
  if(data.schema!==1||!Array.isArray(data.review_only))throw Error("invalid");
  // Publish a complete snapshot once both manifests have resolved (or preview fallback is known).
  const rows=sanitizeReviewRows(data.review_only);
+ if(data.edition==="lite-qa"&&data.review_only.length===0)Object.defineProperty(rows,"liteQaArchiveOmitted",{value:true});
  // Guide examples use originals, not gallery thumbnails. Do not block their first paint on previews.
  guideOriginalRows=rows;refreshActiveGuideExamples();
  if(isReviewRoute(location.hash)&&!$("#review-results"))route(true);
@@ -1121,6 +1122,7 @@ function loadReviewMedia(retry=false){
 }
 function reviewLink(){
  const rows=reviewMedia||guideOriginalRows;
+ if(rows?.liteQaArchiveOmitted)return '<p class="minor" data-lite-archive-note>'+ (state.lang==="ru"?"Lite QA: учебная медиатека не включена. Текстовый справочник доступен офлайн.":"Lite QA: training media archive not included. Text guides are available offline.")+'</p>';
  if(!rows){
   if(!reviewFailed)return "";
   const ru=state.lang==="ru";
@@ -1140,7 +1142,8 @@ function reviewInventory(pages,rows){
  return {photos,videos,topics:topics.size};
 }
 function renderReviewInventory(){
- const ru=state.lang==="ru",data=reviewInventory(PAGES,reviewMedia||guideOriginalRows);
+ const ru=state.lang==="ru",rows=reviewMedia||guideOriginalRows,data=reviewInventory(PAGES,rows);
+ if(rows?.liteQaArchiveOmitted)return '<p class="minor" data-lite-archive-note>'+ (state.lang==="ru"?"Lite QA: учебная медиатека не включена. Текстовый справочник доступен офлайн.":"Lite QA: training media archive not included. Text guides are available offline.")+'</p>';
  if(!data)return '<p class="minor">'+(reviewFailed?(ru?"Учебный архив недоступен в этой сборке.":"Training archive unavailable in this build."):(ru?"Учебный архив: проверка наличия…":"Training archive: checking availability…"))+'</p>';
  return '<section class="review-inventory"><p><strong>'+(ru?"Учебный архив — на проверке":"Training archive — pending review")+'</strong></p><p>'+data.photos+' '+(ru?"фото":"photos")+' · '+data.videos+' '+(ru?"видео":"videos")+'</p><p>'+(ru?"Тем с материалами: ":"Topics with materials: ")+data.topics+' / '+PAGES.length+'</p><p class="minor">'+(ru?"Привязки предварительные. Не входят в число проверенных медицинских иллюстраций.":"Associations are provisional. Not counted as clinically reviewed illustrations.")+'</p></section>';
 }
@@ -1261,6 +1264,7 @@ function reviewTopicOptions(){
 }
 function renderReview(){
  const ru=state.lang==="ru";reviewOffset=0;loadReviewMedia();const rows=reviewMedia||guideOriginalRows;
+ if(rows?.liteQaArchiveOmitted)return title(ru?"Фото и видео":"Photos and videos","Lite QA")+'<p role="status" data-lite-archive-note>'+ (state.lang==="ru"?"Lite QA: учебная медиатека не включена. Текстовый справочник доступен офлайн.":"Lite QA: training media archive not included. Text guides are available offline.")+'</p><a class="link" href="#/more">'+(ru?"К справочнику":"Back to tools")+'</a>';
  const header=title(ru?"Фото и видео":"Photos and videos",rows?.length?(ru?"Материалы на проверке · локальная галерея":"Pending review · local gallery"):(ru?"Материалы на проверке":"Pending review"));
  const warning='<div class="avoid"><b>'+(ru?"Не проверено врачом. Не инструкция.":"Not clinically reviewed. Not instructions.")+'</b><p>'+(ru?"Возможны неправильные или устаревшие действия. Не используй эти материалы для оказания помощи, диагностики или выбора лекарства.":"May contain incorrect or outdated actions. Do not use for first aid, diagnosis or medication selection.")+'</p></div>';
  if(!rows)return header+warning+'<p role="status">'+(reviewFailed?(ru?"Не удалось открыть локальную галерею. В этой сборке медиа могут отсутствовать.":"Could not open the local gallery. This build may not include media."):(ru?"Загрузка локального списка…":"Loading local list…"))+'</p>'+(reviewFailed?'<button type="button" class="mini" id="review-retry">'+(ru?"Повторить загрузку":"Retry loading")+'</button>':"");

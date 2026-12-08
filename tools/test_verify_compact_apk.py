@@ -4,7 +4,7 @@ import unittest
 from unittest.mock import patch
 import warnings
 import zipfile
-from verify_compact_apk import REQUIRED, verify, verify_structure
+from verify_compact_apk import REQUIRED, LITE_MANIFESTS, verify, verify_structure
 
 
 class CompactApkTest(unittest.TestCase):
@@ -37,6 +37,18 @@ class CompactApkTest(unittest.TestCase):
             self.write([(path, b'payload')])
             with self.assertRaisesRegex(ValueError, 'review media'):
                 verify_structure(self.apk)
+
+    def test_lite_requires_exact_empty_manifests(self):
+        self.write(list(LITE_MANIFESTS.items()))
+        self.assertEqual(verify(self.apk, self.source, lite=True), len(REQUIRED)+2)
+        with self.assertRaisesRegex(ValueError, 'review media'):
+            verify_structure(self.apk)
+        for extra in ([], [('assets/media/review/manifest.json', b'{}')],
+                      [*LITE_MANIFESTS.items(), ('assets/media/review/extra.mp4', b'x')],
+                      [(n, b'{}' if n.endswith('review/manifest.json') else raw) for n, raw in LITE_MANIFESTS.items()]):
+            self.write(extra)
+            with self.assertRaisesRegex(ValueError, 'exact empty manifests'):
+                verify_structure(self.apk, lite=True)
 
     def test_required_entry_missing(self):
         self.rows.pop()

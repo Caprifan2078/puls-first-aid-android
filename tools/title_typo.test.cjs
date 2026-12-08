@@ -55,10 +55,22 @@ test("10000 deterministic pairs against independent edit-distance oracle",()=>{
  assert.ok(positives>=1000&&negatives>=1000,"generator must exercise both classes");
 });
 test("ranking preserves explicit phrase priority and category restrictions",()=>{
- assert.ok(html.includes('const priority=phrasePriorities(normalized)'));
- assert.ok(html.includes('const typo=titleTypoScore(normalized,entry.words)'));
- assert.ok(html.includes('(!criticalOnly||p.level==="critical")&&(category==="all"||p.category===category)'));
- assert.ok(html.includes('if(!priority.has(p.id)&&!typo&&!match(p,normalized))return null'));
- assert.ok(html.includes('exactTitle?180:'));
+ const {extract}=require("./render_contract_helpers.cjs");
+ const {PAGES,searchTopicRows,phrasePriorities}=vm.runInNewContext(
+  extract(html,"const PAGES=",";\nconst NAV=")+";\n"+
+  extract(html,"const norm=","const dial=")+extract(html,"function oneEdit(","let toastHide;")+
+  extract(html,"const SEARCH_PHRASES=","function sosMatches(")+"\n;({PAGES,searchTopicRows,phrasePriorities})");
+ for(const [q,id] of [["ребенок не дышит","child-cpr"],["не дышит","cpr"],["baby choking","infant-choking"],["без сознания но дышит","unconscious"]]){
+  assert.equal(searchTopicRows(q)[0]?.id,id,q);
+  assert.ok(phrasePriorities(q).has(id));
+ }
+ for(const q of ["инслуьт","tsroke","инсульт","stroke"]){
+  const p=PAGES.find(p=>p.id==="stroke");
+  assert.equal(searchTopicRows(q,p.category,true)[0]?.id,"stroke");
+  assert.ok(searchTopicRows(q,p.category,true).every(x=>x.category===p.category&&x.level==="critical"));
+  const other=PAGES.find(x=>x.category!==p.category).category;
+  assert.ok(searchTopicRows(q,other).every(x=>x.category===other&&x.id!=="stroke"));
+ }
+ assert.equal(searchTopicRows("zznoresults").length,0);
  assert.ok(html.includes('May include approximate matches'));
 });

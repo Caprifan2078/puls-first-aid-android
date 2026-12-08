@@ -1353,3 +1353,25 @@ test('reviewed unrelated CCTV clip is globally hidden without deleting original 
  const code=js.slice(js.indexOf('function sanitizeReviewRows('),js.indexOf('function selectReviewPreviews('));
  assert.deepEqual(new Function(code+'\n'+"const file=\"9fee00e06b91c279a8ec641b59524869181d471c.mp4\",base={clinical_approval:false,rights_review:\"pending\",visual_review:\"pending\",author:\"QA\",license:\"CC0\",source:\"https://commons.wikimedia.org/wiki/File:QA.mp4\"};const original=[{...base,file,labels:[{group:\"guide\",id:\"guide:traffic-collision\"}]}],mixed=[{...base,file,labels:[{group:\"guide\",id:\"guide:traffic-collision\"},{group:\"guide\",id:\"guide:cpr\"}]}];return [sanitizeReviewRows(original).length,sanitizeReviewRows(mixed).length,original[0].labels.length,mixed[0].labels.length];")(),[0,0,1,2]);
 });
+
+
+test('intentional Lite archive omission differs from failed or ordinary empty gallery in RU and EN',async()=>{
+ const code=js.slice(js.indexOf("let reviewMedia=null"),js.indexOf("function notifyEmergencyAwake(",js.indexOf("let reviewMedia=null")));
+ for(const lang of ["ru","en"]){
+  const ctx=createSliceContext({state:{lang},esc:String,PAGES:[{id:"cpr"}],MEDICINES:[],title:(a,b)=>a+" "+b});
+  vm.runInContext(code,ctx);
+  const run=expr=>vm.runInContext(expr,ctx);
+  run("reviewMedia=[];Object.defineProperty(reviewMedia,'liteQaArchiveOmitted',{value:true})");
+  assert.match(run("reviewLink()"),/data-lite-archive-note/);
+  assert.match(run("renderReviewInventory()"),/Lite QA/);
+  assert.match(run("renderReview()"),/data-lite-archive-note/);
+  assert.doesNotMatch(run("renderReview()"),/id="review-retry"|id="review-results"/);
+  run("reviewMedia=[]");assert.equal(run("reviewLink()"),"");
+  assert.match(run("renderReviewInventory()"),/0 (фото|photos)/);
+ }
+ const load=js.slice(js.indexOf("function loadReviewMedia("),js.indexOf("function reviewLink("));
+ const setup='let reviewMedia=null,guideOriginalRows=null,reviewLoading=false,reviewFailed=false,reviewPreviewDimensions=new Map(),reviewPreviewFiles=new Set();const location={hash:"#/home"},isReviewRoute=()=>false,$=()=>null,sanitizeReviewRows=r=>r.slice(),refreshActiveGuideExamples=()=>{},refreshReviewAvailability=()=>{},refreshMedicineArchiveLinks=()=>{},selectReviewPreviews=()=>new Map(),fetchReviewManifest=async path=>path.includes("review-previews")?{schema:1,items:[]}:{schema:1,edition:"lite-qa",review_only:rows};';
+ const AsyncFunction=Object.getPrototypeOf(async function(){}).constructor;
+ const check=new AsyncFunction("rows",setup+load+';loadReviewMedia();for(let i=0;i<30&&reviewLoading;i++)await Promise.resolve();return [reviewFailed,reviewMedia.length,reviewMedia.liteQaArchiveOmitted===true]');
+ assert.deepEqual(await check([]),[false,0,true]);assert.deepEqual(await check([{file:"fixture"}]),[false,1,false]);
+});

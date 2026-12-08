@@ -3,6 +3,7 @@ const assert=require("node:assert/strict");
 const fs=require("node:fs");
 const path=require("node:path");
 const vm=require("node:vm");
+const {kitsScreen}=require("./render_contract_helpers.cjs");
 const html=fs.readFileSync(path.join(__dirname,"../app/src/main/assets/index.html"),"utf8");
 const policy=html.split("/* PULS_SUPPLY_PLAN_POLICY_BEGIN */")[1].split("/* PULS_SUPPLY_PLAN_POLICY_END */")[0];
 const calculate=vm.runInNewContext(policy+"; supplyPlan");
@@ -35,7 +36,13 @@ test("reject invalid inputs",()=>{
 });
 test("planner isolated from emergency screen and blank rate by default",()=>{
  assert.ok(html.includes('saved=supplyPlan(data)?data:{people:1,days:3,rate:"",stock:0}'));
- assert.ok(html.includes('renderKitReadiness()+\'</div>\'+renderHouseholdSupplies()'));
+ for(const lang of ["ru","en"]){
+  const kits=kitsScreen(html,"#/kits",lang),medicine=kitsScreen(html,"#/kits/medicines",lang);
+  assert.ok(kits.includes("[readiness]")&&kits.includes("[water]")&&kits.includes("[supplies]"));
+  assert.ok(kits.indexOf("[readiness]")<kits.indexOf("[water]"));
+  assert.match(medicine,/\[medicines\]/);
+  assert.doesNotMatch(medicine,/\[water\]|\[readiness\]|\[supplies\]/);
+ }
  const sos=html.split("function renderSos(){")[1].split("\nfunction ")[0];
  assert.ok(!sos.includes("renderHouseholdSupplies"));
  assert.ok(html.includes('store.set("householdWaterPlanV1",raw)'));

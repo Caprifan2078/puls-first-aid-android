@@ -1,0 +1,145 @@
+name: PULS Lite offline QA edition
+on:
+  push:
+    branches: [qa/puls-lite-offline-edition-20261208]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: puls-lite-qa-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  ORG_GRADLE_PROJECT_pulsLiteQa: 'true'
+  PULS_QA_PACKAGE: 'com.puls.firstaid.rebuild.ui83.liteqa'
+jobs:
+  recovery:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - run: sdkmanager 'platforms;android-36' 'build-tools;35.0.0'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+      - name: Run native search, routing and media JVM regression tests
+        run: |
+          TMP="$(mktemp -d)"
+          javac -d "$TMP" app/src/main/java/com/puls/firstaid/rebuild/FallbackGuideIndex.java tools/FallbackGuideIndexTest.java tools/FallbackRankingParityTest.java
+          java -cp "$TMP" com.puls.firstaid.rebuild.FallbackGuideIndexTest
+          java -cp "$TMP" com.puls.firstaid.rebuild.FallbackRankingParityTest
+          javac -d "$TMP" app/src/main/java/com/puls/firstaid/rebuild/AppRoute.java tools/AppRouteTest.java app/src/main/java/com/puls/firstaid/rebuild/MediaByteRange.java tools/MediaByteRangeTest.java tools/MediaRangeStressTest.java
+          java -cp "$TMP" com.puls.firstaid.rebuild.AppRouteTest
+          java -cp "$TMP" com.puls.firstaid.rebuild.MediaByteRangeTest
+          java -cp "$TMP" com.puls.firstaid.rebuild.MediaRangeStressTest
+          javac -d "$TMP" app/src/main/java/com/puls/firstaid/rebuild/EmergencySettings.java tools/EmergencySettingsTest.java
+          java -cp "$TMP" com.puls.firstaid.rebuild.EmergencySettingsTest
+          javac -d "$TMP" app/src/main/java/com/puls/firstaid/rebuild/GuideSpeechPolicy.java tools/GuideSpeechPolicyTest.java
+          java -cp "$TMP" com.puls.firstaid.rebuild.GuideSpeechPolicyTest
+          javac -d "$TMP" app/src/main/java/com/puls/firstaid/rebuild/GuideSpeechCommand.java tools/GuideSpeechCommandTest.java
+          java -cp "$TMP" com.puls.firstaid.rebuild.GuideSpeechCommandTest
+      - name: Reject recurrence of API 35 cold-start insets crash (source guard)
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          s=Path('app/src/main/java/com/puls/firstaid/rebuild/MainActivity.java').read_text(encoding='utf-8')
+          m=s.split('private void setSafeContent',1)[1].split('private void createWebView',1)[0]
+          assert 'getWindow().getInsetsController()' not in m
+          assert m.index('getWindow().getDecorView();') < m.index('getWindow().setDecorFitsSystemWindows(false)')
+          assert m.index('setContentView(frame);') < m.index('frame.getWindowInsetsController()')
+          assert '!frame.isAttachedToWindow()' in m
+          print('PASS: source guard; actual Android launch is tested separately')
+          PY
+      - name: Test offline rhythm training policy
+        run: node --test tools/rhythm_practice.test.cjs tools/family_plan.test.cjs tools/water_plan.test.cjs tools/evac_checklist.test.cjs tools/title_typo.test.cjs tools/search_corpus.test.cjs tools/child_navigation.test.cjs tools/body_browser.test.cjs
+      - name: Test complete UI regression and backup script syntax
+        run: |
+          node --test tools/ui_media.test.cjs
+          node --check tools/android_backup_smoke.mjs
+      - name: Test every canonical native search phrase and target
+        run: |
+          python3 tools/test_fallback_search_corpus.py -v
+          python3 tools/audit_medical_reference.py
+      - name: Test native smoke diagnostic harness
+        run: python3 -m unittest discover -s tools -p 'test_native_recovery_smoke.py' -v
+      - name: Compile internal diagnostic only (not a distribution build)
+        run: |
+          python3 -m unittest discover -s tools -p 'test_gradle_ci.py' -v
+          python3 tools/gradle_ci.py :app:assembleDebug --delay 25 --timeout 360
+      - name: Verify native assets equal exact canonical source
+        run: |
+          python3 -m unittest discover -s tools -p 'test_verify_native_assets.py' -v
+          python3 -m unittest discover -s tools -p 'test_verify_compact_apk.py' -v
+          python3 tools/verify_native_assets.py --apk app/build/outputs/apk/debug/app-debug.apk
+      - name: Verify Lite package before installing
+        run: |
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          python3 tools/verify_compact_apk.py "$APK" --lite
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" > lite-badging.txt
+          grep -F "package: name='com.puls.firstaid.rebuild.ui83.liteqa'" lite-badging.txt
+          grep -F "versionName='8.50.0-lite-qa'" lite-badging.txt
+          grep -F "application-label:'ПУЛЬС Lite · QA'" lite-badging.txt
+          sha256sum "$APK"
+      - run: |
+          if [ -e /dev/kvm ]; then sudo chmod a+rw /dev/kvm; fi
+      - uses: reactivecircus/android-emulator-runner@v2
+        env:
+          ANDROID_I_WANT_MY_TCG: 'yes'
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          emulator-options: -no-snapshot -no-window -no-audio -gpu swiftshader
+          disable-animations: true
+          script: python3 tools/native_recovery_smoke.py
+      - name: Verify tested compact QA APK identity and size
+        run: |
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
+          python3 tools/verify_compact_apk.py "$APK" --lite
+          cd app/build/outputs/apk/debug
+          sha256sum app-debug.apk > apk.sha256
+      - name: Record exact Lite QA provenance
+        run: |
+          python3 - <<'PY'
+          import os, json, hashlib
+          from pathlib import Path
+          apk = Path("app/build/outputs/apk/debug/app-debug.apk")
+          html = Path("app/src/main/assets/index.html")
+          data = {"edition":"Lite QA, clinical review pending, training media omitted","commit":os.environ["GITHUB_SHA"],"run_id":os.environ["GITHUB_RUN_ID"],"package":os.environ["PULS_QA_PACKAGE"],"apk_bytes":apk.stat().st_size,"apk_sha256":hashlib.sha256(apk.read_bytes()).hexdigest(),"index_sha256":hashlib.sha256(html.read_bytes()).hexdigest()}
+          if os.environ["GITHUB_SHA"] != __import__("subprocess").check_output(["git","rev-parse","HEAD"],text=True).strip():
+              raise SystemExit("checkout mismatch")
+          Path("lite-provenance.json").write_text(json.dumps(data,indent=2)+"\n", encoding="utf-8")
+          assert json.loads(Path("lite-provenance.json").read_text(encoding="utf-8")) == data
+          print(json.dumps(data))
+          PY
+      - name: Publish compact QA APK after successful strict offline smoke
+        uses: actions/upload-artifact@v4
+        with:
+          name: PULS-Lite-QA-APK-Offline-Tested
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            app/build/outputs/apk/debug/apk.sha256
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: PULS-Lite-QA-Evidence
+          path: |
+            native-*.*
+            lite-badging.txt
+            lite-provenance.json
+          if-no-files-found: warn

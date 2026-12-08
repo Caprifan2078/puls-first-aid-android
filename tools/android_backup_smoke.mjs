@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import {execFileSync} from "node:child_process";
 import {readFileSync,writeFileSync} from "node:fs";
 import {setTimeout as delay} from "node:timers/promises";
-const pkg="com.puls.firstaid.rebuild.ui83",origin="https://appassets.androidplatform.net/assets/index.html";
+const pkg=process.env.PULS_QA_PACKAGE||"com.puls.firstaid.rebuild.ui83",origin="https://appassets.androidplatform.net/assets/index.html";
+assert.ok(["com.puls.firstaid.rebuild.ui83","com.puls.firstaid.rebuild.ui83.liteqa"].includes(pkg),"Unsupported QA application ID");
 const adb=(...args)=>execFileSync("adb",args,{timeout:30000,maxBuffer:16*1024*1024});
 async function until(fn,label,ms=20000){
  const deadline=Date.now()+ms;let last;
@@ -37,6 +38,17 @@ try{
  await until(()=>cdp.eval("!!document.querySelector('#app h1')&&typeof makeBackup==='function'"),"main UI");
  stage="check starting settings";
  const original=await cdp.eval("makeBackup()");
+ if(pkg.endsWith(".liteqa")){
+  await cdp.eval("location.hash='#/review'");
+  await until(()=>cdp.eval("!!document.querySelector('[data-lite-archive-note]')"),"explicit Lite gallery omission");
+  const gallery=await cdp.eval("({note:document.querySelector('[data-lite-archive-note]').textContent,retry:!!document.querySelector('#review-retry'),results:!!document.querySelector('#review-results')})");
+  assert.match(gallery.note,/Lite QA/);assert.match(gallery.note,original.lang==="en"?/not included/:/не включена/);
+  assert.equal(gallery.retry,false);assert.equal(gallery.results,false);
+  await cdp.eval("location.hash='#/more'");
+  await until(()=>cdp.eval("!!document.querySelector('#review-link-slot [data-lite-archive-note]')"),"Lite omission in tools");
+  assert.equal(await cdp.eval("!!document.querySelector('#review-link-slot a[href^=\"#/review\"]')"),false);
+  console.log("PASS Android Lite: intentional omitted media, no false retry, language="+original.lang);
+ }
  let incoming;
  if(mode==="import"){
   assert.equal(original.num,"112");assert.equal(original.lang,"ru");

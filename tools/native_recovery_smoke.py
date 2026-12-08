@@ -7,7 +7,9 @@ import subprocess
 import time
 import xml.etree.ElementTree as ET
 
-PACKAGE = "com.puls.firstaid.rebuild.ui83"
+PACKAGE = os.environ.get("PULS_QA_PACKAGE", "com.puls.firstaid.rebuild.ui83")
+if PACKAGE not in ("com.puls.firstaid.rebuild.ui83", "com.puls.firstaid.rebuild.ui83.liteqa"):
+    raise ValueError("Unsupported QA application ID")
 ACTIVITY = PACKAGE + "/com.puls.firstaid.rebuild.MainActivity"
 APK = os.environ.get("PULS_QA_APK", "app/build/outputs/apk/debug/app-debug.apk")
 REMOTE_XML = "/sdcard/puls-qa-window.xml"
