@@ -1400,3 +1400,28 @@ test('compact categories preserve exact category identities, selected state and 
   }
  }
 });
+
+
+test("live personal supply and recent persistence: quantity",()=>{
+ const extract=function extractQty(s){return s.split("\n").find(l=>l.startsWith('document.addEventListener("change",e=>{if(!e.target.matches?.("[data-supply-qty]")'))};
+ assert.equal(new Function("let personalSupplies=[{id:\"s-test\",qty:1,expiry:\"\",name:\"QA\"}],fail=false,summary={textContent:\"Нет в наличии: 0\"},message={textContent:\"\"},listener;\nconst state={lang:\"ru\"},$=q=>q===\"#supply-message\"?message:null,document={addEventListener:(type,fn)=>listener=fn};\nconst saveSupplies=next=>{if(fail)return false;personalSupplies=next;return true};\nconst refreshSupplySummary=()=>{summary.textContent=\"Нет в наличии: \"+personalSupplies.filter(x=>x.qty===0).length};\nconst target={matches:q=>q===\"[data-supply-qty]\",dataset:{supplyQty:\"s-test\"},valueAsNumber:0,value:\"0\"};"+'\n'+extract(js)+'\n'+"listener({target});if(personalSupplies[0].qty!==0||summary.textContent!==\"Нет в наличии: 1\")throw Error(\"stock summary stale\");fail=true;target.valueAsNumber=3;target.value=\"3\";listener({target});if(personalSupplies[0].qty!==0||String(target.value)!==\"0\"||summary.textContent!==\"Нет в наличии: 1\")throw Error(\"failed change not reverted\");fail=false;target.valueAsNumber=2;listener({target});if(personalSupplies[0].qty!==2||summary.textContent!==\"Нет в наличии: 0\")throw Error(\"summary not restored\");return true;")(),true);
+});
+
+
+test("live personal supply and recent persistence: draft",()=>{
+ const extract=function extractRefresh(s){let a=s.indexOf("function refreshSupplySection(");return s.slice(a,s.indexOf("/* PULS_SUPPLY_PLAN_POLICY_BEGIN */",a))};
+ assert.equal(new Function("let replacements=0,resets=0,summaryUpdates=0;const draft={name:\"unsaved\",backup:\"private draft\"},list={innerHTML:\"old\"},msg={textContent:\"\"},old={replaceWith(){replacements++;draft.name=\"\";draft.backup=\"\"}},form={reset(){resets++;draft.name=\"\"}},$=q=>({\".personal-supplies\":old,\"#supply-list\":list,\"#supply-message\":msg,\"#supply-form\":form}[q]),document={createElement:()=>({firstElementChild:{}})},renderPersonalSupplies=()=>\"<details/>\",renderSupplyRows=()=>\"<article/>\",refreshSupplySummary=()=>summaryUpdates++;"+'\n'+extract(js)+'\n'+"refreshSupplySection(\"Updated\");if(replacements||draft.name!==\"unsaved\"||draft.backup!==\"private draft\"||list.innerHTML!==\"<article/>\"||msg.textContent!==\"Updated\"||summaryUpdates!==1)throw Error(\"draft erased by list refresh\");refreshSupplySection(\"Added\",true);if(resets!==1||draft.backup!==\"private draft\")throw Error(\"add form not selectively reset\");return true;")(),true);
+});
+
+
+test("live personal supply and recent persistence: recent",()=>{
+ const extract=function extractRecent(s){return s.slice(s.indexOf("let initialRecentPending="),s.indexOf("Object.assign(I.ru,{backup:"))};
+ assert.equal(new Function("let fail=true,writes=0;const state={recent:[]},store={set(){writes++;return !fail}};"+'\n'+extract(js)+'\n'+"markRecent(\"cpr\");fail=false;markRecent(\"cpr\");if(writes!==2||initialRecentPending)throw Error(\"failed recent write not retried\");markRecent(\"cpr\");if(writes!==2)throw Error(\"duplicate recent write\");return true;")(),true);
+});
+
+
+test('native recovery reports only fixed diagnostic reasons without exposing settings',()=>{
+ const store=js.slice(js.indexOf('const store='),js.indexOf('const state='));
+ const validate=js.slice(js.indexOf('function validRecoveredSettings('),js.indexOf('function backupReadingOptions('));
+ assert.deepEqual(new Function(store+'\n'+validate+'\n'+"const PAGES=[{id:\"cpr\"}],KITS=[{id:\"home\",items:[1]}],knownKitKeys=new Set([\"home:0\"]),cleanTopicIds=(v,limit)=>v.slice(0,limit);\nlet fail=false;\nconst state={lang:\"ru\",num:\"112\",light:true,large:true,hicontrast:false,keepAwake:true,kitOpen:\"home\",saved:[\"cpr\"],recent:[\"cpr\"],check:{\"home:0\":true},motion:false,readingScale:200,readingSpacing:true},key=\"puls3.settingsSnapshotV1\",disk=new Map(),window={},localStorage={getItem:k=>disk.get(k)??null,setItem(k,v){if(fail)throw Error(\"quota\");disk.set(k,v)}},route=()=>{};\nconst initial=JSON.stringify({schema:1,rev:100,values:state}),native={rev:100,lang:\"ru\",num:\"112\",languagePending:false};\nconst run=(raw,ctx,blocked=false)=>{disk.clear();if(raw!==null)disk.set(key,raw);fail=blocked;const ok=store.recoverNativeSnapshot(\"{bad\",ctx);return [ok,store.nativeRecoveryStatus()]};\nreturn [run(null,native),run(\"bad\",native),run(initial,{...native,rev:101}),run(initial,{...native,num:\"999\"}),run(initial,native,true),run(initial,native),run(initial,null),run(initial,{...native,rev:-1})];")(),[[false,"local-missing-or-malformed"],[false,"local-missing-or-malformed"],[false,"local-older"],[false,"emergency-conflict"],[false,"write-or-render-failed"],[true,"repaired"],[false,"native-context-missing"],[false,"revision-invalid"]]);
+});
