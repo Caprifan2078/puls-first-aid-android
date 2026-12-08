@@ -1,11 +1,13 @@
 import json
+import shutil
+import subprocess
 import tempfile
 import unittest
 import zipfile
 from pathlib import Path
 from unittest.mock import patch
 from video_profile_sweep import checked_destination, rank_sources, winner, preflight, visible_guide_topics, measured_profile_count, PROFILES, ROOT
-from video_compression_pilot import compress
+from video_compression_pilot import compress, audio_hash, audio_timing, verify_packet_timing
 from test_video_compression_provenance import ROW, NAME
 
 def result(crf=20, size=800, **changes):
@@ -32,6 +34,40 @@ class SweepTests(unittest.TestCase):
         for crf in (True,19,21,29,100,None):
             with self.assertRaises(ValueError):
                 compress(Path("missing"),Path("missing"),crf)
+
+    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "ffmpeg required")
+    def test_audio_timing_shift_rejected_despite_identical_payload(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            source, shifted = root/"source.mp4", root/"shifted.mp4"
+            def ffmpeg(*args):
+                subprocess.run(["ffmpeg","-v","error","-nostdin",*map(str,args)],
+                               check=True, capture_output=True, timeout=60)
+            ffmpeg("-f","lavfi","-i","testsrc2=size=160x120:rate=25:duration=2",
+                   "-f","lavfi","-i","sine=frequency=440:sample_rate=48000:duration=1",
+                   "-c:v","libx264","-crf","12","-pix_fmt","yuv420p","-c:a","aac","-threads","2",source)
+            ffmpeg("-i",source,"-itsoffset","0.020","-i",source,
+                   "-map","0:v:0","-map","1:a:0","-c","copy",shifted)
+            self.assertEqual(audio_hash(source,0),audio_hash(shifted,0))
+            self.assertEqual(verify_packet_timing(source,source,50,1),(0.0,[0.0]))
+            with self.assertRaisesRegex(ValueError,"audio packet timing changed"):
+                verify_packet_timing(source,shifted,50,1)
+            self.assertNotEqual(audio_timing(source,0),audio_timing(shifted,0))
+
+    def test_shared_strict_frame_and_every_audio_stream_gate(self):
+        from decimal import Decimal
+        frames = [Decimal("0"),Decimal("0.04")]
+        packets = [((Decimal("0"),Decimal("0"),Decimal("0.02")),128,())]
+        shifted = [((Decimal("0.02"),Decimal("0.02"),Decimal("0.02")),128,())]
+        with patch("video_compression_pilot.frame_timestamps", return_value=frames), \
+             patch("video_compression_pilot.audio_hash", return_value="same"), \
+             patch("video_compression_pilot.audio_timing", side_effect=[packets,packets,packets,shifted]) as timing:
+            with self.assertRaisesRegex(ValueError,"audio packet timing changed"):
+                verify_packet_timing("source","candidate",2,2)
+            self.assertEqual(timing.call_args_list[-1].args,("candidate",1))
+        with patch("video_compression_pilot.frame_timestamps", side_effect=[frames,[Decimal("0"),Decimal("0.05")]]):
+            with self.assertRaisesRegex(ValueError,"frame presentation timing changed"):
+                verify_packet_timing("source","candidate",2,0)
 
     def test_output_guard(self):
         with tempfile.TemporaryDirectory() as d:

@@ -22,9 +22,10 @@ jobs:
         run: |
           python3 -m py_compile tools/video_compression_pilot.py tools/video_profile_sweep.py
           python3 -m unittest discover -s tools -p 'test_video_compression_provenance.py' -v
-          python3 -m unittest discover -s tools -p 'test_video_profile_sweep.py' -v
           if ! command -v ffmpeg >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ffmpeg; fi
           ffmpeg -version
+          python3 -m unittest discover -s tools -p 'test_video_profile_sweep.py' -v
+          python3 -m unittest discover -s tools -p 'test_video_quality_gate.py' -v
       - name: Real synthetic video and audio comparison
         run: |
           mkdir -p /tmp/puls-profile
@@ -38,6 +39,7 @@ jobs:
           rows=[{**compress(src,root/f"crf-{crf}.mp4",crf=crf),"crf":crf} for crf in PROFILES]
           assert rows[0]["status"]=="candidate",rows
           assert all(r["status"] in ("candidate","quality_or_savings_gate") and r["frames"]==90 and r["audio_streams"]==1 for r in rows),rows
+          assert all(r["frame_timing_max_drift_ms"]<=1 and len(r["audio_timing_max_drift_ms"])==1 and max(r["audio_timing_max_drift_ms"])<=1 for r in rows),rows
           assert sha(src)==digest and winner(rows) is not None,rows
           Path("synthetic-profile-report.json").write_text(json.dumps(rows,indent=2)+"\n")
           print(json.dumps(rows))
@@ -45,7 +47,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
-          run-id: 47904337847
+          run-id: 47945382471
           name: PULS-Compact-UI-QA-APK-Offline-Tested
           path: baseline
       - name: Verify APK checksum and compare at most two short real sources
