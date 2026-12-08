@@ -1,0 +1,81 @@
+name: PULS bounded video quality profile sweep
+on:
+  push:
+    branches: [qa/puls-video-profile-sweep-20261207]
+    paths: ['tools/video_compression_pilot.py','tools/video_profile_sweep.py','tools/test_video_profile_sweep.py','.github/workflows/video-profile-sweep.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: puls-video-profile-sweep-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify source and test selection gates
+        run: |
+          python3 -m py_compile tools/video_compression_pilot.py tools/video_profile_sweep.py
+          python3 -m unittest discover -s tools -p 'test_video_compression_provenance.py' -v
+          if ! command -v ffmpeg >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ffmpeg; fi
+          ffmpeg -version
+          python3 -m unittest discover -s tools -p 'test_video_profile_sweep.py' -v
+          python3 -m unittest discover -s tools -p 'test_video_quality_gate.py' -v
+      - name: Real synthetic video and audio comparison
+        run: |
+          mkdir -p /tmp/puls-profile
+          ffmpeg -v error -f lavfi -i 'testsrc2=size=640x360:rate=30:duration=3' -f lavfi -i 'sine=frequency=440:sample_rate=48000:duration=3' -c:v libx264 -preset fast -crf 12 -pix_fmt yuv420p -c:a aac -b:a 128k -threads 2 /tmp/puls-profile/source.mp4
+          PYTHONPATH=tools python3 - <<'PY'
+          from pathlib import Path
+          import json
+          from video_compression_pilot import compress, sha
+          from video_profile_sweep import PROFILES, winner
+          root=Path("/tmp/puls-profile");src=root/"source.mp4";digest=sha(src)
+          rows=[{**compress(src,root/f"crf-{crf}.mp4",crf=crf),"crf":crf} for crf in PROFILES]
+          assert rows[0]["status"]=="candidate",rows
+          assert all(r["status"] in ("candidate","quality_or_savings_gate") and r["frames"]==90 and r["audio_streams"]==1 for r in rows),rows
+          assert all(r["frame_timing_max_drift_ms"]<=1 and len(r["audio_timing_max_drift_ms"])==1 and max(r["audio_timing_max_drift_ms"])<=1 for r in rows),rows
+          assert sha(src)==digest and winner(rows) is not None,rows
+          Path("synthetic-profile-report.json").write_text(json.dumps(rows,indent=2)+"\n")
+          print(json.dumps(rows))
+          PY
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47949580865
+          name: PULS-Compact-UI-QA-APK-Offline-Tested
+          path: baseline
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47949929662
+          name: PULS-video-profile-sweep-pending-review
+          path: prior-sweep
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47952905441
+          name: PULS-video-profile-sweep-pending-review
+          path: recent-sweep
+      - uses: actions/checkout@v4
+        with:
+          ref: c001732a0d3673865553aff99613e281ff05bdab
+          path: current-visibility-policy
+          persist-credentials: false
+      - name: Verify APK checksum and compare new sources under latest quarantine policy
+        run: |
+          (cd baseline && sha256sum -c apk.sha256)
+          python3 tools/video_profile_sweep.py --apk baseline/app-debug.apk --html current-visibility-policy/app/src/main/assets/index.html --out video-profile-report --prior-report prior-sweep/video-profile-report/report.json --prior-report recent-sweep/video-profile-report/report.json --largest-first --require-measured-profile
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: PULS-video-profile-sweep-pending-review
+          path: |
+            synthetic-profile-report.json
+            video-profile-report/
+          if-no-files-found: warn

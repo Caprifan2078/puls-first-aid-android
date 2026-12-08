@@ -11,6 +11,8 @@ import zipfile
 from pathlib import Path
 from audit_media_rights import validate_record
 from review_guide_media import hidden_files
+from video_candidate import (frame_timestamps, compare_timestamps, structural_similarity,
+                             parse_audio_packet_timing, compare_audio_timing)
 
 
 def run(args, timeout=180):
@@ -31,15 +33,30 @@ def probe(path):
 
 
 def audio_hash(path, i):
-    return run(["ffmpeg", "-v", "error", "-i", str(path), "-map", f"0:a:{i}",
-                "-c", "copy", "-f", "hash", "-hash", "sha256", "-"])[0].strip()
+    value = run(["ffmpeg", "-v", "error", "-i", str(path), "-map", f"0:a:{i}",
+                 "-c", "copy", "-f", "hash", "-hash", "sha256", "-"])[0].strip()
+    if not re.fullmatch(r"SHA256=[a-fA-F0-9]{64}", value):
+        raise ValueError("missing encoded audio hash")
+    return value.lower()
 
 
-def timestamps(path):
-    raw, _ = run(["ffprobe", "-v", "error", "-select_streams", "v:0",
-                  "-show_frames", "-show_entries", "frame=best_effort_timestamp_time",
+def audio_timing(path, i):
+    raw, _ = run(["ffprobe", "-v", "error", "-select_streams", f"a:{i}",
+                  "-show_packets", "-show_entries",
+                  "packet=pts_time,dts_time,duration_time,size:packet_side_data=side_data_type,skip_samples,discard_padding",
                   "-of", "json", str(path)])
-    return [float(f["best_effort_timestamp_time"]) for f in json.loads(raw)["frames"]]
+    return parse_audio_packet_timing(raw)
+
+
+def verify_packet_timing(source, candidate, frames, audio_count):
+    frame_drift = compare_timestamps(frame_timestamps(source, frames),
+                                     frame_timestamps(candidate, frames))
+    audio_drift = []
+    for i in range(audio_count):
+        if audio_hash(source, i) != audio_hash(candidate, i):
+            raise ValueError("encoded audio payload changed")
+        audio_drift.append(compare_audio_timing(audio_timing(source, i), audio_timing(candidate, i)))
+    return frame_drift, audio_drift
 
 
 def eligible(info):
@@ -60,13 +77,15 @@ def eligible(info):
             and s.get("color_transfer") not in ("smpte2084", "arib-std-b67"))
 
 
-def compress(source, candidate):
+def compress(source, candidate, crf=20):
+    if type(crf) is not int or crf not in (20, 23, 26):
+        raise ValueError("unsupported experimental CRF")
     old = probe(source)
     if not eligible(old):
         return {"status": "unsupported_source"}
     run(["ffmpeg", "-v", "error", "-xerror", "-nostdin", "-i", str(source),
          "-map", "0:v:0", "-map", "0:a?", "-c:v", "libx264", "-preset", "medium",
-         "-crf", "20", "-pix_fmt", "yuv420p", "-c:a", "copy", "-fps_mode", "passthrough",
+         "-crf", str(crf), "-pix_fmt", "yuv420p", "-c:a", "copy", "-fps_mode", "passthrough",
          "-movflags", "+faststart", "-threads", "2", str(candidate)])
     new = probe(candidate)
     v0 = next(s for s in old["streams"] if s["codec_type"] == "video")
@@ -83,34 +102,27 @@ def compress(source, candidate):
         if len(a) != len(b):
             return {"status": "stream_count_changed"}
         for x, y in zip(a, b):
+            if kind == "audio" and any(x.get(k) != y.get(k) for k in
+                                       ("codec_name", "sample_rate", "channels", "channel_layout")):
+                return {"status": "audio_metadata_changed"}
             if abs(float(x["duration"]) - float(y["duration"])) > 0.05:
                 return {"status": "stream_duration_changed"}
             if abs(float(x.get("start_time", 0)) - float(y.get("start_time", 0))) > 0.05:
                 return {"status": "stream_start_changed"}
-    t0, t1 = timestamps(source), timestamps(candidate)
-    if len(t0) != len(t1) or len(t0) != int(v0["nb_read_frames"]) or any(abs(x-y) > .001 for x,y in zip(t0,t1)):
-        return {"status": "frame_timing_changed"}
     audio_count = sum(s["codec_type"] == "audio" for s in old["streams"])
-    if any(audio_hash(source, i) != audio_hash(candidate, i) for i in range(audio_count)):
-        return {"status": "audio_changed"}
+    frame_drift, audio_drift = verify_packet_timing(source, candidate, int(v0["nb_read_frames"]), audio_count)
     run(["ffmpeg", "-v", "error", "-xerror", "-i", str(candidate),
          "-map", "0:v:0", "-map", "0:a?", "-f", "null", "-"])
-    stats = candidate.with_suffix(".ssim")
-    stats.unlink(missing_ok=True)
-    _, log = run(["ffmpeg", "-hide_banner", "-nostdin", "-i", str(source),
-                  "-i", str(candidate), "-lavfi", f"[0:v][1:v]ssim=stats_file={stats}",
-                  "-f", "null", "-"])
-    all_scores = [float(x) for x in re.findall(r"All:([0-9.]+)", stats.read_text())]
-    match = re.search(r"SSIM Y:.*?All:([0-9.]+)", log)
-    if not match or len(all_scores) != int(v0["nb_read_frames"]):
-        return {"status": "incomplete_quality_measurement"}
-    overall, worst = float(match[1]), min(all_scores)
+    scores = structural_similarity(source, candidate, int(v0["nb_read_frames"]))
+    overall, worst = scores["mean"], scores["min"]
     before, after = source.stat().st_size, candidate.stat().st_size
     ratio = 1 - after / before
     return {"status": "candidate" if ratio >= .15 and overall >= .985 and worst >= .95
             else "quality_or_savings_gate", "original_bytes": before, "candidate_bytes": after,
             "savings_percent": round(100 * ratio, 2), "ssim": overall, "min_frame_ssim": worst,
-            "frames": len(all_scores), "audio_streams": audio_count,
+            "frames": scores["frames"], "audio_streams": audio_count,
+            "worst_frame": scores["worst_frame"], "frame_timing_max_drift_ms": frame_drift,
+            "audio_timing_max_drift_ms": audio_drift,
             "original_sha256": sha(source), "candidate_sha256": sha(candidate),
             "clinical_approval": False, "visual_review": "pending", "rights_review": "pending"}
 
