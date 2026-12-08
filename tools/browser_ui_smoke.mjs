@@ -25,6 +25,10 @@ try{
     return route.continue();
   });
   try {
+  const blockedSettings=async(keys,action)=>{
+   await page.evaluate(keys=>{window.qaBlockedStorage=Storage.prototype.setItem;Storage.prototype.setItem=function(key,value){if(key==="puls3.settingsSnapshotV1"||keys.includes(key))throw new DOMException("QA quota","QuotaExceededError");return window.qaBlockedStorage.call(this,key,value)}},keys);
+   try{await action()}finally{await page.evaluate(()=>{Storage.prototype.setItem=window.qaBlockedStorage})}
+  };
   const noOverflow=async()=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"horizontal overflow "+width+" "+page.url());
   await page.goto(url+"#/home");
   await page.locator('#nav a[href="#/home"]').focus();
@@ -134,6 +138,12 @@ try{
   // Start a clean navigation chain and exercise two consecutive article Back actions.
   await page.goto(url+"#/sos");
   await page.locator('.emergency-tile[href="#/topic/cpr"]').click();
+  const star=page.locator('[data-save="cpr"]');
+  const beforeStar=await star.getAttribute("aria-pressed");assert.equal(beforeStar,"false");
+  await blockedSettings(["puls3.saved"],async()=>{await star.click();assert.equal(await star.getAttribute("aria-pressed"),"false");assert.equal(await page.evaluate(()=>state.saved.length),0);assert.match(await page.locator("#puls-toast").innerText(),/Прежнее значение/)});
+  await star.click();assert.equal(await star.getAttribute("aria-pressed"),"true");
+  await blockedSettings(["puls3.saved"],async()=>{await star.click();assert.equal(await star.getAttribute("aria-pressed"),"true")});
+  await star.click();assert.equal(await star.getAttribute("aria-pressed"),"false");
   await page.locator('.immediate-guide-links a[href="#/topic/child-cpr"]').click();
   await page.locator('#back').click();
   await page.waitForURL(u=>u.hash==="#/topic/cpr");
@@ -148,9 +158,16 @@ try{
   assert.equal(await page.locator('.kit-v84 input[data-check]').count(),13);
   await page.locator('.kit-overview summary').click();
   assert.ok((await page.locator('.kit-overview-total').innerText()).includes("0 / 42"));
+  await blockedSettings(["puls3.check"],async()=>{
+   await page.locator('[data-check="home:0"]').click();
+   assert.equal(await page.locator('[data-check="home:0"]').isChecked(),false);
+   assert.ok((await page.locator('.kit-overview-total').innerText()).includes("0 / 42"));
+   assert.match(await page.locator("#puls-toast").innerText(),/Прежнее значение/);
+  });
   await page.locator('[data-check="home:0"]').check();
   assert.ok((await page.locator('.kit-overview-total').innerText()).includes("1 / 42"));
   assert.equal(await page.locator('#kit-overview-body li').count(),41);
+  await blockedSettings(["puls3.check"],async()=>{await page.locator('[data-check="home:0"]').click();assert.ok(await page.locator('[data-check="home:0"]').isChecked());assert.ok((await page.locator('.kit-overview-total').innerText()).includes("1 / 42"))});
   await page.reload();
   assert.ok(await page.locator('[data-check="home:0"]').isChecked());
   assert.equal(await page.locator(".equipment-icon").count(),13);
@@ -173,6 +190,7 @@ try{
   // Playwright .check() would wait for the removed checkbox to become checked.
   const filteredItem=page.locator('[data-check="home:1"]');
   assert.equal(await filteredItem.isChecked(),false);
+  await blockedSettings(["puls3.check"],async()=>{await filteredItem.click();assert.equal(await filteredItem.isChecked(),false);assert.equal(await filteredItem.count(),1);await assertKitDraft()});
   await filteredItem.click();
   await filteredItem.waitFor({state:"detached"});
   await assertKitDraft();
@@ -346,6 +364,8 @@ try{
   await page.evaluate(()=>{location.hash="#/topic/cpr"});
   await page.locator(".guide-options > summary").click();
   await page.locator(".reading-tools > summary").click();
+  const storedScale=await page.evaluate(()=>store.get("readingScale",100));
+  await blockedSettings(["puls3.readingScale"],async()=>{await page.locator('[data-reading-scale="150"]').click();assert.equal(await page.locator('[data-reading-scale="150"]').getAttribute("aria-pressed"),"true");assert.equal(await page.evaluate(()=>store.get("readingScale",100)),storedScale);assert.match(await page.locator("#puls-toast").innerText(),/until restart only/)});
   await page.locator('[data-reading-scale="200"]').click();
   await page.locator("[data-reading-spacing]").check();
   await page.evaluate(()=>{location.hash="#/more"});
