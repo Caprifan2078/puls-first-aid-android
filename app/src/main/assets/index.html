@@ -576,12 +576,48 @@ let catalogOffset=0;
 const CATALOG_MEDIA_FILTERS=[["all","Все инструкции","All guides"],["photo","С фото","With photos"],["video","С видео","With videos"],["both","С фото и видео","With photos and videos"]];
 let catalogMediaFilter="all";
 function catalogMediaRows(rows,filter=catalogMediaFilter){if(aidManifestState!=="ready"||filter==="all"||!CATALOG_MEDIA_FILTERS.some(x=>x[0]===filter))return rows;return rows.filter(p=>{const m=topicAidRows(p),photo=m.some(a=>a.file.endsWith(".jpg")),video=m.some(a=>a.file.endsWith(".mp4"));return filter==="photo"?photo:filter==="video"?video:photo&&video})}
-function catalogMediaCard(p){const html=card(p),rows=topicAidRows(p),ru=state.lang==="ru";if(!rows.length)return html;const photos=rows.filter(a=>a.file.endsWith(".jpg")).length,videos=rows.filter(a=>a.file.endsWith(".mp4")).length;const label='<span class="catalog-media-label">'+(ru?"Фото: ":"Photos: ")+photos+' · '+(ru?"Видео: ":"Videos: ")+videos+'</span>';return html.replace('</span><span class="arrow">',label+'</span><span class="arrow">')}
-function renderCatalogMediaFilter(){const ru=state.lang==="ru",ready=aidManifestState==="ready",hasMedia=ready&&approvedAidMedia.length>0;return '<div class="catalog-media-controls"><label for="catalog-media-filter">'+(ru?"Фильтр визуальных материалов":"Visual media filter")+'</label><select class="input" id="catalog-media-filter" '+(hasMedia?"":"disabled")+'>'+CATALOG_MEDIA_FILTERS.map(([id,r,e])=>'<option value="'+id+'" '+(id===catalogMediaFilter?"selected":"")+'>'+esc(ru?r:e)+'</option>').join("")+'</select><p class="minor" id="catalog-media-status" role="status">'+(hasMedia?(ru?"Фильтр по проверенным иллюстрациям. Без фильтра доступны все темы.":"Filter by reviewed illustrations. All topics remain available without a filter."):ready?(ru?"Проверенные фото и видео пока не добавлены. Все текстовые инструкции доступны офлайн.":"Reviewed photos and videos are not available yet. All written guides are available offline."):aidManifestState==="loading"?(ru?"Проверяем наличие локальных иллюстраций. Текст доступен офлайн.":"Checking local illustrations. Written guides are available offline."):(ru?"Не удалось открыть список иллюстраций. Текст доступен офлайн.":"Could not open the illustration list. Written guides are available offline."))+'</p></div>'}
+function catalogMediaLabel(p){
+ const rows=topicAidRows(p),ru=state.lang==="ru";
+ if(!rows.length)return "";
+ const photos=rows.filter(a=>a.file.endsWith(".jpg")).length,videos=rows.filter(a=>a.file.endsWith(".mp4")).length;
+ return (ru?"Фото: ":"Photos: ")+photos+' · '+(ru?"Видео: ":"Videos: ")+videos;
+}
+function catalogMediaCard(p){const html=card(p),label=catalogMediaLabel(p);return label?html.replace('</span><span class="arrow">','<span class="catalog-media-label">'+label+'</span></span><span class="arrow">'):html}
+function catalogMediaStatus(){const ru=state.lang==="ru",ready=aidManifestState==="ready",hasMedia=ready&&approvedAidMedia.length>0;return (hasMedia?(ru?"Фильтр по проверенным иллюстрациям. Без фильтра доступны все темы.":"Filter by reviewed illustrations. All topics remain available without a filter."):ready?(ru?"Проверенные фото и видео пока не добавлены. Все текстовые инструкции доступны офлайн.":"Reviewed photos and videos are not available yet. All written guides are available offline."):aidManifestState==="loading"?(ru?"Проверяем наличие локальных иллюстраций. Текст доступен офлайн.":"Checking local illustrations. Written guides are available offline."):(ru?"Не удалось открыть список иллюстраций. Текст доступен офлайн.":"Could not open the illustration list. Written guides are available offline."))}
+function renderCatalogMediaFilter(){const ru=state.lang==="ru",ready=aidManifestState==="ready",hasMedia=ready&&approvedAidMedia.length>0;return '<div class="catalog-media-controls"><label for="catalog-media-filter">'+(ru?"Фильтр визуальных материалов":"Visual media filter")+'</label><select class="input" id="catalog-media-filter" '+(hasMedia?"":"disabled")+'>'+CATALOG_MEDIA_FILTERS.map(([id,r,e])=>'<option value="'+id+'" '+(id===catalogMediaFilter?"selected":"")+'>'+esc(ru?r:e)+'</option>').join("")+'</select><p class="minor" id="catalog-media-status" role="status">'+catalogMediaStatus()+'</p></div>'}
 function catalogMediaSummary(){const ru=state.lang==="ru",selected=CATALOG_MEDIA_FILTERS.find(row=>row[0]===catalogMediaFilter);if(aidManifestState==="ready"&&approvedAidMedia.length>0)return (ru?"Фото и видео · ":"Photos and videos · ")+(selected?.[ru?1:2]||(ru?"Все инструкции":"All guides"));return aidManifestState==="ready"?(ru?"Фото и видео · нет проверенных":"Photos and videos · none reviewed"):aidManifestState==="loading"?(ru?"Фото и видео · проверка":"Photos and videos · checking"):(ru?"Фото и видео · недоступны":"Photos and videos · unavailable")}
-function syncCatalogMediaSummary(){const summary=$("#catalog-media-summary");if(summary)summary.textContent=catalogMediaSummary()}
+function syncCatalogMediaSummary(){const summary=$("#catalog-media-summary"),text=catalogMediaSummary();if(summary&&summary.textContent!==text)summary.textContent=text}
 function catalogResultRows(){return catalogMediaRows(rankedTopics())}
-function refreshCatalogMedia(){const slot=$("#results"),controls=$("#catalog-media-controls");if(!slot||!controls)return;if(aidManifestState!=="ready"||!approvedAidMedia.length)catalogMediaFilter="all";controls.innerHTML=renderCatalogMediaFilter();syncCatalogMediaSummary();const rows=catalogResultRows();slot.innerHTML=catalogCards(rows);$("#resultcount").textContent=rows.length+" "+t("count")}
+function patchCatalogMediaRows(slot,rows,count){
+ const page=catalogPage(rows,catalogOffset),links=[...slot.children].filter(el=>el.matches("a.tile")),expected=rows.length+" "+t("count");
+ // A changed result set, page or empty state still uses the normal complete renderer.
+ if(!page.items.length||count.textContent!==expected||links.length!==page.items.length||
+    links.some((link,i)=>link.getAttribute("href")!=="#/topic/"+encodeURIComponent(page.items[i].id)||!link.querySelector(".name")?.parentElement))return false;
+ catalogOffset=page.start;
+ links.forEach((link,i)=>{
+  const parent=link.querySelector(".name").parentElement,existing=parent.querySelector(".catalog-media-label"),label=catalogMediaLabel(page.items[i]);
+  if(!label){if(existing)existing.remove();return}
+  if(existing){if(existing.textContent!==label)existing.textContent=label;return}
+  const node=document.createElement("span");node.className="catalog-media-label";node.textContent=label;parent.appendChild(node);
+ });
+ return true;
+}
+function refreshCatalogMedia(){
+ const slot=$("#results"),controls=$("#catalog-media-controls"),count=$("#resultcount");
+ if(!slot||!controls||!count)return;
+ const available=aidManifestState==="ready"&&approvedAidMedia.length>0;
+ if(!available)catalogMediaFilter="all";
+ const select=controls.querySelector("#catalog-media-filter"),status=controls.querySelector("#catalog-media-status");
+ if(select&&status){
+  if(select.disabled===available)select.disabled=!available;
+  if(select.value!==catalogMediaFilter)select.value=catalogMediaFilter;
+  const message=catalogMediaStatus();if(status.textContent!==message)status.textContent=message;
+ }else controls.innerHTML=renderCatalogMediaFilter();
+ syncCatalogMediaSummary();
+ const rows=catalogResultRows();
+ if(!patchCatalogMediaRows(slot,rows,count))slot.innerHTML=catalogCards(rows);
+ const text=rows.length+" "+t("count");if(count.textContent!==text)count.textContent=text;
+}
 
 function catalogPage(rows,offset=0){const last=Math.max(0,Math.floor((rows.length-1)/CATALOG_BATCH)*CATALOG_BATCH);const start=Math.min(last,Math.max(0,Math.floor((Number.isFinite(offset)?offset:0)/CATALOG_BATCH)*CATALOG_BATCH));return {start,end:Math.min(start+CATALOG_BATCH,rows.length),items:rows.slice(start,start+CATALOG_BATCH)}}
 function catalogCards(rows){const page=catalogPage(rows,catalogOffset);catalogOffset=page.start;return (page.items.length?page.items.map(catalogMediaCard).join(""):(catalogMediaFilter!=="all"?'<div class="empty-search"><p>'+(state.lang==="ru"?"Нет инструкций с такими фильтрами.":"No guides match these filters.")+'</p><button type="button" class="mini" id="catalog-media-reset">'+(state.lang==="ru"?"Показать все форматы":"Show all formats")+'</button></div>':emptySearchUI()))+(rows.length>CATALOG_BATCH?'<div class="panel catalog-pagination"><button class="mini" data-catalog-page="prev" '+(page.start===0?"disabled":"")+'>'+(state.lang==="ru"?"Назад":"Previous")+'</button><span role="status">'+(page.start+1)+'–'+page.end+' / '+rows.length+'</span><button class="mini" data-catalog-page="next" '+(page.end>=rows.length?"disabled":"")+'>'+(state.lang==="ru"?"Далее":"Next")+'</button></div>':"")}
