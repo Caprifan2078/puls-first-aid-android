@@ -312,6 +312,25 @@ try{
   assert.ok(layout.targets.every(t=>t.width>=44&&t.height>=44&&!t.overflow),JSON.stringify(layout));
   if(width<=390)assert.ok(layout.first<=layout.nav-2,"first guide must fit above navigation: "+JSON.stringify(layout));
   console.log("PASS compact catalogue "+engine+" "+width+" "+JSON.stringify(layout));
+  const catLang=await page.locator("html").getAttribute("lang");
+  const assertReadableCategories=async()=>{
+   const cards=await page.evaluate(()=>[...document.querySelectorAll("#catalog-categories .chip")].map(b=>{
+    const label=b.querySelector(getComputedStyle(b.querySelector(".category-short")).display==="none"?".category-full":".category-short");
+    const range=document.createRange();range.selectNodeContents(label);
+    return {visible:label.textContent,full:b.title,accessible:b.getAttribute("aria-label"),lines:range.getClientRects().length,overflow:b.scrollWidth>b.clientWidth+1,width:b.getBoundingClientRect().width,height:b.getBoundingClientRect().height};
+   }));
+   assert.equal(cards.length,6);
+   for(const c of cards){assert.ok(c.accessible.includes(c.visible)&&c.accessible.includes(c.full),JSON.stringify(c));assert.ok(!c.overflow&&c.width>=44&&c.height>=44,JSON.stringify(c));if(width<=420)assert.equal(c.lines,1,JSON.stringify(c));}
+   await noOverflow();
+  };
+  await assertReadableCategories();
+  await page.locator("#langbtn").click();
+  assert.notEqual(await page.locator("html").getAttribute("lang"),catLang);
+  await assertReadableCategories();
+  if(width<=420){const largeBefore=await page.evaluate(()=>state.large);await page.evaluate(()=>{state.large=true;route(true)});try{await assertReadableCategories()}finally{await page.evaluate(v=>{state.large=v;route(true)},largeBefore)}}
+  await page.locator("#langbtn").click();
+  assert.equal(await page.locator("html").getAttribute("lang"),catLang);
+  await assertReadableCategories();
   await page.screenshot({path:"puls-"+engine+"-compact-catalog-"+width+".png"});
   assert.equal(await page.locator("#results .tile").count(),40);
   const firstPage=await page.locator("#results .tile").evaluateAll(items=>items.map(el=>el.getAttribute("href")));

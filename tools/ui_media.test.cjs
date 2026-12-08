@@ -1382,3 +1382,21 @@ test('corrupt native mirror repairs only a matching intact nonolder local snapsh
  const validate=js.slice(js.indexOf('function validRecoveredSettings('),js.indexOf('function backupReadingOptions('));
  assert.deepEqual(new Function(store+'\n'+validate+'\n'+"const PAGES=[{id:\"cpr\"}],KITS=[{id:\"home\",items:[1]}],knownKitKeys=new Set([\"home:0\"]),cleanTopicIds=(v,limit)=>v.slice(0,limit);\nlet writes=0,routes=0,fail=false;\nconst state={lang:\"en\",num:\"999\",light:true,large:true,hicontrast:false,keepAwake:true,kitOpen:\"home\",saved:[\"cpr\"],recent:[\"cpr\"],check:{\"home:0\":true},motion:false,readingScale:200,readingSpacing:true},key=\"puls3.settingsSnapshotV1\",disk=new Map(),sent=[],window={PulsDisplay:{postMessage:v=>sent.push(v)}},localStorage={getItem:k=>disk.get(k)??null,setItem(k,v){if(fail)throw Error(\"quota\");disk.set(k,v);writes++}},route=()=>routes++;\nconst initial=JSON.stringify({schema:1,rev:100,values:state}),native={rev:100,lang:\"en\",num:\"999\",languagePending:false};\nconst reset=(raw=initial)=>{disk.clear();if(raw!==null)disk.set(key,raw);disk.set(\"puls3.personalSupplies\",\"[]\");writes=0;routes=0;sent.length=0;fail=false};\n"+'\n'+"reset();const originalState=JSON.stringify(state);\nif(!store.recoverNativeSnapshot(\"{bad\",native))throw Error(\"valid local copy blocked by damaged native envelope\");\nconst repaired=JSON.parse(disk.get(key));if(repaired.rev<=100||JSON.stringify(repaired.values)!==originalState||writes!==1||routes||sent.length!==1||disk.get(\"puls3.personalSupplies\")!==\"[]\")throw Error(\"unsafe repair\");\nconst damaged=JSON.stringify({schema:1,rev:100,values:{...state,num:\"bad\"}});\nreset();if(!store.recoverNativeSnapshot(damaged,native))throw Error(\"invalid native fields block intact local copy\");\nconst rejected=[{rev:101},{num:\"112\"},{lang:\"ru\"},{rev:-1},{rev:Number.MAX_SAFE_INTEGER+1},{lang:\"xx\"}];\nfor(const patch of rejected){reset();if(store.recoverNativeSnapshot(\"{bad\",{...native,...patch})||writes||sent.length||disk.get(key)!==initial)throw Error(\"conflicting mirror accepted \"+JSON.stringify(patch))}\nreset(null);if(store.recoverNativeSnapshot(\"{bad\",native)||writes)throw Error(\"missing local accepted\");\nreset(\"{}\");if(store.recoverNativeSnapshot(\"{bad\",native)||writes)throw Error(\"invalid local accepted\");\nreset();fail=true;if(store.recoverNativeSnapshot(\"{bad\",native)||writes||disk.get(key)!==initial)throw Error(\"storage failure ignored\");\nreset();if(!store.recoverNativeSnapshot(\"{bad\",{...native,lang:\"ru\",languagePending:true}))throw Error(\"pending native language could not recover\");\nconst max=JSON.stringify({schema:1,rev:Number.MAX_SAFE_INTEGER,values:state});\nreset(max);if(store.recoverNativeSnapshot(\"{bad\",native)||store.set(\"num\",\"112\")||writes||disk.get(key)!==max)throw Error(\"revision overflow\");\nreset();if(!store.recoverNativeSnapshot(initial,native)||writes)throw Error(\"valid native unchanged case regressed\");\nreturn {repaired:true,conflictingCases:rejected.length,missingCorruptQuotaRejected:true,revisionOverflowRejected:true};\n")(),{repaired:true,conflictingCases:6,missingCorruptQuotaRejected:true,revisionOverflowRejected:true});
 });
+
+
+test('compact categories preserve exact category identities, selected state and full accessible names',()=>{
+ const cats=js.slice(js.indexOf('const CATS='),js.indexOf('const store='));
+ const start=js.indexOf('const categoryButtons=');
+ const renderer=js.slice(start,js.indexOf('\n};',start)+3);
+ const run=new Function('lang','cat',cats+'\nconst state={lang,cat},esc=String;'+renderer+'\nreturn {html:categoryButtons(),CATS}');
+ for(const lang of ['ru','en'])for(const selected of ['all','emergency','environment']){
+  const {html,CATS}=run(lang,selected);
+  assert.equal((html.match(/data-cat=/g)||[]).length,6);
+  assert.equal((html.match(/aria-pressed="true"/g)||[]).length,1);
+  for(const [id,ru,en] of CATS){
+   const b=html.match(new RegExp('<button[^>]*data-cat="'+id+'"[^>]*>[^]*?</button>'))?.[0];
+   assert.ok(b,id);assert.ok(b.includes('aria-pressed="'+(id===selected)+'"'));
+   assert.ok(b.includes(lang==='ru'?ru:en));assert.match(b,/class="category-short"/);
+  }
+ }
+});
