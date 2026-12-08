@@ -118,6 +118,7 @@ class PreviewReuseTests(unittest.TestCase):
 
 class ReviewedVisibilityTests(unittest.TestCase):
     target = "05ef0efb41752dc7065b7b7d9962c46e0fac88c1.mp4"
+    traffic = "9fee00e06b91c279a8ec641b59524869181d471c.mp4"
     other = "a"*40 + ".mp4"
     existing = "b"*40 + ".mp4"
 
@@ -127,17 +128,20 @@ class ReviewedVisibilityTests(unittest.TestCase):
         self.root = Path(temp.name)
         self.before = self.root/"before.apk"
         self.after = self.root/"after.apk"
-        self.inventory = {self.target: {"labels": ["guide:dka", "guide:other"]}}
+        self.inventory = {
+            self.target: {"labels": ["guide:dka", "guide:other"], "sha256": "c2640ff171db7badb58a9289dcecd238b521a38274ac24c4a8f1d903d9457fdc"},
+            self.traffic: {"labels": ["guide:traffic-collision"], "sha256": "62982f917c248147b53137b390b5a48ecc17b172e081432454238d599748299a"},
+        }
         self.write(self.before, [self.existing])
 
     def write(self, path, hidden, quarantine=None, *, changed_media=False, broken=False):
         from test_exact_media_coverage import candidate, reviewed
         pages = [{"id": ident, "ru": ident, "stepsRu": ["step"], "stepsEn": ["step"]}
-                 for ident in ("dka", "other")]
+                 for ident in ("dka", "other", "traffic-collision")]
         def row(name, *ids):
             return candidate(file=name, labels=[{"group": "guide", "id": "guide:"+ident} for ident in ids])
         rows = [row(self.target, "dka", "other", "dka"), row(self.other, "other"),
-                row(self.existing, "dka")]
+                row(self.existing, "dka"), row(self.traffic, "traffic-collision")]
         if broken:
             rows.append(candidate(file="c"*40+".mp4"))  # no corresponding bytes
         html = ("const PAGES="+json.dumps(pages)+";const MEDICINES=[];"
@@ -146,7 +150,7 @@ class ReviewedVisibilityTests(unittest.TestCase):
         with zipfile.ZipFile(path, "w") as z:
             z.writestr("assets/index.html", html)
             z.writestr("assets/media/review/manifest.json", json.dumps({"review_only":rows}))
-            for name in (self.target, self.other, self.existing):
+            for name in (self.target, self.other, self.existing, self.traffic):
                 z.writestr("assets/media/review/"+name, b"changed" if changed_media and name==self.target else b"candidate")
             z.writestr("assets/media/firstaid/manifest.json", json.dumps([reviewed(topic="dka", step_index=0, step_ru="step", step_en="step")]))
             z.writestr("assets/media/firstaid/g.jpg", b"test")
@@ -191,9 +195,22 @@ class ReviewedVisibilityTests(unittest.TestCase):
         self.write(self.after, [self.existing, self.target])
         with self.assertRaisesRegex(ValueError, "unknown reviewed hide"):
             self.compare([self.other])
+        self.inventory[self.target]["sha256"] = "0"*64
+        with self.assertRaisesRegex(ValueError, "not bound to the verified original"):
+            self.compare([self.target])
+        self.inventory[self.target]["sha256"] = "c2640ff171db7badb58a9289dcecd238b521a38274ac24c4a8f1d903d9457fdc"
         self.inventory[self.target]["labels"] = ["guide:other"]
         with self.assertRaisesRegex(ValueError, "not bound to the verified original"):
             self.compare([self.target])
+
+    def test_two_reviewed_hides_are_independently_bound(self):
+        self.write(self.after, [self.existing, self.target, self.traffic])
+        with self.assertRaisesRegex(ValueError, "unexpected hidden-file change"):
+            self.compare([self.target])
+        result, changes, _ = self.compare([self.target, self.traffic])
+        self.assertEqual({x["file"] for x in changes}, {self.target, self.traffic})
+        self.assertEqual(result["guides"]["traffic-collision"]["candidate_videos"], 0)
+        self.assertEqual(result["guides"]["other"]["candidate_videos"], 1)
 
     def test_malformed_archive_cannot_be_excused(self):
         self.write(self.after, [self.existing, self.target], broken=True)
@@ -203,7 +220,7 @@ class ReviewedVisibilityTests(unittest.TestCase):
     def test_media_byte_change_is_rejected_before_visibility_check(self):
         self.write(self.after, [self.existing, self.target], changed_media=True)
         # Substitute only the large 1224-item inventory count; hash real ZIP entries.
-        inventory = {**self.inventory, **{str(i): {} for i in range(1223)}}
+        inventory = {**self.inventory, **{str(i): {} for i in range(1224-len(self.inventory))}}
         with patch.object(reuse, "read_inventory", return_value=inventory), patch.object(reuse, "verify_native"):
             with self.assertRaisesRegex(ValueError, "packaged media or metadata changed"):
                 reuse.verify(self.before, self.after, allowed_hidden=[self.target])

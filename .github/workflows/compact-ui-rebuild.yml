@@ -1,7 +1,7 @@
 name: PULS compact UI rebuild from tested media
 on:
   push:
-    branches: [qa/puls-hide-unrelated-dka-video-20261208, qa/puls-backup-reading-preferences-20261208, qa/puls-atomic-backup-20261208, qa/puls-stable-bottom-nav-20261208, qa/puls-medicine-late-photo-dom-20261207, qa/puls-emergency-search-dom-20261207, qa/puls-review-topic-index-20261207, qa/puls-webview-accessibility-recovery-20261207, qa/puls-medicine-search-render-perf-20261207, qa/puls-gallery-late-preview-20261207, qa/puls-reuse-verified-media-20261205]
+    branches: [qa/puls-compact-catalog-reviewed-media-20261208, qa/puls-hide-unrelated-dka-video-20261208, qa/puls-backup-reading-preferences-20261208, qa/puls-atomic-backup-20261208, qa/puls-stable-bottom-nav-20261208, qa/puls-medicine-late-photo-dom-20261207, qa/puls-emergency-search-dom-20261207, qa/puls-review-topic-index-20261207, qa/puls-webview-accessibility-recovery-20261207, qa/puls-medicine-search-render-perf-20261207, qa/puls-gallery-late-preview-20261207, qa/puls-reuse-verified-media-20261205]
     paths: ['app/src/main/assets/index.html','tools/android_backup_smoke.mjs','app/src/main/java/**','tools/native_recovery_smoke.py','tools/test_native_recovery_smoke.py','tools/reuse_verified_qa_media.py','tools/test_reuse_verified_qa_media.py','tools/exact_media_coverage.py','tools/test_exact_media_coverage.py','tools/browser_review_smoke.mjs','.github/workflows/compact-ui-rebuild.yml']
   workflow_dispatch:
 permissions:
@@ -70,7 +70,7 @@ jobs:
           python3 tools/gradle_ci.py :app:compileDebugJavaWithJavac --delay 25
           python3 tools/gradle_ci.py :app:assembleDebug --delay 25
           APK=app/build/outputs/apk/debug/app-debug.apk
-          python3 tools/reuse_verified_qa_media.py verify --baseline compact-baseline/app-debug.apk --apk "$APK" --allow-reviewed-hide 05ef0efb41752dc7065b7b7d9962c46e0fac88c1.mp4 --out full-preservation.json
+          python3 tools/reuse_verified_qa_media.py verify --baseline compact-baseline/app-debug.apk --apk "$APK" --allow-reviewed-hide 05ef0efb41752dc7065b7b7d9962c46e0fac88c1.mp4 --allow-reviewed-hide 9fee00e06b91c279a8ec641b59524869181d471c.mp4 --out full-preservation.json
           python3 tools/audit_media_rights.py --mode qa --apk "$APK" --review-root app/src/debug/assets/media/review
           python3 tools/verify_native_assets.py --apk "$APK"
           python3 tools/apk_size_inventory.py --apk compact-baseline/app-debug.apk --out full-baseline-size.json
