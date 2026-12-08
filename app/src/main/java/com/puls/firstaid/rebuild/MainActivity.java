@@ -106,9 +106,10 @@ public final class MainActivity extends Activity {
         String check = "(function(){if(document.readyState==='loading'||!document.querySelector('#app h1')||!document.querySelector('#nav a'))return false;";
         if (syncing) {
             // The language is a fixed allowlisted literal, never arbitrary user text.
-            check += "if(typeof state==='undefined'||typeof route!=='function'||typeof store==='undefined')return false;"
-                    + "if(state.lang!=='"+language+"'){state.lang='"+language+"';route(true);}"
-                    + "store.set('lang','"+language+"');"
+            check += "if(typeof state==='undefined'||typeof route!=='function'||typeof saveEmergencyPreference!=='function')return false;"
+                    + "var changed=state.lang!=='"+language+"';"
+                    + "if(!saveEmergencyPreference('lang','"+language+"'))return false;"
+                    + "if(changed)route(true);"
                     + "if(document.documentElement.lang!=='"+language+"')return false;";
         }
         check += "return true;})()";

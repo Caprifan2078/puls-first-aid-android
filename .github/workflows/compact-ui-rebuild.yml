@@ -1,7 +1,7 @@
 name: PULS compact UI rebuild from tested media
 on:
   push:
-    branches: [qa/puls-stable-bottom-nav-20261208, qa/puls-medicine-late-photo-dom-20261207, qa/puls-emergency-search-dom-20261207, qa/puls-review-topic-index-20261207, qa/puls-webview-accessibility-recovery-20261207, qa/puls-medicine-search-render-perf-20261207, qa/puls-gallery-late-preview-20261207, qa/puls-reuse-verified-media-20261205]
+    branches: [qa/puls-atomic-backup-20261208, qa/puls-stable-bottom-nav-20261208, qa/puls-medicine-late-photo-dom-20261207, qa/puls-emergency-search-dom-20261207, qa/puls-review-topic-index-20261207, qa/puls-webview-accessibility-recovery-20261207, qa/puls-medicine-search-render-perf-20261207, qa/puls-gallery-late-preview-20261207, qa/puls-reuse-verified-media-20261205]
     paths: ['app/src/main/java/**','tools/native_recovery_smoke.py','tools/test_native_recovery_smoke.py','tools/reuse_verified_qa_media.py','tools/browser_review_smoke.mjs','.github/workflows/compact-ui-rebuild.yml']
   workflow_dispatch:
 permissions:
@@ -45,11 +45,12 @@ jobs:
           python3 -m unittest discover -s tools -p 'test_apk_size_inventory.py' -v
           python3 -m unittest discover -s tools -p 'test_native_recovery_smoke.py' -v
           node --test tools/ui_media.test.cjs
+          node --check tools/android_backup_smoke.mjs
           python3 -m unittest discover -s tools -p 'test_compact_review_partition.py' -v
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
-          run-id: 47945382471
+          run-id: 47949580865
           name: PULS-Compact-UI-QA-APK-Offline-Tested
           path: compact-baseline
       - name: Restore previously verified originals and previews without re-encoding
