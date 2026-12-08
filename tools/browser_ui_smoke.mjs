@@ -353,6 +353,32 @@ try{
   await page.locator('#backup-text').fill('not-json');
   await page.locator('[data-action="backup-import"]').click();
   assert.ok(await page.locator("#puls-toast").isVisible());
+  const incoming={...backup,num:"911",saved:[],check:{},light:false};
+  await page.locator("#backup-text").fill(JSON.stringify(incoming));
+  const beforeImport=await page.evaluate(()=>JSON.stringify(makeBackup()));
+  await page.evaluate(()=>{window.qaOriginalStorageWrite=Storage.prototype.setItem;Storage.prototype.setItem=function(key,value){if(key==="puls3.settingsSnapshotV1")throw new DOMException("QA quota","QuotaExceededError");return window.qaOriginalStorageWrite.call(this,key,value)}});
+  page.once("dialog",dialog=>dialog.accept());
+  try{await page.locator('[data-action="backup-import"]').click();}finally{await page.evaluate(()=>{Storage.prototype.setItem=window.qaOriginalStorageWrite})}
+  assert.equal(await page.evaluate(()=>JSON.stringify(makeBackup())),beforeImport);
+  assert.match(await page.locator("#puls-toast").innerText(),/previous settings retained/);
+  await page.reload();
+  assert.equal(await page.evaluate(()=>JSON.stringify(makeBackup())),beforeImport);
+  const backupPanel=page.locator("#backup");
+  if(!await backupPanel.evaluate(el=>el.open))await backupPanel.locator("summary").click();
+  await page.locator("#backup-text").fill(JSON.stringify(incoming));
+  page.once("dialog",dialog=>dialog.accept());
+  await page.locator('[data-action="backup-import"]').click();
+  assert.equal(await page.evaluate(()=>state.num),"911");
+  assert.equal(await page.evaluate(()=>store.get("num","112")),"911");
+  assert.equal(await page.evaluate(()=>state.saved.length),0);
+  await page.reload();
+  assert.equal(await page.evaluate(()=>state.num),"911");
+  assert.equal(await page.evaluate(()=>state.light),false);
+  // Restore original fixture and continue the existing SOS scenarios.
+  if(!await backupPanel.evaluate(el=>el.open))await backupPanel.locator("summary").click();
+  await page.locator("#backup-text").fill(JSON.stringify(backup));
+  page.once("dialog",dialog=>dialog.accept());
+  await page.locator('[data-action="backup-import"]').click();
   await page.reload();
   assert.ok(await page.locator("body").evaluate(el=>el.classList.contains("light")&&el.classList.contains("large")&&el.classList.contains("hicontrast")));
   await page.locator('nav a[href="#/sos"]').click();
