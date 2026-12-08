@@ -113,7 +113,8 @@ public final class MainActivity extends Activity {
             // the possibly damaged snapshot. JS may repair only a matching, nonolder local copy.
             String emergency = "{rev:"+revision+",lang:"+JSONObject.quote(prefs.getString("lang",""))
                     +",num:"+JSONObject.quote(prefs.getString("num",""))+",languagePending:"+syncing+"}";
-            check += "if(typeof store==='undefined'||!store.recoverNativeSnapshot("+JSONObject.quote(snapshot)+","+emergency+"))return false;";
+            check += "if(typeof store==='undefined')return false;"
+                    + "if(!store.recoverNativeSnapshot("+JSONObject.quote(snapshot)+","+emergency+"))return 'settings:'+store.nativeRecoveryStatus();";
         }
         if (syncing) {
             // The language is a fixed allowlisted literal, never arbitrary user text.
@@ -139,7 +140,15 @@ public final class MainActivity extends Activity {
                 traceStartup("ui_ready");
                 Log.i("PULS_QA", "UI_READY:true");
             }
-            else if (attempt < 30) view.postDelayed(() -> checkUiReady(view, generation, attempt + 1), 1000);
+            else if (attempt < 30) {
+                // Log only a fixed reason code, never the number, language, revision or snapshot.
+                if (attempt == 0 || attempt == 5 || attempt == 10) {
+                    if (result != null && result.matches("\"settings:(native-context-missing|local-missing-or-malformed|local-invalid|revision-invalid|local-older|emergency-conflict|write-or-render-failed|unknown)\""))
+                        Log.w("PULS_QA", "SETTINGS_RECOVERY_BLOCKED:" + result);
+                    else Log.w("PULS_QA", "UI_READY_PENDING");
+                }
+                view.postDelayed(() -> checkUiReady(view, generation, attempt + 1), 1000);
+            }
             else { Log.e("PULS_QA", "UI_READY:false"); showNativeFallback(); }
         });
     }

@@ -1,7 +1,7 @@
 name: PULS Lite offline QA edition
 on:
   push:
-    branches: [qa/puls-lite-offline-edition-20261208]
+    branches: [qa/puls-lite-offline-edition-20261208, qa/puls-supply-live-summary-draft-20261208]
   workflow_dispatch:
 permissions:
   contents: read

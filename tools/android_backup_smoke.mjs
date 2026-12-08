@@ -27,7 +27,7 @@ class CDP{
 
 let port,cdp,stage="connect";
 try{
- const mode=process.argv[2];assert.ok(["import","restore"].includes(mode));
+ const mode=process.argv[2];assert.ok(["import","restore","snapshot"].includes(mode));
  const pid=String(adb("shell","pidof",pkg)).trim();assert.match(pid,/^\d+$/);
  port=String(adb("forward","tcp:0","localabstract:webview_devtools_remote_"+pid)).trim();assert.match(port,/^\d+$/);
  const target=await until(async()=>{
@@ -37,6 +37,15 @@ try{
  const url=new URL(target.webSocketDebuggerUrl);cdp=await CDP.connect("ws://127.0.0.1:"+port+url.pathname+url.search);
  await until(()=>cdp.eval("!!document.querySelector('#app h1')&&typeof makeBackup==='function'"),"main UI");
  stage="check starting settings";
+ if(mode==="snapshot"){
+  const raw=await cdp.eval("localStorage.getItem('puls3.settingsSnapshotV1')");
+  assert.equal(typeof raw,"string");
+  const parsed=JSON.parse(raw);
+  assert.ok(Number.isSafeInteger(parsed.rev)&&parsed.rev>0);
+  assert.equal(await cdp.eval("validRecoveredSettings(JSON.parse(localStorage.getItem('puls3.settingsSnapshotV1')).values)"),true);
+  writeFileSync("native-local-snapshot-fixture.json",raw);
+  console.log("PASS Android: intact synthetic WebView snapshot observed before corruption");
+ }else{
  const original=await cdp.eval("makeBackup()");
  if(pkg.endsWith(".liteqa")){
   await cdp.eval("location.hash='#/review'");
@@ -93,4 +102,5 @@ try{
   return xml.includes('<string name="num">'+incoming.num+'</string>')&&xml.includes('<string name="lang">'+incoming.lang+'</string>')&&xml.includes('name="settings_snapshot"')&&xml.includes('name="settings_revision"');
  },"native emergency preferences persisted",15000);
  console.log("PASS Android backup "+mode+": WebView state, storage and native mirror match");
+ }
 }finally{cdp?.close();if(port)adb("forward","--remove","tcp:"+port)}

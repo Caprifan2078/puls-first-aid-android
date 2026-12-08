@@ -389,6 +389,7 @@ const store=(()=>{
   if(!data||data.schema!==1||!data.values||typeof data.values!=="object"||Array.isArray(data.values)||Object.keys(data.values).some(k=>!known.has(k))||!core.every(k=>Object.prototype.hasOwnProperty.call(data.values,k))||data.rev!==undefined&&(!Number.isSafeInteger(data.rev)||data.rev<0))throw Error("settings snapshot");
   return data;
  }
+ let recoveryStatus="not-attempted";
  function readEnvelope(){const raw=localStorage.getItem(snapshotKey);return raw===null?null:parseSnapshot(raw)}
  function readSnapshot(){return readEnvelope()?.values||null}
  function legacy(k,d){try{const raw=localStorage.getItem("puls3."+k);return raw===null?d:JSON.parse(raw)}catch(_){return d}}
@@ -413,7 +414,9 @@ const store=(()=>{
   // Web Storage setItem is atomic with respect to failure. Never write settings one by one during restore.
   setMany(values){try{if(Object.keys(values).length!==fields.length||!fields.every(k=>Object.prototype.hasOwnProperty.call(values,k)&&values[k]!==undefined))return false;writeSnapshot(values);return true}catch(_){return false}},
   syncNativeSnapshot(){try{const raw=localStorage.getItem(snapshotKey);if(raw===null){const values=Object.fromEntries(fields.map(k=>[k,state[k]]));if(validRecoveredSettings(values))writeSnapshot(values);return}const data=parseSnapshot(raw),values=completeReading(data.values);if(validRecoveredSettings(values)){if(!Number.isSafeInteger(data.rev)||Object.keys(data.values).length!==fields.length)writeSnapshot(values);else mirror(raw)}}catch(_){}},
+  nativeRecoveryStatus(){return recoveryStatus},
   recoverNativeSnapshot(raw,emergency=null){
+   recoveryStatus="unknown";
    try{
     let incoming=null;
     try{if(typeof raw==="string"&&raw.length<=25000){const candidate=parseSnapshot(raw);if(validRecoveredSettings(candidate.values))incoming=candidate}}catch(_){}
@@ -424,20 +427,22 @@ const store=(()=>{
      // A damaged native envelope must not block an intact WebView copy.
      // Repair only if the independent emergency fields and revision prove
      // the local copy is not older. Otherwise retain the native fallback.
-     if(!emergency||!validLocal||!Number.isSafeInteger(current.rev)||current.rev>=Number.MAX_SAFE_INTEGER||
-        !Number.isSafeInteger(emergency.rev)||emergency.rev<0||current.rev<emergency.rev||
-        !["ru","en"].includes(emergency.lang)||local.num!==emergency.num||
-        (local.lang!==emergency.lang&&emergency.languagePending!==true))return false;
-     writeSnapshot(local);return true;
+     if(!emergency){recoveryStatus="native-context-missing";return false}
+     if(!current){recoveryStatus="local-missing-or-malformed";return false}
+     if(!validLocal){recoveryStatus="local-invalid";return false}
+     if(!Number.isSafeInteger(current.rev)||current.rev>=Number.MAX_SAFE_INTEGER||!Number.isSafeInteger(emergency.rev)||emergency.rev<0){recoveryStatus="revision-invalid";return false}
+     if(current.rev<emergency.rev){recoveryStatus="local-older";return false}
+     if(!["ru","en"].includes(emergency.lang)||local.num!==emergency.num||(local.lang!==emergency.lang&&emergency.languagePending!==true)){recoveryStatus="emergency-conflict";return false}
+     writeSnapshot(local);recoveryStatus="repaired";return true;
     }
     const v=incoming.values;
-    if(validLocal&&(current.rev||0)>=(incoming.rev||0))return true;
+    if(validLocal&&(current.rev||0)>=(incoming.rev||0)){recoveryStatus="local-current";return true}
     localStorage.setItem(snapshotKey,raw);
     Object.assign(state,v);
     state.saved=cleanTopicIds(state.saved,PAGES.length);state.recent=cleanTopicIds(state.recent,7);
     state.check=Object.fromEntries(Object.entries(state.check).filter(([k,val])=>knownKitKeys.has(k)&&val===true));
-    route(true);return true;
-   }catch(_){return false}
+    route(true);recoveryStatus="restored";return true;
+   }catch(_){recoveryStatus="write-or-render-failed";return false}
   }
  };
 })();

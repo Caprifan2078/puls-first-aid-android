@@ -499,7 +499,15 @@ def verify_language_recovery():
 
 
 def verify_corrupt_mirror_recovery():
-    """Corrupt only synthetic native settings on the debug CI emulator."""
+    """Corrupt only synthetic native settings after proving the intact local precondition."""
+    # The preceding test ends on a deliberately held startup, not a ready WebView.
+    # Start normally with the valid native mirror, observe the exact local copy,
+    # and only then stop the process and inject the synthetic damage.
+    start()
+    wait_log("UI_READY:true", "native-corrupt-precondition-ready.txt")
+    dump("native-corrupt-precondition-home", home_web_visible, timeout=45)
+    subprocess.run(["node", "tools/android_backup_smoke.mjs", "snapshot"], check=True, timeout=90)
+    local = json.loads(Path("native-local-snapshot-fixture.json").read_text(encoding="utf-8"))
     adb("shell", "am", "force-stop", PACKAGE)
     name = "shared_prefs/puls_emergency.xml"
     raw = adb("shell", "run-as", PACKAGE, "cat", name).stdout
@@ -511,6 +519,9 @@ def verify_corrupt_mirror_recovery():
     old_rev = int(revision.get("value"))
     assert original["rev"] == old_rev and original["values"]["num"] == "112"
     assert original["values"]["lang"] == "ru"
+    assert local == original, "Corruption fixture precondition: native and local snapshots differ"
+    assert root.find("./string[@name='lang']").text == original["values"]["lang"]
+    assert root.find("./string[@name='num']").text == original["values"]["num"]
     snapshot.text = "{bad"
     corrupt = ET.tostring(root, encoding="utf-8", xml_declaration=True)
     # The package is allowlisted; the fixed path is private to the debug app.
@@ -518,6 +529,7 @@ def verify_corrupt_mirror_recovery():
     subprocess.run(["adb", "shell", command], input=corrupt, check=True, timeout=15)
     changed = ET.fromstring(adb("shell", "run-as", PACKAGE, "cat", name).stdout)
     assert changed.find("./string[@name='settings_snapshot']").text == "{bad"
+    assert changed.find("./long[@name='settings_revision']").get("value") == str(old_rev)
     start()
     wait_log("UI_READY:true", "native-corrupt-mirror-ready.txt")
     dump("native-corrupt-mirror-home", home_web_visible, timeout=45)
