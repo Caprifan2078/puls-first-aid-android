@@ -341,7 +341,16 @@ try{
   assert.ok(await page.locator("body").evaluate(el=>el.classList.contains("hicontrast")));
   await page.locator('[data-action="size"]').click();
   assert.ok(await page.locator("body").evaluate(el=>el.classList.contains("large")));
-  await page.locator("#backup summary").click();
+  // Set real reading preferences through existing UI, then export.
+  await page.locator("#ui-motion").uncheck();
+  await page.evaluate(()=>{location.hash="#/topic/cpr"});
+  await page.locator(".guide-options > summary").click();
+  await page.locator(".reading-tools > summary").click();
+  await page.locator('[data-reading-scale="200"]').click();
+  await page.locator("[data-reading-spacing]").check();
+  await page.evaluate(()=>{location.hash="#/more"});
+  await page.locator(".more-study-entry").waitFor({state:"visible"});
+  if(!await page.locator("#backup").evaluate(el=>el.open))await page.locator("#backup summary").click();
   await page.locator('[data-action="backup-export"]').click();
   const backup=JSON.parse(await page.locator("#backup-text").inputValue());
   assert.equal(backup.schema,1);
@@ -350,10 +359,11 @@ try{
   assert.equal(backup.hicontrast,true);
   assert.equal(backup.large,true);
   assert.equal(backup.check["home:0"],true);
+  assert.equal(backup.motion,false);assert.equal(backup.readingScale,200);assert.equal(backup.readingSpacing,true);
   await page.locator('#backup-text').fill('not-json');
   await page.locator('[data-action="backup-import"]').click();
   assert.ok(await page.locator("#puls-toast").isVisible());
-  const incoming={...backup,num:"911",saved:[],check:{},light:false};
+  const incoming={...backup,num:"911",saved:[],check:{},light:false,motion:true,readingScale:115,readingSpacing:false};
   await page.locator("#backup-text").fill(JSON.stringify(incoming));
   const beforeImport=await page.evaluate(()=>JSON.stringify(makeBackup()));
   await page.evaluate(()=>{window.qaOriginalStorageWrite=Storage.prototype.setItem;Storage.prototype.setItem=function(key,value){if(key==="puls3.settingsSnapshotV1")throw new DOMException("QA quota","QuotaExceededError");return window.qaOriginalStorageWrite.call(this,key,value)}});
@@ -384,6 +394,7 @@ try{
   await page.reload();
   assert.equal(await page.evaluate(()=>state.num),"911");
   assert.equal(await page.evaluate(()=>state.light),false);
+  assert.deepEqual(await page.evaluate(()=>[state.motion,state.readingScale,state.readingSpacing]),[true,115,false]);
   // Restore original fixture and continue the existing SOS scenarios.
   if(!await backupPanel.evaluate(el=>el.open))await backupPanel.locator("summary").click();
   await page.locator("#backup-text").fill(JSON.stringify(backup));
@@ -391,6 +402,7 @@ try{
   await page.locator('[data-action="backup-import"]').click();
   await page.reload();
   assert.ok(await page.locator("body").evaluate(el=>el.classList.contains("light")&&el.classList.contains("large")&&el.classList.contains("hicontrast")));
+  assert.deepEqual(await page.evaluate(()=>[state.motion,state.readingScale,state.readingSpacing]),[false,200,true]);
   await page.locator('nav a[href="#/sos"]').click();
   await page.locator('#sos-search').fill("stroke");
   assert.ok(await page.locator('#sos-results a[href="#/topic/stroke"]').isVisible());

@@ -56,7 +56,7 @@ try{
  stage="verify native emergency mirror";
  await until(()=>{
   const xml=String(adb("shell","run-as",pkg,"cat","shared_prefs/puls_emergency.xml"));
-  return xml.includes('<string name="num">'+incoming.num+'</string>')&&xml.includes('<string name="lang">'+incoming.lang+'</string>');
+  return xml.includes('<string name="num">'+incoming.num+'</string>')&&xml.includes('<string name="lang">'+incoming.lang+'</string>')&&xml.includes('name="settings_snapshot"')&&xml.includes('name="settings_revision"');
  },"native emergency preferences persisted",15000);
  console.log("PASS Android backup "+mode+": WebView state, storage and native mirror match");
 }finally{cdp?.close();if(port)adb("forward","--remove","tcp:"+port)}
