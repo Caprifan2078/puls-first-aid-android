@@ -154,7 +154,52 @@ def next_sources(ranked, completed, largest_first=False):
     return remaining
 
 
-def sweep(apk, html, out, prior_report=None, largest_first=False):
+def load_prior_reports(paths):
+    if len(paths) > 10:
+        raise ValueError("too many prior sweep reports")
+    completed, digests = set(), []
+    for path in paths:
+        if path.is_symlink() or not path.is_file() or path.stat().st_size > 1_000_000:
+            raise ValueError("invalid prior sweep report file")
+        data = path.read_bytes()
+        digest = hashlib.sha256(data).hexdigest()
+        if digest in digests:
+            continue
+        completed.update(completed_source_keys(json.loads(data)))
+        digests.append(digest)
+    return completed, digests
+
+
+def sample_visual(source, name, duration, stage):
+    """Four bounded source stills for human review; never claim relevance from samples."""
+    if not re.fullmatch(r"[a-f0-9]{40}\.mp4", name) or not 1 <= duration <= 90:
+        raise ValueError("invalid visual sample source")
+    parent = stage / "visual"
+    parent.mkdir(exist_ok=True)
+    target = parent / Path(name).stem
+    if target.exists():
+        raise ValueError("duplicate visual sample output")
+    with tempfile.TemporaryDirectory(prefix=".visual-", dir=parent) as tmp:
+        pending = Path(tmp) / "samples"
+        pending.mkdir()
+        rows = []
+        for index, fraction in enumerate((.1, .35, .6, .85), 1):
+            timestamp = round(duration * fraction, 3)
+            file = pending / f"{index}.jpg"
+            subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-xerror",
+                            "-ss", str(timestamp), "-i", str(source), "-frames:v", "1",
+                            "-vf", "scale=480:320:force_original_aspect_ratio=decrease",
+                            "-q:v", "3", "-threads", "1", str(file)],
+                           check=True, capture_output=True, timeout=30)
+            if not file.is_file() or not 0 < file.stat().st_size <= 500_000:
+                raise ValueError("missing or oversized visual sample")
+            rows.append({"time_seconds": timestamp, "file": f"visual/{target.name}/{file.name}",
+                         "sha256": sha(file), "bytes": file.stat().st_size})
+        pending.rename(target)
+    return rows
+
+
+def sweep(apk, html, out, prior_reports=(), largest_first=False):
     checked_destination(out)
     hidden = hidden_files(html)
     quarantine = quarantine_map(html)
@@ -164,11 +209,7 @@ def sweep(apk, html, out, prior_report=None, largest_first=False):
     out.parent.mkdir(parents=True, exist_ok=True)
     before = sha(apk)
     results, scanned, attempted, savings = [], 0, 0, 0
-    completed = set()
-    if prior_report is not None:
-        if prior_report.is_symlink() or not prior_report.is_file() or prior_report.stat().st_size > 1_000_000:
-            raise ValueError("invalid prior sweep report file")
-        completed = completed_source_keys(json.loads(prior_report.read_text(encoding="utf-8")))
+    completed, prior_digests = load_prior_reports(prior_reports)
     skipped_previous = 0
     with tempfile.TemporaryDirectory(prefix=".puls-sweep-", dir=out.parent) as temp:
         stage = Path(temp) / "report"; stage.mkdir()
@@ -204,6 +245,13 @@ def sweep(apk, html, out, prior_report=None, largest_first=False):
                     entry.update(status="probe_failed", error=type(exc).__name__)
                     results.append(entry)
                     continue
+                try:
+                    entry["visual_samples"] = sample_visual(source, name, float(info["format"]["duration"]), stage)
+                    entry["visual_review"] = "pending"
+                except (subprocess.SubprocessError, OSError, ValueError, KeyError) as exc:
+                    entry.update(status="visual_sample_failed", error=type(exc).__name__)
+                    results.append(entry)
+                    continue
                 attempted += 1
                 for crf in PROFILES:
                     candidate = work / f"crf-{crf}.mp4"
@@ -235,7 +283,8 @@ def sweep(apk, html, out, prior_report=None, largest_first=False):
         report = {"schema": 1, "notice": "Isolated technical QA only. No clinical or visual/rights approval; originals unchanged.",
                   "apk_sha256": before, "profiles": list(PROFILES), "scanned": scanned, "attempted": attempted,
                   "skipped_previously_measured": skipped_previous, "ranking": "largest_first" if largest_first else "near_5MB",
-                  "prior_report_sha256": sha(prior_report) if prior_report is not None else None,
+                  "prior_report_sha256": prior_digests[0] if len(prior_digests) == 1 else None,
+                  "prior_reports_sha256": prior_digests, "visibility_policy_sha256": sha(html),
                   "accepted": sum(r["status"] == "candidate" for r in results),
                   "candidate_savings_bytes": savings, "measured_profiles": measured_profile_count(results), "results": results}
         (stage / "report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
@@ -250,7 +299,7 @@ if __name__ == "__main__":
     p.add_argument("--html", required=True, type=Path)
     p.add_argument("--out", required=True, type=Path)
     p.add_argument("--require-measured-profile", action="store_true", help="Fail after saving evidence if no real source profile could be measured")
-    p.add_argument("--prior-report", type=Path, help="Skip only fully measured exact source identities from a previous report")
+    p.add_argument("--prior-report", type=Path, action="append", default=[], help="Skip fully measured exact source identities; repeat for cumulative history")
     p.add_argument("--largest-first", action="store_true", help="Prioritize largest eligible clips within existing source budgets")
     args = p.parse_args()
     report = sweep(args.apk, args.html, args.out, args.prior_report, args.largest_first)

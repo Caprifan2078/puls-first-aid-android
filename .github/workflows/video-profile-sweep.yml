@@ -56,10 +56,21 @@ jobs:
           run-id: 47949929662
           name: PULS-video-profile-sweep-pending-review
           path: prior-sweep
-      - name: Verify APK checksum and compare two new eligible real sources
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47952905441
+          name: PULS-video-profile-sweep-pending-review
+          path: recent-sweep
+      - uses: actions/checkout@v4
+        with:
+          ref: c001732a0d3673865553aff99613e281ff05bdab
+          path: current-visibility-policy
+          persist-credentials: false
+      - name: Verify APK checksum and compare new sources under latest quarantine policy
         run: |
           (cd baseline && sha256sum -c apk.sha256)
-          python3 tools/video_profile_sweep.py --apk baseline/app-debug.apk --html app/src/main/assets/index.html --out video-profile-report --prior-report prior-sweep/video-profile-report/report.json --largest-first --require-measured-profile
+          python3 tools/video_profile_sweep.py --apk baseline/app-debug.apk --html current-visibility-policy/app/src/main/assets/index.html --out video-profile-report --prior-report prior-sweep/video-profile-report/report.json --prior-report recent-sweep/video-profile-report/report.json --largest-first --require-measured-profile
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -6,7 +6,7 @@ import unittest
 import zipfile
 from pathlib import Path
 from unittest.mock import patch
-from video_profile_sweep import checked_destination, rank_sources, winner, preflight, visible_guide_topics, measured_profile_count, completed_source_keys, next_sources, PROFILES, ROOT
+from video_profile_sweep import checked_destination, rank_sources, winner, preflight, visible_guide_topics, measured_profile_count, completed_source_keys, next_sources, load_prior_reports, sample_visual, PROFILES, ROOT
 from video_compression_pilot import compress, audio_hash, audio_timing, verify_packet_timing
 from test_video_compression_provenance import ROW, NAME
 
@@ -195,6 +195,58 @@ class SweepTests(unittest.TestCase):
             completed_source_keys({**report, "results": [{**entry, "profiles": [{**profiles[0], "original_sha256": "f"*64}, *profiles[1:]]}]})
         with self.assertRaises(ValueError):
             completed_source_keys({**report, "results": [{**entry, "path": "../bad.mp4"}]})
+
+    def test_cumulative_history_and_duplicate_reports(self):
+        def report(name):
+            digest = name * 64
+            return {"schema": 1, "profiles": list(PROFILES), "results": [{
+                "path": "review/" + name * 40 + ".mp4", "source_sha256": digest, "source_bytes": 1000,
+                "profiles": [{"crf": c, "status": "quality_or_savings_gate", "frames": 20,
+                              "ssim": .99, "min_frame_ssim": .97, "original_sha256": digest,
+                              "original_bytes": 1000} for c in PROFILES]}]}
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            one, two, copy = (root / n for n in ("one.json", "two.json", "copy.json"))
+            one.write_text(json.dumps(report("a")))
+            two.write_text(json.dumps(report("b")))
+            copy.write_bytes(one.read_bytes())
+            keys, digests = load_prior_reports([one, two, copy])
+            self.assertEqual(len(keys), 2)
+            self.assertEqual(len(digests), 2)
+            self.assertEqual(keys, completed_source_keys(report("a")) | completed_source_keys(report("b")))
+            with self.assertRaises(ValueError):
+                load_prior_reports([one] * 11)
+            alias = root / "alias"
+            alias.symlink_to(one)
+            with self.assertRaises(ValueError):
+                load_prior_reports([alias])
+
+    @unittest.skipUnless(shutil.which("ffmpeg"), "ffmpeg required")
+    def test_real_visual_samples_are_exact_bounded_and_separate(self):
+        import hashlib
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            source, stage = root/"source.mp4", root/"report"
+            stage.mkdir()
+            subprocess.run(["ffmpeg","-v","error","-nostdin","-f","lavfi","-i",
+                            "testsrc2=size=160x120:rate=25:duration=2","-c:v","libx264",
+                            "-pix_fmt","yuv420p","-threads","1",str(source)],
+                           check=True,capture_output=True,timeout=60)
+            before = hashlib.sha256(source.read_bytes()).hexdigest()
+            rows = sample_visual(source, "a"*40+".mp4", 2, stage)
+            self.assertEqual([r["time_seconds"] for r in rows], [.2,.7,1.2,1.7])
+            self.assertEqual(len(list(stage.rglob("*.jpg"))),4)
+            for row in rows:
+                payload = (stage/row["file"]).read_bytes()
+                self.assertEqual(payload[:2],b"\xff\xd8")
+                self.assertEqual(hashlib.sha256(payload).hexdigest(),row["sha256"])
+                self.assertEqual(len(payload),row["bytes"])
+                self.assertLessEqual(len(payload),500000)
+            self.assertEqual(hashlib.sha256(source.read_bytes()).hexdigest(),before)
+            with self.assertRaises(ValueError):
+                sample_visual(source,"../bad.mp4",2,stage)
+            with self.assertRaises(ValueError):
+                sample_visual(source,"a"*40+".mp4",2,stage)
 
     def test_only_complete_quality_measurements_count(self):
         valid = {"status":"candidate","frames":15,"ssim":.99,"min_frame_ssim":.96}
