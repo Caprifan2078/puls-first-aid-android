@@ -12,6 +12,7 @@ import java.util.regex.Pattern;
 /** Deterministic local search: canonical phrase matches plus literal guide metadata. */
 final class FallbackGuideIndex {
     static final int PAGE_SIZE = 24;
+    static final int MAX_QUERY_LENGTH = 512;
     private static final Pattern NON_WORD = Pattern.compile("[^\\p{L}\\p{N}]+");
 
     static final class Entry {
@@ -129,6 +130,7 @@ final class FallbackGuideIndex {
 
     List<Entry> find(String query) {
         // Blank input is browsing; a nonblank input with no words is not a match.
+        if(query!=null && query.length()>MAX_QUERY_LENGTH) return Collections.emptyList();
         if(query==null || query.trim().isEmpty()) return browseOrdered;
         String q=normalize(query);
         if(q.isEmpty()) return Collections.emptyList();

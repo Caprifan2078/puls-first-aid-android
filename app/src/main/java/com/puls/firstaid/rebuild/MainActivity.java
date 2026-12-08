@@ -193,7 +193,8 @@ public final class MainActivity extends Activity {
         out.putBoolean("native_fallback", nativeFallback);
         out.putBoolean("fallback_en", fallbackEnglish);
         out.putString("fallback_topic", fallbackTopic);
-        out.putString("fallback_query", fallbackQuery);
+        // Oversized pasted text must not inflate Activity state/Binder transactions.
+        out.putString("fallback_query", fallbackQuery.length()<=FallbackGuideIndex.MAX_QUERY_LENGTH?fallbackQuery:"");
         out.putInt("fallback_page", fallbackPage);
         super.onSaveInstanceState(out);
     }
@@ -783,7 +784,9 @@ public final class MainActivity extends Activity {
                 java.util.List<FallbackGuideIndex.Entry> matches=fallbackIndex.find(fallbackQuery);
                 fallbackPage=FallbackGuideIndex.clampPage(fallbackPage,matches.size());
                 int total=FallbackGuideIndex.pageCount(matches.size());
-                results.setText(matches.isEmpty()?tr("Нет совпадений","No matches"):
+                results.setText(fallbackQuery.length()>FallbackGuideIndex.MAX_QUERY_LENGTH
+                        ?tr("Слишком длинный запрос. Сократи его до 512 символов.","Query is too long. Shorten it to 512 characters.")
+                        :matches.isEmpty()?tr("Нет совпадений","No matches"):
                         tr("Найдено: ","Found: ")+matches.size()+" · "+tr("Страница ","Page ")+(fallbackPage+1)+"/"+total);
                 pagination.setVisibility(total>1?View.VISIBLE:View.GONE);
                 prev.setEnabled(fallbackPage>0);

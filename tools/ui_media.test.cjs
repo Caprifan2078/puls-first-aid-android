@@ -1199,7 +1199,7 @@ test('exact topic index preserves ordering, same-label group matching and replac
 test('pretokenized emergency search retains complete bilingual ordered ranking',()=>{
  const pages=vm.runInNewContext(js.slice(js.indexOf("const PAGES="),js.indexOf("const NAV="))+"PAGES");
  const source=function extract(s){return [s.split("\n").find(x=>x.startsWith("const norm=")).replace("const norm=s=>","const rawNorm=s=>"),"let normCalls=0;const norm=s=>{normCalls++;return rawNorm(s)};",s.split("\n").find(x=>x.startsWith("const match=")),s.slice(s.indexOf("function oneEdit("),s.indexOf("\n}",s.indexOf("function oneEdit("))+2),s.slice(s.indexOf("const SEARCH_PHRASES="),s.indexOf("function sosSearchResults("))].join("\n")};
- const legacy=js.replace("const match=(p,q,query=norm(q).split(\" \").filter(w=>w.length>1).slice(0,8))=>{","const match=(p,q)=>{const query=norm(q).split(\" \").filter(w=>w.length>1).slice(0,8);").replace("const priority=phrasePriorities(normalized),terms=normalized.split(\" \").filter(w=>w.length>1),matchTerms=terms.slice(0,8);","const priority=phrasePriorities(normalized),terms=normalized.split(\" \").filter(w=>w.length>1);").replace('!match(p,normalized,matchTerms))return null;',"!match(p,normalized))return null;");
+ const legacy=js.replace("const match=(p,q,query=[...new Set(norm(q).split(\" \").filter(w=>w.length>1))])=>{","const match=(p,q)=>{const query=[...new Set(norm(q).split(\" \").filter(w=>w.length>1))];").replace("const priority=phrasePriorities(normalized),terms=normalized.split(\" \").filter(w=>w.length>1),matchTerms=[...new Set(terms)];","const priority=phrasePriorities(normalized),terms=normalized.split(\" \").filter(w=>w.length>1);").replace("!match(p,normalized,matchTerms))return null;","!match(p,normalized))return null;");
  const driver="const queries=[...SEARCH_PHRASES.flatMap(x=>x[1]),...PAGES.flatMap(p=>[p.ru,p.en,p.id,p.ru.slice(0,6),p.en.slice(0,6)]),\"\",\" \",\"!!!\",\"a\",\"ё\",\"no matches zz\",\"baby not breathing\",\"A B C D E F G H I J\",\"one two three four five six seven eight nine ten\"];\n const answers=[];let checked=0;\n for(const q of queries)for(const [cat,critical] of [[\"all\",false],[\"all\",true],[\"children\",false]]){\n  const rows=searchTopicRows(q,cat,critical);\n  answers.push(rows.map(p=>p.id).join(\",\"));checked++;\n }\n return {answers,checked,normCalls};";
  const run=s=>new Function("PAGES",source(s)+"\n"+driver)(pages);
  const old=run(legacy),next=run(js);
@@ -1424,4 +1424,18 @@ test('native recovery reports only fixed diagnostic reasons without exposing set
  const store=js.slice(js.indexOf('const store='),js.indexOf('const state='));
  const validate=js.slice(js.indexOf('function validRecoveredSettings('),js.indexOf('function backupReadingOptions('));
  assert.deepEqual(new Function(store+'\n'+validate+'\n'+"const PAGES=[{id:\"cpr\"}],KITS=[{id:\"home\",items:[1]}],knownKitKeys=new Set([\"home:0\"]),cleanTopicIds=(v,limit)=>v.slice(0,limit);\nlet fail=false;\nconst state={lang:\"ru\",num:\"112\",light:true,large:true,hicontrast:false,keepAwake:true,kitOpen:\"home\",saved:[\"cpr\"],recent:[\"cpr\"],check:{\"home:0\":true},motion:false,readingScale:200,readingSpacing:true},key=\"puls3.settingsSnapshotV1\",disk=new Map(),window={},localStorage={getItem:k=>disk.get(k)??null,setItem(k,v){if(fail)throw Error(\"quota\");disk.set(k,v)}},route=()=>{};\nconst initial=JSON.stringify({schema:1,rev:100,values:state}),native={rev:100,lang:\"ru\",num:\"112\",languagePending:false};\nconst run=(raw,ctx,blocked=false)=>{disk.clear();if(raw!==null)disk.set(key,raw);fail=blocked;const ok=store.recoverNativeSnapshot(\"{bad\",ctx);return [ok,store.nativeRecoveryStatus()]};\nreturn [run(null,native),run(\"bad\",native),run(initial,{...native,rev:101}),run(initial,{...native,num:\"999\"}),run(initial,native,true),run(initial,native),run(initial,null),run(initial,{...native,rev:-1})];")(),[[false,"local-missing-or-malformed"],[false,"local-missing-or-malformed"],[false,"local-older"],[false,"emergency-conflict"],[false,"write-or-render-failed"],[true,"repaired"],[false,"native-context-missing"],[false,"revision-invalid"]]);
+});
+
+
+test("oversized search does not normalize or cache the whole pasted text",()=>{
+ const ctx=createSliceContext({state:{lang:"ru"},esc:String,t:String,norm:s=>{if(s.length>512)throw Error("oversized normalization");return s.toLowerCase().trim()}});
+ vm.runInContext(js.slice(js.indexOf("const MEDICINES="),js.indexOf("const MED_LICENSE_URLS=")),ctx);
+ vm.runInContext(js.slice(js.indexOf("function searchField("),js.indexOf("const search=()=>searchField")),ctx);
+ const large="stroke"+" ".repeat(100000);
+ ctx.large=large;
+ assert.equal(vm.runInContext("medRows(large).length",ctx),0);
+ assert.match(vm.runInContext('searchField("search",large,"q","q")',ctx),/aria-invalid="true"/);
+ assert.match(vm.runInContext('searchField("search",large,"q","q")',ctx),/Слишком длинный запрос/);
+ const key=js.slice(js.indexOf("function emergencySearchKey("),js.indexOf("function syncEmergencySearch("));
+ assert.ok(new Function("norm","q",key+"return emergencySearchKey(q,'ru')")(()=>{throw Error("normalized huge query")},large).length<80);
 });
