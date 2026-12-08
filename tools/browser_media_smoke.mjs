@@ -263,6 +263,24 @@ try {
   assert.deepEqual(moreErrors,[]);
   console.log("PASS delayed library coverage and credits preserve focused open disclosures");
  }finally{releaseMedicine();releaseCredits();await more.close()}
+ // Hold the first-aid manifest while a real catalogue link owns keyboard focus.
+ const catalog=await ctx.newPage(),catalogErrors=[];
+ catalog.on("pageerror",e=>catalogErrors.push(e.message));
+ let releaseAid;
+ const aidGate=new Promise(r=>{releaseAid=r});
+ await catalog.route("**/media/firstaid/manifest.json",async r=>{await aidGate;return r.fulfill({json:manifest})});
+ try{
+  await catalog.goto("http://127.0.0.1:"+server.address().port+"/index.html?qa=late-catalog#/catalog/all",{waitUntil:"domcontentloaded"});
+  const link=catalog.locator('#results a[href="#/topic/cpr"]');
+  await link.focus();
+  await catalog.evaluate(()=>{window.qaCatalogLinks=[...document.querySelectorAll("#results a.tile")];window.qaCatalogFilter=document.querySelector("#catalog-media-filter")});
+  releaseAid();
+  await link.locator(".catalog-media-label").waitFor({state:"visible"});
+  assert.equal(await catalog.evaluate(()=>window.qaCatalogLinks.every((el,i)=>el===document.querySelectorAll("#results a.tile")[i])&&document.activeElement===document.querySelector('#results a[href="#/topic/cpr"]')&&window.qaCatalogFilter===document.querySelector("#catalog-media-filter")),true);
+  assert.equal(await catalog.locator("#catalog-media-filter").isEnabled(),true);
+  assert.deepEqual(catalogErrors,[]);
+  console.log("PASS delayed catalogue manifest preserves focused guide and filter identity");
+ }finally{releaseAid();await catalog.close()}
  await ctx.close();
 } finally {
  await browser?.close();
