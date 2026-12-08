@@ -1,13 +1,18 @@
 plugins { id 'com.android.application' }
+// The optional QA edition must install alongside, never over, the full app.
+def liteQa = providers.gradleProperty('pulsLiteQa').orElse('false').get()
+if (!(liteQa in ['true', 'false'])) throw new GradleException('Invalid pulsLiteQa flag')
+def isLiteQa = liteQa == 'true'
 android {
     namespace 'com.puls.firstaid.rebuild'
     compileSdk 36
     defaultConfig {
-        applicationId 'com.puls.firstaid.rebuild.ui83'
+        applicationId (isLiteQa ? 'com.puls.firstaid.rebuild.ui83.liteqa' : 'com.puls.firstaid.rebuild.ui83')
+        manifestPlaceholders = [pulsAppLabel: isLiteQa ? 'ПУЛЬС Lite · QA' : 'ПУЛЬС · Новая версия']
         minSdk 26
         targetSdk 36
         versionCode 65
-        versionName '8.50.0-qa-kits-medicine'
+        versionName (isLiteQa ? '8.50.0-lite-qa' : '8.50.0-qa-kits-medicine')
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
@@ -22,6 +27,7 @@ dependencies {
 
 // Production builds must not bypass the rights gate. Debug builds remain QA-only.
 tasks.register('auditReleaseMediaRights', Exec) {
+    doFirst { if (isLiteQa) throw new GradleException('Lite QA is not a release edition') }
     workingDir rootProject.projectDir
     commandLine 'python3', 'tools/audit_media_rights.py', '--mode', 'release'
 }
@@ -98,4 +104,27 @@ def generateFallbackGuides = tasks.register('generateFallbackGuides') {
 android.sourceSets.main.assets.srcDir(fallbackAssetDir)
 tasks.matching { it.name.matches('merge.*Assets') }.configureEach {
     dependsOn(generateFallbackGuides)
+}
+
+// Explicit empty manifests distinguish an intentionally omitted gallery from
+// corrupt or missing media. Generated only for a separate, debug-only QA build.
+if (isLiteQa) {
+    def liteAssets = layout.buildDirectory.dir('generated/pulsLiteQaAssets')
+    def generateLiteQaAssets = tasks.register('generateLiteQaAssets') {
+        inputs.property('edition', 'lite-qa-v1')
+        outputs.dir(liteAssets)
+        doLast {
+            def root = liteAssets.get().asFile
+            def review = new File(root, 'media/review/manifest.json')
+            def preview = new File(root, 'media/review-previews/manifest.json')
+            review.parentFile.mkdirs()
+            preview.parentFile.mkdirs()
+            review.setText('{"schema":1,"edition":"lite-qa","review_only":[],"summary":{"photos":0,"videos":0,"bytes":0,"approved":0}}', 'UTF-8')
+            preview.setText('{"schema":1,"items":[]}', 'UTF-8')
+        }
+    }
+    android.sourceSets.debug.assets.srcDir(liteAssets)
+    tasks.matching { it.name == 'mergeDebugAssets' }.configureEach {
+        dependsOn(generateLiteQaAssets)
+    }
 }

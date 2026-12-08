@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import {execFileSync} from "node:child_process";
 import {readFileSync,writeFileSync} from "node:fs";
 import {setTimeout as delay} from "node:timers/promises";
-const pkg="com.puls.firstaid.rebuild.ui83",origin="https://appassets.androidplatform.net/assets/index.html";
+const pkg=process.env.PULS_QA_PACKAGE||"com.puls.firstaid.rebuild.ui83",origin="https://appassets.androidplatform.net/assets/index.html";
+assert.ok(["com.puls.firstaid.rebuild.ui83","com.puls.firstaid.rebuild.ui83.liteqa"].includes(pkg),"Unsupported QA application ID");
 const adb=(...args)=>execFileSync("adb",args,{timeout:30000,maxBuffer:16*1024*1024});
 async function until(fn,label,ms=20000){
  const deadline=Date.now()+ms;let last;

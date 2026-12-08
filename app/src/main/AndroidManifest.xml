@@ -6,7 +6,7 @@
         </intent>
     </queries>
     <application
-        android:label="ПУЛЬС · Новая версия"
+        android:label="${pulsAppLabel}"
         android:icon="@drawable/ic_puls"
         android:allowBackup="false"
         android:usesCleartextTraffic="false"
