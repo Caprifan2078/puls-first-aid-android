@@ -77,15 +77,46 @@ def media_digests(apk):
                 found[name]=(z.getinfo(name).file_size,digest)
         return found
 
-def verify(baseline,apk,html=MAIN/"index.html"):
+# An explicit QA-only transition, reviewed against the sampled candidate video.
+# The original and all labels, hashes, attribution and rights remain in the archive.
+REVIEWED_HIDES = {
+    "05ef0efb41752dc7065b7b7d9962c46e0fac88c1.mp4": {
+        "label": "guide:dka",
+        "reason": "unrelated cinematic footage; no clinical approval",
+    },
+}
+
+def verify_coverage(baseline, apk, inventory, allowed_hidden=()):
+    allowed = set(allowed_hidden)
+    require(allowed <= REVIEWED_HIDES.keys(), "unknown reviewed hide")
+    before = audit(baseline)
+    after = audit(apk)
+    require(not before["issues"] and not after["issues"], "exact coverage audit issues")
+    old_hidden = set(before["hidden_files"])
+    new_hidden = set(after["hidden_files"])
+    added = new_hidden - old_hidden
+    require(not (old_hidden - new_hidden) and added <= allowed,
+            "unexpected hidden-file change")
+    changes = []
+    for name in sorted(added):
+        policy = REVIEWED_HIDES[name]
+        require(name in inventory and policy["label"] in inventory[name]["labels"],
+                "reviewed hide is not bound to the verified original")
+        changes.append({"file": name, **policy})
+    # Recompute the baseline with ONLY the explicitly reviewed visibility change.
+    # A full report comparison still rejects every other loss or approval change.
+    expected = audit(baseline, additional_hidden=added) if added else before
+    require(not expected["issues"] and expected == after, "exact coverage changed")
+    return after, changes, before["summary"]
+
+def verify(baseline,apk,html=MAIN/"index.html", *, allowed_hidden=()):
     old=read_inventory(baseline)
     require(len(old)==1224 and read_inventory(apk)==old,"review inventory changed")
     old_media=media_digests(baseline);new_media=media_digests(apk)
     require(old_media==new_media,"packaged media or metadata changed: "+str(sorted(k for k in set(old_media)|set(new_media) if old_media.get(k)!=new_media.get(k))[:10]))
     verify_native(apk,html)
-    a=audit(baseline);b=audit(apk)
-    require(not a["issues"] and not b["issues"] and a==b,"exact coverage changed")
-    return {"passed":True,"review_originals":len(old),"media_entries_unchanged":len(old_media),"media_bytes":sum(x[0] for x in old_media.values()),"coverage":b["summary"],"apk_bytes":apk.stat().st_size,"clinical_approval_count":0}
+    b,changes,before_summary=verify_coverage(baseline,apk,old,allowed_hidden)
+    return {"passed":True,"review_originals":len(old),"media_entries_unchanged":len(old_media),"media_bytes":sum(x[0] for x in old_media.values()),"coverage":b["summary"],"baseline_coverage":before_summary,"reviewed_visibility_changes":changes,"apk_bytes":apk.stat().st_size,"clinical_approval_count":0}
 
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
@@ -93,11 +124,14 @@ if __name__=="__main__":
     p.add_argument("--baseline",type=Path,required=True)
     p.add_argument("--apk",type=Path)
     p.add_argument("--out",type=Path,required=True)
+    p.add_argument("--allow-reviewed-hide",action="append",choices=sorted(REVIEWED_HIDES),default=[],help="Permit only this independently reviewed visibility transition; never changes media bytes")
     a=p.parse_args()
     require(not a.out.exists(),"report destination exists")
-    if a.mode=="prepare": result=prepare(a.baseline)
+    if a.mode=="prepare":
+        require(not a.allow_reviewed_hide,"reviewed hide applies only to verification")
+        result=prepare(a.baseline)
     else:
         require(a.apk is not None,"compiled APK required")
-        result=verify(a.baseline,a.apk)
+        result=verify(a.baseline,a.apk,allowed_hidden=a.allow_reviewed_hide)
     a.out.write_text(json.dumps(result,ensure_ascii=False,indent=2)+"\n")
     print(json.dumps(result,ensure_ascii=False))

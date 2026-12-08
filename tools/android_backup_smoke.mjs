@@ -47,6 +47,28 @@ try{
   assert.deepEqual(original.saved,["cpr"]);assert.equal(original.check["home:0"],true);
   incoming=JSON.parse(readFileSync("native-backup-fixture.json","utf8"));
  }
+ // Before any import, Android must persist the complete current snapshot.
+ if(mode==="import"){
+  stage="verify ordinary native settings before any import";
+  const first=await until(()=>cdp.eval("JSON.parse(localStorage.getItem('puls3.settingsSnapshotV1')||'null')"),"initial complete snapshot");
+  assert.ok(Number.isSafeInteger(first.rev));assert.equal(first.values.num,original.num);
+  assert.equal(first.values.lang,original.lang);assert.equal(Object.keys(first.values).length,13);
+  const verifyMirror=async revision=>until(()=>{
+   const xml=String(adb("shell","run-as",pkg,"cat","shared_prefs/puls_emergency.xml"));
+   return xml.includes('name="settings_snapshot"')&&xml.includes('name="settings_revision" value="'+revision+'"');
+  },"ordinary full native settings revision",15000);
+  await verifyMirror(first.rev);
+  await cdp.eval("location.hash='#/more'");
+  await until(()=>cdp.eval("!!document.querySelector('#num')"),"number preference control");
+  const changeNumber=async number=>{
+   const result=await cdp.eval("(()=>{const input=document.querySelector('#num');input.value="+JSON.stringify(number)+";input.dispatchEvent(new Event('change',{bubbles:true}));return {num:makeBackup().num,snapshot:JSON.parse(localStorage.getItem('puls3.settingsSnapshotV1'))}})()",true);
+   assert.equal(result.num,number);assert.equal(result.snapshot.values.num,number);
+   await verifyMirror(result.snapshot.rev);return result.snapshot.rev;
+  };
+  const changed=await changeNumber("123");assert.ok(changed>first.rev);
+  assert.ok(await changeNumber(original.num)>changed);
+  console.log("PASS Android ordinary settings: full initial native mirror and number edits before any backup");
+ }
  stage="open actual backup UI";
  await cdp.eval("location.hash='#/more'");
  await until(()=>cdp.eval("!!document.querySelector('#backup-text')"),"backup controls");
