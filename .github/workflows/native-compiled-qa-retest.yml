@@ -1,0 +1,122 @@
+name: PULS retest exact compiled QA APK
+on:
+  push:
+    branches: [qa/puls-backup-reading-preferences-20261208]
+    paths: ['.github/workflows/native-compiled-qa-retest.yml']
+  workflow_dispatch:
+    inputs:
+      source_commit:
+        description: Exact compiled source commit
+        required: true
+        default: 'da9d7e141a28f924926e3ffb8daaed964fb6445d'
+      source_run:
+        description: Build run containing compiled APK and provenance
+        required: true
+        default: '47952633106'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: puls-native-compiled-retest-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  retest:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      SOURCE_COMMIT: ${{ inputs.source_commit || 'da9d7e141a28f924926e3ffb8daaed964fb6445d' }}
+      SOURCE_RUN: ${{ inputs.source_run || '47952633106' }}
+      PULS_QA_APK: compiled/app-debug.apk
+    steps:
+      - name: Validate source identifiers
+        run: |
+          [[ "$SOURCE_COMMIT" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$SOURCE_RUN" =~ ^[0-9]+$ ]]
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SOURCE_COMMIT }}
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ env.SOURCE_RUN }}
+          name: PULS-Compact-UI-QA-APK-Compiled
+          path: compiled
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ env.SOURCE_RUN }}
+          name: PULS-Compact-UI-QA-Evidence
+          path: compiled-evidence
+      - name: Bind exact APK bytes, source commit and original build proof
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os, subprocess
+          from pathlib import Path
+          proof = json.loads(Path("compiled-evidence/full-build-provenance.json").read_text())
+          apk = Path(os.environ["PULS_QA_APK"])
+          commit = subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip()
+          assert commit == os.environ["SOURCE_COMMIT"] == proof["commit"]
+          assert str(proof["run_id"]) == os.environ["SOURCE_RUN"]
+          assert apk.stat().st_size == proof["apk_bytes"]
+          with apk.open("rb") as f:
+              assert hashlib.file_digest(f,"sha256").hexdigest() == proof["apk_sha256"]
+          assert hashlib.sha256(Path("app/src/main/assets/index.html").read_bytes()).hexdigest() == proof["index_sha256"]
+          print("PASS exact compiled APK provenance", proof["apk_sha256"])
+          Path("native-retest-provenance.json").write_text(json.dumps({**proof,"retest_run":os.environ["GITHUB_RUN_ID"]},indent=2)+"\n")
+          PY
+          python3 tools/verify_native_assets.py --apk "$PULS_QA_APK"
+          node --check tools/android_backup_smoke.mjs
+      - name: Preinstall API 35 image with bounded retry
+        run: |
+          image="system-images;android-35;google_apis;x86_64"
+          image_dir="$ANDROID_HOME/system-images/android-35/google_apis/x86_64"
+          for attempt in 1 2 3; do
+            if sdkmanager --install "$image" --channel=0 && test -s "$image_dir/system.img" && test -s "$image_dir/source.properties"; then
+              echo "SDK image verified present on attempt $attempt"
+              exit 0
+            fi
+            echo "SDK image preparation failed on attempt $attempt" >&2
+            if [ "$attempt" -lt 3 ]; then sleep 10; fi
+          done
+          exit 1
+      - run: |
+          if [ -e /dev/kvm ]; then sudo chmod a+rw /dev/kvm; fi
+      - uses: reactivecircus/android-emulator-runner@v2
+        env:
+          ANDROID_I_WANT_MY_TCG: 'yes'
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          emulator-options: -no-snapshot -no-window -no-audio -gpu swiftshader -partition-size 8192
+          disable-animations: true
+          script: python3 tools/native_recovery_smoke.py
+      - name: Verify the exact APK remained unchanged after device test
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          proof = json.loads(Path("native-retest-provenance.json").read_text())
+          with Path(os.environ["PULS_QA_APK"]).open("rb") as f:
+              assert hashlib.file_digest(f,"sha256").hexdigest() == proof["apk_sha256"]
+          proof["offline_emulator_passed"] = True
+          Path("native-retest-provenance.json").write_text(json.dumps(proof,indent=2)+"\n")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: PULS-exact-compiled-native-retest-evidence
+          path: native-*.*
+          if-no-files-found: warn
