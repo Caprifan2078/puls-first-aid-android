@@ -119,7 +119,42 @@ def measured_profile_count(results):
     )
 
 
-def sweep(apk, html, out):
+def completed_source_keys(report):
+    """Reuse only complete three-profile measurements bound to the exact source bytes."""
+    if (not isinstance(report, dict) or report.get("schema") != 1
+            or report.get("profiles") != list(PROFILES)
+            or not isinstance(report.get("results"), list)):
+        raise ValueError("invalid prior sweep report")
+    seen = set()
+    for entry in report["results"]:
+        if not isinstance(entry, dict):
+            raise ValueError("invalid prior source row")
+        path, digest, size = entry.get("path"), entry.get("source_sha256"), entry.get("source_bytes")
+        if (not isinstance(path, str) or not re.fullmatch(r"review/[a-f0-9]{40}\.mp4", path)
+                or not isinstance(digest, str) or not re.fullmatch(r"[a-f0-9]{64}", digest)
+                or type(size) is not int or size <= 0):
+            raise ValueError("invalid prior source identity")
+        profiles = entry.get("profiles", [])
+        if not isinstance(profiles, list) or not all(isinstance(p, dict) for p in profiles):
+            raise ValueError("invalid prior profiles")
+        if len(profiles) != len(PROFILES) or sorted(p.get("crf", -1) for p in profiles) != list(PROFILES):
+            continue
+        if measured_profile_count([entry]) != len(PROFILES):
+            continue
+        if any(p.get("original_sha256") != digest or p.get("original_bytes") != size for p in profiles):
+            raise ValueError("prior profile differs from source identity")
+        seen.add((path, digest, size))
+    return seen
+
+
+def next_sources(ranked, completed, largest_first=False):
+    remaining = [row for row in ranked if (row[1]["path"], row[1]["sha256"], row[1]["bytes"]) not in completed]
+    if largest_first:
+        remaining.sort(key=lambda row: (-row[1]["bytes"], row[0]))
+    return remaining
+
+
+def sweep(apk, html, out, prior_report=None, largest_first=False):
     checked_destination(out)
     hidden = hidden_files(html)
     quarantine = quarantine_map(html)
@@ -129,12 +164,20 @@ def sweep(apk, html, out):
     out.parent.mkdir(parents=True, exist_ok=True)
     before = sha(apk)
     results, scanned, attempted, savings = [], 0, 0, 0
+    completed = set()
+    if prior_report is not None:
+        if prior_report.is_symlink() or not prior_report.is_file() or prior_report.stat().st_size > 1_000_000:
+            raise ValueError("invalid prior sweep report file")
+        completed = completed_source_keys(json.loads(prior_report.read_text(encoding="utf-8")))
+    skipped_previous = 0
     with tempfile.TemporaryDirectory(prefix=".puls-sweep-", dir=out.parent) as temp:
         stage = Path(temp) / "report"; stage.mkdir()
         work = Path(temp) / "work"; work.mkdir()
         with zipfile.ZipFile(apk) as z:
             ranked = rank_sources(z, provenance_index(z), hidden, quarantine, guide_ids)
-            for name, record, provenance in ranked[:MAX_SCANNED]:
+            selected = next_sources(ranked, completed, largest_first)
+            skipped_previous = len(ranked) - len(selected)
+            for name, record, provenance in selected[:MAX_SCANNED]:
                 if attempted >= MAX_SOURCES:
                     break
                 scanned += 1
@@ -191,6 +234,8 @@ def sweep(apk, html, out):
             raise ValueError("APK modified")
         report = {"schema": 1, "notice": "Isolated technical QA only. No clinical or visual/rights approval; originals unchanged.",
                   "apk_sha256": before, "profiles": list(PROFILES), "scanned": scanned, "attempted": attempted,
+                  "skipped_previously_measured": skipped_previous, "ranking": "largest_first" if largest_first else "near_5MB",
+                  "prior_report_sha256": sha(prior_report) if prior_report is not None else None,
                   "accepted": sum(r["status"] == "candidate" for r in results),
                   "candidate_savings_bytes": savings, "measured_profiles": measured_profile_count(results), "results": results}
         (stage / "report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
@@ -205,7 +250,9 @@ if __name__ == "__main__":
     p.add_argument("--html", required=True, type=Path)
     p.add_argument("--out", required=True, type=Path)
     p.add_argument("--require-measured-profile", action="store_true", help="Fail after saving evidence if no real source profile could be measured")
+    p.add_argument("--prior-report", type=Path, help="Skip only fully measured exact source identities from a previous report")
+    p.add_argument("--largest-first", action="store_true", help="Prioritize largest eligible clips within existing source budgets")
     args = p.parse_args()
-    report = sweep(args.apk, args.html, args.out)
+    report = sweep(args.apk, args.html, args.out, args.prior_report, args.largest_first)
     if args.require_measured_profile and report["measured_profiles"] == 0:
         raise SystemExit("No real-source quality measurement; inspect preserved report")

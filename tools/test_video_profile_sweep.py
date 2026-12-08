@@ -6,7 +6,7 @@ import unittest
 import zipfile
 from pathlib import Path
 from unittest.mock import patch
-from video_profile_sweep import checked_destination, rank_sources, winner, preflight, visible_guide_topics, measured_profile_count, PROFILES, ROOT
+from video_profile_sweep import checked_destination, rank_sources, winner, preflight, visible_guide_topics, measured_profile_count, completed_source_keys, next_sources, PROFILES, ROOT
 from video_compression_pilot import compress, audio_hash, audio_timing, verify_packet_timing
 from test_video_compression_provenance import ROW, NAME
 
@@ -166,6 +166,35 @@ class SweepTests(unittest.TestCase):
         special = "82689bebfa6a3c2fa9d6c7efbf78a5c542d60cb2.mp4"
         self.assertEqual(visible_guide_topics(special,{"labels":[{"group":"guide","id":"guide:unconscious"}]},
                          {},{"unconscious"}),[])
+
+    def test_skip_only_exact_fully_measured_source_and_rank_largest(self):
+        path = "review/" + "a"*40 + ".mp4"
+        digest = "b"*64
+        size = 5_000_000
+        profiles = [{"crf": c, "status": "quality_or_savings_gate", "frames": 20,
+                     "ssim": .99, "min_frame_ssim": .97, "original_sha256": digest,
+                     "original_bytes": size} for c in PROFILES]
+        entry = {"path": path, "source_sha256": digest, "source_bytes": size, "profiles": profiles}
+        report = {"schema": 1, "profiles": list(PROFILES), "results": [entry]}
+        keys = completed_source_keys(report)
+        self.assertEqual(keys, {(path, digest, size)})
+        def row(name, sha, count):
+            return name, {"path": "review/"+name, "sha256": sha, "bytes": count}, {}
+        exact = row("a"*40+".mp4", digest, size)
+        changed = row("a"*40+".mp4", "c"*64, size)
+        larger = row("d"*40+".mp4", digest, 11_000_000)
+        smaller = row("e"*40+".mp4", digest, 2_000_000)
+        self.assertEqual(next_sources([exact, changed, smaller, larger], keys),
+                         [changed, smaller, larger])
+        self.assertEqual(next_sources([exact, changed, smaller, larger], keys, True),
+                         [larger, changed, smaller])
+        for incomplete in (profiles[:2], [profiles[0], profiles[0], profiles[2]],
+                           [{**profiles[0], "frames": 0}, *profiles[1:]]):
+            self.assertEqual(completed_source_keys({**report, "results": [{**entry, "profiles": incomplete}]}), set())
+        with self.assertRaises(ValueError):
+            completed_source_keys({**report, "results": [{**entry, "profiles": [{**profiles[0], "original_sha256": "f"*64}, *profiles[1:]]}]})
+        with self.assertRaises(ValueError):
+            completed_source_keys({**report, "results": [{**entry, "path": "../bad.mp4"}]})
 
     def test_only_complete_quality_measurements_count(self):
         valid = {"status":"candidate","frames":15,"ssim":.99,"min_frame_ssim":.96}
