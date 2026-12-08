@@ -398,7 +398,8 @@ const store=(()=>{
  function writeSnapshot(values){
   let previous=0;try{previous=readEnvelope()?.rev||0}catch(_){}
   const cleaned=completeReading(values);if(cleaned.check&&typeof cleaned.check==="object")cleaned.check=Object.fromEntries(Object.entries(cleaned.check).filter(([,v])=>v===true));
-  const raw=JSON.stringify({schema:1,rev:Math.max(Date.now(),previous+1),values:cleaned});
+  const rev=Math.max(Date.now(),previous+1);if(!Number.isSafeInteger(rev))throw Error("settings revision exhausted");
+  const raw=JSON.stringify({schema:1,rev,values:cleaned});
   localStorage.setItem(snapshotKey,raw);mirror(raw);
  }
  return {
@@ -407,14 +408,25 @@ const store=(()=>{
   // Web Storage setItem is atomic with respect to failure. Never write settings one by one during restore.
   setMany(values){try{if(Object.keys(values).length!==fields.length||!fields.every(k=>Object.prototype.hasOwnProperty.call(values,k)&&values[k]!==undefined))return false;writeSnapshot(values);return true}catch(_){return false}},
   syncNativeSnapshot(){try{const raw=localStorage.getItem(snapshotKey);if(raw===null){const values=Object.fromEntries(fields.map(k=>[k,state[k]]));if(validRecoveredSettings(values))writeSnapshot(values);return}const data=parseSnapshot(raw),values=completeReading(data.values);if(validRecoveredSettings(values)){if(!Number.isSafeInteger(data.rev)||Object.keys(data.values).length!==fields.length)writeSnapshot(values);else mirror(raw)}}catch(_){}},
-  recoverNativeSnapshot(raw){
+  recoverNativeSnapshot(raw,emergency=null){
    try{
-    if(typeof raw!=="string"||raw.length>25000)return false;
-    const incoming=parseSnapshot(raw);
+    let incoming=null;
+    try{if(typeof raw==="string"&&raw.length<=25000){const candidate=parseSnapshot(raw);if(validRecoveredSettings(candidate.values))incoming=candidate}}catch(_){}
     let current=null;try{current=readEnvelope()}catch(_){}
+    const local=current?completeReading(current.values):null;
+    const validLocal=local&&validRecoveredSettings(local);
+    if(!incoming){
+     // A damaged native envelope must not block an intact WebView copy.
+     // Repair only if the independent emergency fields and revision prove
+     // the local copy is not older. Otherwise retain the native fallback.
+     if(!emergency||!validLocal||!Number.isSafeInteger(current.rev)||current.rev>=Number.MAX_SAFE_INTEGER||
+        !Number.isSafeInteger(emergency.rev)||emergency.rev<0||current.rev<emergency.rev||
+        !["ru","en"].includes(emergency.lang)||local.num!==emergency.num||
+        (local.lang!==emergency.lang&&emergency.languagePending!==true))return false;
+     writeSnapshot(local);return true;
+    }
     const v=incoming.values;
-    if(!validRecoveredSettings(v))return false;
-    if(current&&validRecoveredSettings(completeReading(current.values))&&(current.rev||0)>=(incoming.rev||0))return true;
+    if(validLocal&&(current.rev||0)>=(incoming.rev||0))return true;
     localStorage.setItem(snapshotKey,raw);
     Object.assign(state,v);
     state.saved=cleanTopicIds(state.saved,PAGES.length);state.recent=cleanTopicIds(state.recent,7);

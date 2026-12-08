@@ -105,9 +105,15 @@ public final class MainActivity extends Activity {
         final boolean syncing = nativeLanguagePending;
         final String language = fallbackEnglish ? "en" : "ru";
         String check = "(function(){if(document.readyState==='loading'||!document.querySelector('#app h1')||!document.querySelector('#nav a'))return false;";
-        String snapshot = getSharedPreferences("puls_emergency", MODE_PRIVATE).getString("settings_snapshot", "");
+        android.content.SharedPreferences prefs = getSharedPreferences("puls_emergency", MODE_PRIVATE);
+        String snapshot = prefs.getString("settings_snapshot", "");
         if (!snapshot.isEmpty()) {
-            check += "if(typeof store==='undefined'||!store.recoverNativeSnapshot("+JSONObject.quote(snapshot)+"))return false;";
+            long revision = prefs.getLong("settings_revision", -1);
+            // These are independently persisted emergency fields, not parsed from
+            // the possibly damaged snapshot. JS may repair only a matching, nonolder local copy.
+            String emergency = "{rev:"+revision+",lang:"+JSONObject.quote(prefs.getString("lang",""))
+                    +",num:"+JSONObject.quote(prefs.getString("num",""))+",languagePending:"+syncing+"}";
+            check += "if(typeof store==='undefined'||!store.recoverNativeSnapshot("+JSONObject.quote(snapshot)+","+emergency+"))return false;";
         }
         if (syncing) {
             // The language is a fixed allowlisted literal, never arbitrary user text.

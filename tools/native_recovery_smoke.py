@@ -498,6 +498,45 @@ def verify_language_recovery():
     print("PASS: native English choice survives WebView recovery and accessible language toggle works", flush=True)
 
 
+def verify_corrupt_mirror_recovery():
+    """Corrupt only synthetic native settings on the debug CI emulator."""
+    adb("shell", "am", "force-stop", PACKAGE)
+    name = "shared_prefs/puls_emergency.xml"
+    raw = adb("shell", "run-as", PACKAGE, "cat", name).stdout
+    root = ET.fromstring(raw)
+    snapshot = root.find("./string[@name='settings_snapshot']")
+    revision = root.find("./long[@name='settings_revision']")
+    assert snapshot is not None and revision is not None
+    original = json.loads(snapshot.text)
+    old_rev = int(revision.get("value"))
+    assert original["rev"] == old_rev and original["values"]["num"] == "112"
+    assert original["values"]["lang"] == "ru"
+    snapshot.text = "{bad"
+    corrupt = ET.tostring(root, encoding="utf-8", xml_declaration=True)
+    # The package is allowlisted; the fixed path is private to the debug app.
+    command = f"run-as {PACKAGE} sh -c 'cat > {name}.qa-temp && mv {name}.qa-temp {name}'"
+    subprocess.run(["adb", "shell", command], input=corrupt, check=True, timeout=15)
+    changed = ET.fromstring(adb("shell", "run-as", PACKAGE, "cat", name).stdout)
+    assert changed.find("./string[@name='settings_snapshot']").text == "{bad"
+    start()
+    wait_log("UI_READY:true", "native-corrupt-mirror-ready.txt")
+    dump("native-corrupt-mirror-home", home_web_visible, timeout=45)
+    deadline = time.monotonic() + 20
+    while time.monotonic() < deadline:
+        try:
+            fixed = ET.fromstring(adb("shell", "run-as", PACKAGE, "cat", name).stdout)
+            fixed_snapshot = json.loads(fixed.find("./string[@name='settings_snapshot']").text)
+            fixed_rev = int(fixed.find("./long[@name='settings_revision']").get("value"))
+            if fixed_snapshot["rev"] == fixed_rev and fixed_rev > old_rev:
+                assert fixed_snapshot["values"] == original["values"]
+                print("PASS Android: damaged native settings repaired from exact intact local copy", flush=True)
+                return
+        except (ValueError, ET.ParseError, AttributeError, RuntimeError):
+            pass
+        time.sleep(.5)
+    raise AssertionError("Native mirror was not durably repaired")
+
+
 def main():
     check_launcher_anr_guard()
     disable_network()
@@ -552,6 +591,8 @@ def main():
     wait_log("STARTUP_EMERGENCY_READY", "native-backup-restored.txt")
     dump("native-backup-restored", lambda n: button(n, ("112 · Открыть набор номера",)) is not None and button(n, OPEN) is not None)
     print("PASS: atomic backup survives force-stop, startup and native fallback; original fixture restored")
+    assert_no_app_crash("native-before-corrupt-mirror")
+    verify_corrupt_mirror_recovery()
     assert_no_app_crash("native-final")
     verify_offline(evidence_path="native-network-final.txt")
     print("PASS: offline launch, manual recovery, exact guide count, fixed dialer, narration controls, main UI restart")
