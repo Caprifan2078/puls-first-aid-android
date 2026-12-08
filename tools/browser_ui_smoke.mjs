@@ -361,6 +361,16 @@ try{
   try{await page.locator('[data-action="backup-import"]').click();}finally{await page.evaluate(()=>{Storage.prototype.setItem=window.qaOriginalStorageWrite})}
   assert.equal(await page.evaluate(()=>JSON.stringify(makeBackup())),beforeImport);
   assert.match(await page.locator("#puls-toast").innerText(),/previous settings retained/);
+  const oldBridge=await page.evaluate(()=>window.qaAwake.filter(v=>v.startsWith("num:")||v.startsWith("lang:")).slice(-2));
+  await page.evaluate(()=>{window.qaOriginalStorageWrite=Storage.prototype.setItem;Storage.prototype.setItem=function(key,value){if(["puls3.num","puls3.lang","puls3.settingsSnapshotV1"].includes(key))throw new DOMException("QA quota","QuotaExceededError");return window.qaOriginalStorageWrite.call(this,key,value)}});
+  try{
+   if(!await page.locator(".settings-panel").evaluate(el=>el.open))await page.locator(".settings-panel > summary").click();
+   await page.locator("#num").fill("999");await page.locator("#num").blur();
+   assert.equal(await page.locator("#num").inputValue(),"112");
+   await page.locator("#langbtn").click();
+   assert.equal(await page.evaluate(()=>JSON.stringify(makeBackup())),beforeImport);
+   assert.deepEqual(await page.evaluate(()=>window.qaAwake.filter(v=>v.startsWith("num:")||v.startsWith("lang:")).slice(-2)),oldBridge);
+  }finally{await page.evaluate(()=>{Storage.prototype.setItem=window.qaOriginalStorageWrite})}
   await page.reload();
   assert.equal(await page.evaluate(()=>JSON.stringify(makeBackup())),beforeImport);
   const backupPanel=page.locator("#backup");
