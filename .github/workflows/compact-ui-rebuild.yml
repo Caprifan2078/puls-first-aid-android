@@ -1,7 +1,7 @@
 name: PULS compact UI rebuild from tested media
 on:
   push:
-    branches: [qa/puls-atomic-backup-20261208, qa/puls-stable-bottom-nav-20261208, qa/puls-medicine-late-photo-dom-20261207, qa/puls-emergency-search-dom-20261207, qa/puls-review-topic-index-20261207, qa/puls-webview-accessibility-recovery-20261207, qa/puls-medicine-search-render-perf-20261207, qa/puls-gallery-late-preview-20261207, qa/puls-reuse-verified-media-20261205]
+    branches: [qa/puls-backup-reading-preferences-20261208, qa/puls-atomic-backup-20261208, qa/puls-stable-bottom-nav-20261208, qa/puls-medicine-late-photo-dom-20261207, qa/puls-emergency-search-dom-20261207, qa/puls-review-topic-index-20261207, qa/puls-webview-accessibility-recovery-20261207, qa/puls-medicine-search-render-perf-20261207, qa/puls-gallery-late-preview-20261207, qa/puls-reuse-verified-media-20261205]
     paths: ['app/src/main/java/**','tools/native_recovery_smoke.py','tools/test_native_recovery_smoke.py','tools/reuse_verified_qa_media.py','tools/browser_review_smoke.mjs','.github/workflows/compact-ui-rebuild.yml']
   workflow_dispatch:
 permissions:
@@ -105,6 +105,15 @@ jobs:
           name: PULS-Compact-UI-QA-APK-Compiled
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+      - name: Preinstall API 35 image with bounded retry
+        run: |
+          image="system-images;android-35;google_apis;x86_64"
+          image_dir="$ANDROID_HOME/system-images/android-35/google_apis/x86_64"
+          for attempt in 1 2 3; do
+            if sdkmanager --install "$image" --channel=0 && test -s "$image_dir/system.img" && test -s "$image_dir/source.properties"; then exit 0; fi
+            if [ "$attempt" -lt 3 ]; then sleep 10; fi
+          done
+          exit 1
       - run: |
           if [ -e /dev/kvm ]; then sudo chmod a+rw /dev/kvm; fi
       - uses: reactivecircus/android-emulator-runner@v2

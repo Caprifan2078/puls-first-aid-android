@@ -26,6 +26,7 @@ import android.text.TextWatcher;
 import android.text.Editable;
 import org.json.JSONArray;
 import org.json.JSONObject;
+import org.json.JSONException;
 import org.json.JSONTokener;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
@@ -104,6 +105,10 @@ public final class MainActivity extends Activity {
         final boolean syncing = nativeLanguagePending;
         final String language = fallbackEnglish ? "en" : "ru";
         String check = "(function(){if(document.readyState==='loading'||!document.querySelector('#app h1')||!document.querySelector('#nav a'))return false;";
+        String snapshot = getSharedPreferences("puls_emergency", MODE_PRIVATE).getString("settings_snapshot", "");
+        if (!snapshot.isEmpty()) {
+            check += "if(typeof store==='undefined'||!store.recoverNativeSnapshot("+JSONObject.quote(snapshot)+"))return false;";
+        }
         if (syncing) {
             // The language is a fixed allowlisted literal, never arbitrary user text.
             check += "if(typeof state==='undefined'||typeof route!=='function'||typeof saveEmergencyPreference!=='function')return false;"
@@ -123,6 +128,8 @@ public final class MainActivity extends Activity {
                 }
                 uiReady = true;
                 revealReadyWeb(view);
+                // The hidden page must never overwrite durable emergency settings.
+                view.evaluateJavascript("if(typeof store!=='undefined')store.syncNativeSnapshot();if(typeof notifyEmergencyAwake==='function')notifyEmergencyAwake();", null);
                 traceStartup("ui_ready");
                 Log.i("PULS_QA", "UI_READY:true");
             }
@@ -249,9 +256,11 @@ public final class MainActivity extends Activity {
             WebViewCompat.addWebMessageListener(web, "PulsDisplay",
                     Collections.singleton("https://appassets.androidplatform.net"),
                     (view, message, origin, isMainFrame, reply) -> {
-                        if (view != web || !isMainFrame || !isAppPage(view.getUrl())) return;
+                        if (view != web || !uiReady || !isMainFrame || !isAppPage(view.getUrl())) return;
                         String data = message.getData();
-                        if ("speech:stop".equals(data)) {
+                        if (data != null && data.startsWith("settings:")) {
+                            rememberSettingsSnapshot(data.substring(9));
+                        } else if ("speech:stop".equals(data)) {
                             stopGuideSpeech();
                         } else if (data != null && data.startsWith("speech:")) {
                             speakWebGuideStep(view, data);
@@ -474,6 +483,34 @@ public final class MainActivity extends Activity {
     }
 
     private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
+    /** A small, app-private recovery mirror survives renderer/process loss. */
+    private void rememberSettingsSnapshot(String raw) {
+        if (raw.length() > 25000 || nativeLanguagePending) return;
+        try {
+            JSONObject envelope = new JSONObject(raw);
+            JSONObject values = envelope.getJSONObject("values");
+            long revision = envelope.optLong("rev", -1);
+            String language = values.getString("lang"), number = values.getString("num");
+            if (envelope.getInt("schema") != 1 || revision < 0 || revision > 9007199254740991L
+                    || !EmergencySettings.validLanguage(language) || !EmergencySettings.validNumber(number)) return;
+            android.content.SharedPreferences prefs = getSharedPreferences("puls_emergency", MODE_PRIVATE);
+            long previous = prefs.getLong("settings_revision", -1);
+            if (revision < previous) return;
+            if (revision == previous && raw.equals(prefs.getString("settings_snapshot", ""))) return;
+            if (revision == previous) return; // conflicting generation cannot replace the durable copy
+            if (prefs.edit().putString("settings_snapshot",raw).putLong("settings_revision",revision)
+                    .putString("lang",language).putString("num",number).commit()) {
+                fallbackNumber=number;
+                boolean english="en".equals(language);
+                if (english!=fallbackEnglish) stopGuideSpeech();
+                fallbackEnglish=english;
+                Log.i("PULS_QA","SETTINGS_MIRROR_SAVED");
+            } else Log.w("PULS_QA","SETTINGS_MIRROR_FAILED");
+        } catch (JSONException ex) {
+            Log.w("PULS_QA","SETTINGS_MIRROR_INVALID");
+        }
+    }
+
     private void rememberFallbackLanguage(String language) {
         boolean english = "en".equals(language);
         if (english == fallbackEnglish) return;
