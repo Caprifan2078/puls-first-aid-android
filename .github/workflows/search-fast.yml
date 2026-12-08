@@ -1,0 +1,45 @@
+name: PULS fast search contract
+on:
+  push:
+    branches: ['qa/puls-*']
+    paths:
+      - 'app/src/main/assets/index.html'
+      - 'app/src/main/java/com/puls/firstaid/rebuild/FallbackGuideIndex.java'
+      - 'tools/search_corpus.test.cjs'
+      - 'tools/title_typo.test.cjs'
+      - 'tools/FallbackGuideIndexTest.java'
+      - 'tools/FallbackRankingParityTest.java'
+      - 'tools/test_fallback_search_corpus.py'
+      - 'tools/render_contract_helpers.cjs'
+      - '.github/workflows/search-fast.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: puls-fast-search-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  search:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Actual bilingual search, typo and oversized input contracts
+        run: node --test tools/search_corpus.test.cjs tools/title_typo.test.cjs
+      - name: Native search and independent ranking reference
+        run: |
+          TMP="$(mktemp -d)"
+          trap 'rm -rf "$TMP"' EXIT
+          javac -d "$TMP" app/src/main/java/com/puls/firstaid/rebuild/FallbackGuideIndex.java tools/FallbackGuideIndexTest.java tools/FallbackRankingParityTest.java
+          java -cp "$TMP" com.puls.firstaid.rebuild.FallbackGuideIndexTest
+          java -cp "$TMP" com.puls.firstaid.rebuild.FallbackRankingParityTest
+          python3 tools/test_fallback_search_corpus.py -v
