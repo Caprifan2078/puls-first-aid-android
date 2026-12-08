@@ -29,14 +29,14 @@ def verify_structure(apk, *, lite=False):
             raise ValueError('unsafe APK entry path')
         if not REQUIRED <= set(names):
             raise ValueError('missing required APK entries')
+        if sum(e.file_size for e in entries) > MAX_EXPANDED:
+            raise ValueError('expanded compact APK exceeds limit')
         review = {n for n in names if n.startswith(('assets/media/review/', 'assets/media/review-previews/')) and not n.endswith('/')}
         if lite:
-            if review != set(LITE_MANIFESTS) or any(archive.read(n) != raw for n, raw in LITE_MANIFESTS.items()):
+            if review != set(LITE_MANIFESTS) or any(archive.getinfo(n).file_size != len(raw) or archive.read(n) != raw for n, raw in LITE_MANIFESTS.items()):
                 raise ValueError('Lite archive must contain only exact empty manifests')
         elif review:
             raise ValueError('review media included in compact APK')
-        if sum(e.file_size for e in entries) > MAX_EXPANDED:
-            raise ValueError('expanded compact APK exceeds limit')
         if archive.testzip() is not None:
             raise ValueError('corrupt APK entry')
     return len(entries)

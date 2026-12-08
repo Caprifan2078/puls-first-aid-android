@@ -120,7 +120,10 @@ jobs:
           apk = Path("app/build/outputs/apk/debug/app-debug.apk")
           html = Path("app/src/main/assets/index.html")
           data = {"edition":"Lite QA, clinical review pending, training media omitted","commit":os.environ["GITHUB_SHA"],"run_id":os.environ["GITHUB_RUN_ID"],"package":os.environ["PULS_QA_PACKAGE"],"apk_bytes":apk.stat().st_size,"apk_sha256":hashlib.sha256(apk.read_bytes()).hexdigest(),"index_sha256":hashlib.sha256(html.read_bytes()).hexdigest()}
-          Path("lite-provenance.json").write_text(json.dumps(data,indent=2)+"\\n")
+          if os.environ["GITHUB_SHA"] != __import__("subprocess").check_output(["git","rev-parse","HEAD"],text=True).strip():
+              raise SystemExit("checkout mismatch")
+          Path("lite-provenance.json").write_text(json.dumps(data,indent=2)+"\n", encoding="utf-8")
+          assert json.loads(Path("lite-provenance.json").read_text(encoding="utf-8")) == data
           print(json.dumps(data))
           PY
       - name: Publish compact QA APK after successful strict offline smoke

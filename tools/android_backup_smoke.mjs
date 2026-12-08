@@ -38,6 +38,17 @@ try{
  await until(()=>cdp.eval("!!document.querySelector('#app h1')&&typeof makeBackup==='function'"),"main UI");
  stage="check starting settings";
  const original=await cdp.eval("makeBackup()");
+ if(pkg.endsWith(".liteqa")){
+  await cdp.eval("location.hash='#/review'");
+  await until(()=>cdp.eval("!!document.querySelector('[data-lite-archive-note]')"),"explicit Lite gallery omission");
+  const gallery=await cdp.eval("({note:document.querySelector('[data-lite-archive-note]').textContent,retry:!!document.querySelector('#review-retry'),results:!!document.querySelector('#review-results')})");
+  assert.match(gallery.note,/Lite QA/);assert.match(gallery.note,original.lang==="en"?/not included/:/не включена/);
+  assert.equal(gallery.retry,false);assert.equal(gallery.results,false);
+  await cdp.eval("location.hash='#/more'");
+  await until(()=>cdp.eval("!!document.querySelector('#review-link-slot [data-lite-archive-note]')"),"Lite omission in tools");
+  assert.equal(await cdp.eval("!!document.querySelector('#review-link-slot a[href^=\"#/review\"]')"),false);
+  console.log("PASS Android Lite: intentional omitted media, no false retry, language="+original.lang);
+ }
  let incoming;
  if(mode==="import"){
   assert.equal(original.num,"112");assert.equal(original.lang,"ru");

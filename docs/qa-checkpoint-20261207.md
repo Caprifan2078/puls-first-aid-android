@@ -104,3 +104,5 @@ Self-review of browser regression: the suite intentionally reloads twice before 
 
 
 8 Dec: PR126 8fa7f26 full CI 47992158044 passed; APK artifact 16136759764, 1,416,402,046 bytes, all 2,257 media entries identical; 132/132 JS. New optional Lite QA package installs alongside full, separate application ID and version label, no clinical approval, no copied review originals. Explicit empty manifests and bilingual status distinguish deliberate omission from failure, strict size/CRC/asset identity gate and native offline E2E; existing full edition defaults and release rights gate remain. New build pending; no actual size claimed until compile and checks.
+
+Lite follow-up: validate expanded size before decompressing any archive metadata; each empty manifest must match exact byte length as well as contents. Correct provenance JSON newline and parse round trip; bind evidence to actual checkout. Android CDP test asserts explicit Lite notice and absent retry/filter controls on direct gallery route in both languages and settings, then returns to original settings flow. Full version behavior unchanged.
