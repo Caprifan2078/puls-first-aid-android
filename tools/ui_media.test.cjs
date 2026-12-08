@@ -889,8 +889,9 @@ test('visually unusable black images and unrelated archival items stay hidden ac
  const a=js.indexOf("function sanitizeReviewRows("),b=js.indexOf("function selectReviewPreviews(",a);
  const ctx=createSliceContext({});vm.runInContext(js.slice(a,b),ctx);
  const hidden=JSON.parse(js.split("const REVIEW_HIDDEN_FILES=")[1].split(";")[0]);
- assert.equal(hidden.length,27);
- assert.equal(new Set(hidden).size,27);
+ assert.equal(hidden.length,28);
+ assert.equal(new Set(hidden).size,28);
+ assert.ok(hidden.includes('05ef0efb41752dc7065b7b7d9962c46e0fac88c1.mp4'));
  for(const name of ["1137ad42fb6793f7979a2628123b45211c13bad8.mp4","b170adc1b60c7da70139ace360efa7a51b757883.mp4"])assert.ok(hidden.includes(name));
  for(const name of ["6df2a0bafea166546e7b8802c6c6e0d3033f9259.mp4","78b43190fdc51164a4ac81e8c88b36487df37528.mp4"])assert.ok(hidden.includes(name));
  assert.ok(hidden.includes('ecac292c944649f0e11584eab98a0285aaaa17e0.mp4'));
@@ -1295,4 +1296,10 @@ test('native recovery mirror restores lost snapshot and never replaces newer loc
  const validate=js.slice(js.indexOf('function validRecoveredSettings('),js.indexOf('function backupReadingOptions('));
  const fixture="const PAGES=[{id:\"cpr\"}],KITS=[{id:\"home\",items:[1]}],knownKitKeys=new Set([\"home:0\"]),cleanTopicIds=(v,limit)=>[...new Set(v.filter(x=>x===\"cpr\"))].slice(0,limit);\nlet routes=0,fail=false;const disk=new Map(),sent=[],window={PulsDisplay:{postMessage:v=>sent.push(v)}},localStorage={getItem:k=>disk.get(k)??null,setItem(k,v){if(fail)throw Error(\"quota\");disk.set(k,v)}};\nconst state={lang:\"ru\",num:\"112\",light:false,large:false,hicontrast:false,keepAwake:true,kitOpen:\"home\",saved:[],recent:[],check:{},motion:true,readingScale:100,readingSpacing:false},route=()=>routes++;\nconst incoming={...state,lang:\"en\",num:\"999\",saved:[\"cpr\"],check:{\"home:0\":true},readingScale:200};\nif(!store.setMany(incoming))throw Error(\"initial import\");const native=sent.at(-1).slice(9);const rev=JSON.parse(native).rev;\nif(!Number.isSafeInteger(rev)||!native.includes(\"999\"))throw Error(\"mirror missing\");\ndisk.clear();if(!store.recoverNativeSnapshot(native)||state.num!==\"999\"||state.lang!==\"en\"||state.saved[0]!==\"cpr\"||state.readingScale!==200||routes!==1)throw Error(\"recovery failed\");\nif(!store.set(\"num\",\"123\")||JSON.parse(sent.at(-1).slice(9)).rev<=rev)throw Error(\"revision not increasing\");\nif(!store.recoverNativeSnapshot(native)||store.get(\"num\",\"\")!==\"123\"||routes!==1)throw Error(\"stale mirror wins\");\ndisk.clear();fail=true;if(store.recoverNativeSnapshot(native)||routes!==1)throw Error(\"storage failure ignored\");\nfail=false;const bad=JSON.stringify({schema:1,rev:rev+10,values:{...incoming,num:\"bad\"}});if(store.recoverNativeSnapshot(bad)||routes!==1)throw Error(\"invalid mirror accepted\");\nreturn {routes,mirrors:sent.length};";
  assert.deepEqual(new Function(store+'\n'+validate+'\n'+fixture)(),{routes:1,mirrors:2});
+});
+
+
+test('unrelated cinematic DKA search result is globally hidden without deleting the original record',()=>{
+ const code=js.slice(js.indexOf('function sanitizeReviewRows('),js.indexOf('function selectReviewPreviews('));
+ assert.deepEqual(new Function(code+'\n'+"const file=\"05ef0efb41752dc7065b7b7d9962c46e0fac88c1.mp4\",base={clinical_approval:false,rights_review:\"pending\",visual_review:\"pending\",author:\"QA\",license:\"CC0\",source:\"https://commons.wikimedia.org/wiki/File:QA.mp4\"};const original=[{...base,file,labels:[{group:\"guide\",id:\"guide:dka\"}]}],mixed=[{...base,file,labels:[{group:\"guide\",id:\"guide:dka\"},{group:\"medicine\",id:\"medicine:test\"}]}];return [sanitizeReviewRows(original).length,sanitizeReviewRows(mixed).length,original[0].labels.length,mixed[0].labels.length];")(),[0,0,1,2]);
 });
