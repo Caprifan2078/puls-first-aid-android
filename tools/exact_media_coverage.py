@@ -57,7 +57,8 @@ def write_review_queue(report,path):
             # Prevent spreadsheet formula interpretation in text fields.
             writer.writerow({k:("'"+v if isinstance(v,str) and v.lstrip().startswith(("=","+","-","@")) else v) for k,v in row.items()})
 
-def audit(apk):
+def audit(apk, *, additional_hidden=()):
+    """Audit the packaged policy; optionally simulate an exact reviewed hide on a baseline."""
     with zipfile.ZipFile(apk) as z:
         names=z.namelist()
         if len(names)!=len(set(names)): raise ValueError("duplicate ZIP entries")
@@ -80,7 +81,7 @@ def audit(apk):
         def approved(r, clinical=False):
             return r.get("rights_review")=="approved" and r.get("visual_review")=="approved" and bool(r.get("review_ref")) and (not clinical or r.get("clinical_approval") is True)
         html=z.read("assets/index.html").decode()
-        pages=array(html,"PAGES"); meds=array(html,"MEDICINES"); quarantine=quarantine_map(html); hidden=hidden_files(html)
+        pages=array(html,"PAGES"); meds=array(html,"MEDICINES"); quarantine=quarantine_map(html); hidden=hidden_files(html)|set(additional_hidden)
         quarantined=[]
         guides={p["id"]:{"name":p["ru"],"level":p.get("level","common"),"photos":0,"videos":0,"candidate_photos":0,"candidate_videos":0,"steps":[{"index":i,"text":t,"photos":0,"videos":0} for i,t in enumerate(p["stepsRu"])]} for p in pages}
         medicines={m["id"]:{"name":m["ru"],"local_photo":False,"approved_photo":False,"candidate_photos":0} for m in meds}
