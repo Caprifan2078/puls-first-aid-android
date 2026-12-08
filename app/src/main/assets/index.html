@@ -396,7 +396,7 @@ const store=(()=>{
   set(k,v){try{if(known.has(k)){const values=readSnapshot();if(values){writeSnapshot({...values,[k]:v});return true}}localStorage.setItem("puls3."+k,JSON.stringify(v));return true}catch(_){return false}},
   // Web Storage setItem is atomic with respect to failure. Never write settings one by one during restore.
   setMany(values){try{if(Object.keys(values).length!==fields.length||!fields.every(k=>Object.prototype.hasOwnProperty.call(values,k)&&values[k]!==undefined))return false;writeSnapshot(values);return true}catch(_){return false}},
-  syncNativeSnapshot(){try{const raw=localStorage.getItem(snapshotKey);if(raw!==null){const data=parseSnapshot(raw),values=completeReading(data.values);if(validRecoveredSettings(values)){if(!Number.isSafeInteger(data.rev)||Object.keys(data.values).length!==fields.length)writeSnapshot(values);else mirror(raw)}}}catch(_){}},
+  syncNativeSnapshot(){try{const raw=localStorage.getItem(snapshotKey);if(raw===null){const values=Object.fromEntries(fields.map(k=>[k,state[k]]));if(validRecoveredSettings(values))writeSnapshot(values);return}const data=parseSnapshot(raw),values=completeReading(data.values);if(validRecoveredSettings(values)){if(!Number.isSafeInteger(data.rev)||Object.keys(data.values).length!==fields.length)writeSnapshot(values);else mirror(raw)}}catch(_){}},
   recoverNativeSnapshot(raw){
    try{
     if(typeof raw!=="string"||raw.length>25000)return false;
